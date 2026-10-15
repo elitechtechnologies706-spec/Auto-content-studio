@@ -1,0 +1,122 @@
+import { createInsertSchema } from "drizzle-zod";
+import {
+  boolean,
+  integer,
+  jsonb,
+  numeric,
+  pgEnum,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
+import { z } from "zod/v4";
+
+export const subscriptionPlanEnum = pgEnum("subscription_plan", [
+  "STARTER",
+  "GROWTH",
+  "PRO",
+]);
+
+export const usersTable = pgTable("users", {
+  id: uuid("id").primaryKey(),
+  phone: text("phone").notNull().unique(),
+  whatsappNumber: text("whatsapp_number"),
+  businessName: text("business_name"),
+  location: text("location"),
+  logoUrl: text("logo_url"),
+  brandColors: jsonb("brand_colors").$type<string[]>().notNull().default([]),
+  timezone: text("timezone").notNull().default("Africa/Kampala"),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow()
+    .$onUpdate(() => new Date()),
+});
+
+export const subscriptionsTable = pgTable(
+  "subscriptions",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => usersTable.id, { onDelete: "cascade" }),
+    plan: subscriptionPlanEnum("plan"),
+    status: text("status").notNull().default("free_demo"),
+    priceUsdCents: integer("price_usd_cents"),
+    demosUsed: integer("demos_used").notNull().default(0),
+    demoUnlocked: boolean("demo_unlocked").notNull().default(false),
+    currentPeriodStart: timestamp("current_period_start", {
+      withTimezone: true,
+    }),
+    currentPeriodEnd: timestamp("current_period_end", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [uniqueIndex("subscriptions_user_id_unique").on(table.userId)],
+);
+
+export const brandProfilesTable = pgTable(
+  "brand_profiles",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => usersTable.id, { onDelete: "cascade" }),
+    industry: text("industry"),
+    tone: text("tone"),
+    audience: text("audience"),
+    businessDescription: text("business_description"),
+    locationDetails: text("location_details"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [uniqueIndex("brand_profiles_user_id_unique").on(table.userId)],
+);
+
+export const productsTable = pgTable("products", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => usersTable.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  description: text("description"),
+  price: numeric("price", { precision: 12, scale: 2 }),
+  currency: text("currency"),
+  imageUrl: text("image_url"),
+  isActive: boolean("is_active").notNull().default(true),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow()
+    .$onUpdate(() => new Date()),
+});
+
+export const insertUserSchema = createInsertSchema(usersTable);
+export const insertSubscriptionSchema = createInsertSchema(subscriptionsTable);
+export const insertBrandProfileSchema = createInsertSchema(brandProfilesTable);
+export const insertProductSchema = createInsertSchema(productsTable);
+
+export type User = typeof usersTable.$inferSelect;
+export type NewUser = z.infer<typeof insertUserSchema>;
+export type Subscription = typeof subscriptionsTable.$inferSelect;
+export type NewSubscription = z.infer<typeof insertSubscriptionSchema>;
+export type BrandProfile = typeof brandProfilesTable.$inferSelect;
+export type NewBrandProfile = z.infer<typeof insertBrandProfileSchema>;
+export type Product = typeof productsTable.$inferSelect;
+export type NewProduct = z.infer<typeof insertProductSchema>;

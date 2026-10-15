@@ -1,15 +1,16 @@
-# [Project name]
+# Auto Content Studio
 
-_Replace the heading above with the project's name, and this line with one sentence describing what this app does for users._
+An Africa-focused content SaaS for small businesses, starting in Kampala, with phone sign-in, brand-aware content workflows, WhatsApp lead generation, and local-time scheduling.
 
 ## Run & Operate
 
-- `pnpm --filter @workspace/api-server run dev` — run the API server (port 5000)
+- `pnpm --filter @workspace/api-server run dev` — run the shared Express API (routed under `/api`)
 - `pnpm run typecheck` — full typecheck across all packages
 - `pnpm run build` — typecheck + build all packages
 - `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks and Zod schemas from the OpenAPI spec
-- `pnpm --filter @workspace/db run push` — push DB schema changes (dev only)
-- Required env: `DATABASE_URL` — Postgres connection string
+- `pnpm --filter @workspace/db run push` — push schema changes to the configured Supabase Postgres database
+- Required Replit Secrets: `SUPABASE_URL`, `SUPABASE_KEY`, `SUPABASE_DB_URL`, `SESSION_SECRET`
+- `SUPABASE_DB_URL` is used for Drizzle. Do not replace Replit's runtime-managed `DATABASE_URL`.
 
 ## Stack
 
@@ -22,23 +23,37 @@ _Replace the heading above with the project's name, and this line with one sente
 
 ## Where things live
 
-_Populate as you build — short repo map plus pointers to the source-of-truth file for DB schema, API contracts, theme files, etc._
+- API contract: `lib/api-spec/openapi.yaml`; regenerate React Query hooks and Zod schemas after edits.
+- Database source of truth: `lib/db/src/schema/`.
+- Express API routes: `artifacts/api-server/src/routes/`.
+- Web app: `artifacts/auto-content-studio/`.
+- Public UI and API share one public origin through the artifact router; the API service is routed under `/api`.
 
 ## Architecture decisions
 
-_Populate as you build — non-obvious choices a reader couldn't infer from the code (3-5 bullets)._
+- Phone OTP is handled by Supabase Auth; the server keeps Supabase access and refresh tokens in signed, HttpOnly cookies.
+- User-owned database operations must derive `user_id` from the verified Supabase session and scope every query by that ID.
+- `SUPABASE_SERVICE_ROLE_KEY` must remain server-only; do not expose it to Vite or browser code.
+- Use Kampala time (`Africa/Kampala`, EAT) for content scheduling and month-based dashboard metrics.
+- Product prices and business details must come from user-provided records; never invent them.
 
 ## Product
 
-_Describe the high-level user-facing capabilities of this app once they exist._
+Phase 1 is phone OTP signup, a business profile, a landing page, and a user-scoped dashboard. The next product phases include brand setup and media reuse, AI content plans and video, human approval and scheduling, WhatsApp CTAs and lead tracking, analytics/autopilot, one-time demo credits and MoMo sandbox upgrade, referral and churn flows, an admin MRR view, and PWA support.
 
 ## User preferences
 
-_Populate as you build — explicit user instructions worth remembering across sessions._
+- Dark premium visual direction: `#0F0F0F` background, `#1E1E24` cards, `#FF6B00` action accent, and `#7C5CFF` AI accent; mobile-first.
+- On desktop, show navigation links without dropdown icons; use a distinct mobile navigation treatment.
+- WhatsApp is the primary conversion path. Campaigns target WhatsApp leads, and generated captions/flyers/videos should carry WhatsApp CTAs when that phase is implemented.
+- Generated content must pass a policy/quality check before approval; only approved content may enter the publishing calendar.
+- AI provider order must remain free-first (Groq, then Gemini); OpenRouter is a last-resort fallback. Never claim generation succeeded when no provider is configured.
+- Free demo allowance is one generation, producing three watermarked flyers and captions; the next paid upgrade unlocks 27 more.
 
 ## Gotchas
 
-_Populate as you build — sharp edges, "always run X before Y" rules._
+- Supabase Auth HTTP is reachable, but the supplied Postgres connection timed out during schema introspection. Use a Supabase Session Pooler connection string if direct database access is unavailable.
+- Production and development data remain in the external Supabase database; Replit's managed-database migration flow does not apply to it.
 
 ## Pointers
 

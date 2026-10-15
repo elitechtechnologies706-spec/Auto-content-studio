@@ -1,0 +1,364 @@
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
+import {
+  Activity, ArrowDownRight, ArrowLeft, ArrowRight, ArrowUpRight, CalendarDays,
+  Check, CheckCircle2, ChevronRight, CircleHelp, FileText,
+  LayoutDashboard, LogOut, MapPin, MessageCircle, Palette, Settings2,
+  ShieldCheck, Sparkles, Store, WandSparkles, type LucideIcon,
+} from 'lucide-react';
+import {
+  getGetAuthSessionQueryKey, getGetDashboardActivityQueryKey, getGetDashboardSummaryQueryKey,
+  getGetProfileQueryKey, getHealthCheckQueryKey, useGetAuthSession, useGetDashboardActivity,
+  useGetDashboardSummary, useGetProfile, useHealthCheck, useLogout, useRequestPhoneOtp,
+  useUpdateProfile, useVerifyPhoneOtp,
+} from '@workspace/api-client-react';
+import type { ActivityItem, UserProfileUpdate } from '@workspace/api-client-react';
+import { Link, Route, Switch, useLocation, Router as WouterRouter } from 'wouter';
+import { ErrorBoundary } from '@/components/error-boundary';
+import { Toaster } from '@/components/ui/toaster';
+import { TooltipProvider } from '@/components/ui/tooltip';
+import NotFound from '@/pages/not-found';
+
+const queryClient = new QueryClient({
+  defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
+});
+const cookieRequest = { credentials: 'include' as RequestCredentials };
+const paletteOptions = ['#FF6B00', '#7C5CFF', '#F3B84B', '#55B58B', '#E77386'];
+
+function errorMessage(error: unknown, fallback: string) {
+  if (error && typeof error === 'object') {
+    const item = error as { message?: string; status?: number; data?: { message?: string; error?: string } };
+    return item.data?.message || item.data?.error || item.message || fallback;
+  }
+  return fallback;
+}
+
+function Brand() {
+  return <span className="brand"><span className="brand-mark"><WandSparkles size={17} strokeWidth={2.6} /></span><span>moyo studio</span></span>;
+}
+
+function Landing() {
+  const health = useHealthCheck({ query: { queryKey: getHealthCheckQueryKey(), staleTime: 60000 }, request: cookieRequest });
+  return (
+    <main className="app-shell">
+      <header className="topbar">
+        <Link href="/" aria-label="Moyo Studio home"><Brand /></Link>
+        <nav className="navlinks" aria-label="Main navigation">
+          <a href="#how-it-works">How it works</a><a href="#for-businesses">For your business</a><a href="#care">Our approach</a>
+        </nav>
+        <div className="nav-actions"><Link href="/login" className="text-link">Log in</Link><Link href="/signup" className="btn btn-primary">Get started <ArrowRight size={14} /></Link></div>
+      </header>
+      <section className="hero">
+        <div>
+          <span className="eyebrow"><i className="eyebrow-dot" /> Your content, with a little more moyo</span>
+          <h1>Show up online.<br /><span>Stay you.</span></h1>
+          <p className="hero-copy">Good business deserves to be seen. Moyo helps Kampala's small businesses share their story regularly, without turning posting into another full-time job.</p>
+          <div className="hero-buttons"><Link href="/signup" className="btn btn-primary">Let’s get started <ArrowRight size={15} /></Link><a className="btn btn-secondary" href="#how-it-works">See how it works <ArrowDownRight size={15} /></a></div>
+          <div className="hero-note"><span className="mini-avatars"><i>J</i><i>A</i><i>M</i></span><span>Made for the people behind local business.</span></div>
+        </div>
+        <div className="hero-art" aria-label="Example of a prepared business social post">
+          <div className="art-orbit" />
+          <div className="preview-card">
+            <div className="preview-head"><div className="preview-brand"><span className="preview-logo">K</span>Kampala Kitchen</div><span className="social-mark">INSTAGRAM POST</span></div>
+            <div className="post-image" />
+            <p className="preview-caption">A little something good is on the menu today.</p>
+            <div className="preview-meta"><span>Prepared for your review</span><span className="preview-status"><CheckCircle2 size={12} /> Ready</span></div>
+          </div>
+          <div className="float-note"><strong><span className="ai">AI assist</span> <Sparkles size={11} /></strong><span>In your brand’s voice</span></div>
+          <div className="float-check"><b><Check size={12} /></b>You’re always in control</div>
+        </div>
+      </section>
+      <section id="how-it-works" className="section how-section">
+        <div className="section-inner">
+          <span className="eyebrow"><i className="eyebrow-dot" /> Simple by design</span>
+          <h2 className="section-title">A steady rhythm, without<br />the daily scramble.</h2>
+          <p className="section-intro">You know your business best. We help turn the things you already do into stories worth sharing.</p>
+          <div className="steps">
+            <article className="step"><span className="step-number">01 / TELL US</span><h3>Start with your business</h3><p>Share what you do, where you are, and how customers reach you. We’ll keep your details close.</p></article>
+            <article className="step"><span className="step-number">02 / SHAPE IT</span><h3>Find your words</h3><p>Get a helping hand with ideas and captions that sound like your business, not a template.</p></article>
+            <article className="step"><span className="step-number">03 / SHOW UP</span><h3>Review, then share</h3><p>See what’s ready and what needs your eye. Nothing goes out without your say-so.</p></article>
+          </div>
+        </div>
+      </section>
+      <section id="for-businesses" className="section">
+        <div className="section-inner">
+          <span className="eyebrow"><i className="eyebrow-dot" /> A better kind of support</span>
+          <div className="promise-grid">
+            <article className="promise-lead"><Sparkles className="spark" size={20} /><h3>Good ideas.<br />Still your voice.</h3><p>Think of Moyo as a thoughtful partner at your side—not a machine taking the reins.</p></article>
+            <article className="promise-card"><MessageCircle size={18} /><h3>Built around real life</h3><p>Keep business moving while your online presence stays warm and active.</p></article>
+            <article className="promise-card"><ShieldCheck size={18} /><h3>You have the final word</h3><p>Review what’s prepared. Change it, save it, or leave it for another day.</p></article>
+            <article className="promise-card"><MapPin size={18} /><h3>Close to home</h3><p>Made with Kampala businesses in mind and ready to support teams across Africa.</p></article>
+            <article className="promise-card"><Palette size={18} /><h3>Feels like your brand</h3><p>Your business details and colours help keep every idea recognisably yours.</p></article>
+          </div>
+        </div>
+      </section>
+      <section id="care" className="bottom-cta"><h2>Your business has a story.<br />Let’s help it travel.</h2><p>Start small. Find a rhythm that feels right for you.</p><Link href="/signup" className="btn btn-primary">Create your account <ArrowRight size={15} /></Link></section>
+      <footer className="footer"><Link href="/"><Brand /></Link><span>Made with care for the people building something of their own.</span><span>{health.isError ? 'Service status unavailable' : health.isLoading ? 'Checking service…' : 'Here when you need us'}</span></footer>
+    </main>
+  );
+}
+
+function AuthPage({ mode }: { mode: 'signup' | 'login' }) {
+  const [, setLocation] = useLocation();
+  const session = useGetAuthSession({ query: { queryKey: getGetAuthSessionQueryKey(), retry: false }, request: cookieRequest });
+  const requestOtp = useRequestPhoneOtp({ request: cookieRequest });
+  const verifyOtp = useVerifyPhoneOtp({ request: cookieRequest });
+  const queryClient = useQueryClient();
+  const [phoneInput, setPhoneInput] = useState('');
+  const [phone, setPhone] = useState('');
+  const [token, setToken] = useState('');
+  const [stage, setStage] = useState<'phone' | 'otp'>('phone');
+  const [formError, setFormError] = useState('');
+  const loginMode = mode === 'login';
+
+  useEffect(() => {
+    if (session.data?.user) setLocation('/dashboard');
+  }, [session.data, setLocation]);
+
+  const onPhoneSubmit = (event: FormEvent) => {
+    event.preventDefault();
+    setFormError('');
+    const digits = phoneInput.replace(/[^\d]/g, '').replace(/^0+/, '');
+    const fullPhone = phoneInput.trim().startsWith('+') ? `+${phoneInput.trim().slice(1).replace(/\D/g, '')}` : `+256${digits}`;
+    if (digits.length < 8 || digits.length > 12) {
+      setFormError('Enter a valid phone number, including the area code if you are outside Uganda.');
+      return;
+    }
+    setPhone(fullPhone);
+    requestOtp.mutate({ data: { phone: fullPhone } }, {
+      onSuccess: () => { setStage('otp'); setToken(''); },
+      onError: (error) => setFormError(errorMessage(error, 'We couldn’t send your code. Please try again.')),
+    });
+  };
+
+  const onOtpSubmit = (event: FormEvent) => {
+    event.preventDefault();
+    setFormError('');
+    if (token.trim().length < 4) { setFormError('Enter the verification code we sent to your phone.'); return; }
+    verifyOtp.mutate({ data: { phone, token: token.trim() } }, {
+      onSuccess: async () => {
+        await queryClient.invalidateQueries({ queryKey: getGetAuthSessionQueryKey() });
+        setLocation('/dashboard');
+      },
+      onError: (error) => setFormError(errorMessage(error, 'That code could not be verified. Check it and try again.')),
+    });
+  };
+
+  return (
+    <main className="auth-wrap">
+      <aside className="auth-aside"><Link href="/" aria-label="Moyo Studio home"><Brand /></Link><div className="auth-aside-copy"><span className="eyebrow"><i className="eyebrow-dot" /> A little consistency goes a long way</span><h1>{loginMode ? 'Good to have you back.' : 'Let’s make space for your story.'}</h1><p>One small step toward showing up for the people who want to find you.</p></div><div className="auth-aside-foot">Moyo Studio · Made for businesses building something real</div></aside>
+      <section className="auth-main">
+        <div className="auth-panel">
+          {stage === 'otp' && <button className="back-link" type="button" onClick={() => { setStage('phone'); setFormError(''); }} data-testid="button-change-phone"><ArrowLeft size={13} /> Change phone number</button>}
+          {stage === 'phone' ? <>
+            <h2>{loginMode ? 'Welcome back' : 'Start with your number'}</h2>
+            <p>{loginMode ? 'We’ll send a one-time code to make sure it’s you.' : 'No passwords to remember. We’ll send a one-time code to your phone.'}</p>
+            {formError && <div className="form-error" role="alert" data-testid="status-auth-error">{formError}</div>}
+            <form onSubmit={onPhoneSubmit}>
+              <label className="form-label" htmlFor="phone">Phone number</label>
+              <div className="phone-input"><span className="phone-prefix"><MessageCircle size={14} /> +256</span><input id="phone" type="tel" autoComplete="tel-national" placeholder="7XX XXX XXX" value={phoneInput} onChange={(event) => setPhoneInput(event.target.value)} data-testid="input-phone" /></div>
+              <p className="field-help">We’ll use this number for a secure sign-in code. Standard SMS rates may apply.</p>
+              <button className="btn btn-primary btn-wide" disabled={requestOtp.isPending} type="submit" data-testid="button-send-code">{requestOtp.isPending ? 'Sending your code…' : 'Send verification code'} <ArrowRight size={14} /></button>
+            </form>
+            <div className="auth-switch">{loginMode ? 'New to Moyo? ' : 'Already have an account? '}<Link className="text-link" href={loginMode ? '/signup' : '/login'}>{loginMode ? 'Create an account' : 'Log in'}</Link></div>
+            <p className="auth-note">By continuing, you agree to use Moyo Studio respectfully and keep your account details secure.</p>
+          </> : <>
+            <h2>Check your messages</h2>
+            <p>We’ve requested a sign-in code for <strong>{phone}</strong>. Enter it below to continue.</p>
+            {formError && <div className="form-error" role="alert" data-testid="status-auth-error">{formError}</div>}
+            <form onSubmit={onOtpSubmit}>
+              <label className="form-label" htmlFor="otp-code">Verification code</label>
+              <input id="otp-code" className="field" type="text" inputMode="numeric" autoComplete="one-time-code" placeholder="Enter your code" value={token} onChange={(event) => setToken(event.target.value.replace(/[^\d]/g, '').slice(0, 12))} data-testid="input-otp-code" />
+              <p className="field-help">The code is for your account only. Don’t share it with anyone.</p>
+              <button className="btn btn-primary btn-wide" disabled={verifyOtp.isPending} type="submit" data-testid="button-verify-code">{verifyOtp.isPending ? 'Verifying…' : 'Verify and continue'} <ArrowRight size={14} /></button>
+            </form>
+            <div className="auth-switch">No code yet? <button type="button" className="text-link" style={{ background: 'none', border: 0, cursor: 'pointer', padding: 0 }} disabled={requestOtp.isPending} onClick={() => requestOtp.mutate({ data: { phone } }, { onError: (error) => setFormError(errorMessage(error, 'We couldn’t resend your code. Please try again.')) })} data-testid="button-resend-code">{requestOtp.isPending ? 'Requesting…' : 'Send another code'}</button></div>
+          </>}
+        </div>
+      </section>
+    </main>
+  );
+}
+
+function LoadingScreen() {
+  return <main className="page-loader" aria-label="Loading your workspace"><div className="load-card"><div className="skeleton load-bar" /><div className="skeleton load-hero" /><div className="skeleton load-row" /></div></main>;
+}
+
+function AuthRequired() {
+  return <main className="unauth"><div className="unauth-card"><span className="brand-mark"><ShieldCheck size={18} /></span><h1>Your workspace is private</h1><p>Sign in with your phone number to see your business dashboard.</p><Link href="/login" className="btn btn-primary">Log in to continue <ArrowRight size={14} /></Link></div></main>;
+}
+
+function AppNavigation({ profile }: { profile?: { businessName?: string | null; phone?: string } }) {
+  const [location] = useLocation();
+  const queryClient = useQueryClient();
+  const [, setLocation] = useLocation();
+  const logout = useLogout({ request: cookieRequest });
+  const [logoutError, setLogoutError] = useState('');
+  const initial = profile?.businessName?.trim().slice(0, 1).toUpperCase() || 'M';
+  const signOut = () => {
+    setLogoutError('');
+    logout.mutate(undefined, {
+      onSuccess: () => { queryClient.clear(); setLocation('/'); },
+      onError: (error) => setLogoutError(errorMessage(error, 'Could not log out. Please try again.')),
+    });
+  };
+  const linkClass = (path: string) => `side-link${location === path ? ' active' : ''}`;
+  return <>
+    <aside className="side-nav">
+      <Link href="/dashboard" aria-label="Moyo Studio dashboard"><Brand /></Link>
+      <div className="nav-section-label">Your workspace</div>
+      <nav className="side-links">
+        <Link className={linkClass('/dashboard')} href="/dashboard"><LayoutDashboard size={16} /> Overview</Link>
+        <Link className={linkClass('/settings')} href="/settings"><Settings2 size={16} /> Business profile</Link>
+      </nav>
+      <div className="nav-bottom">
+        <div className="nav-section-label">Here to help</div>
+        <a className="side-link" href="mailto:hello@moyo.studio"><CircleHelp size={16} /> Contact support</a>
+        <div className="profile-chip"><span className="profile-avatar">{initial}</span><div className="profile-copy"><strong>{profile?.businessName || 'Your business'}</strong><span>{logoutError || profile?.phone || 'Business account'}</span></div><button aria-label="Log out" title={logoutError || 'Log out'} className="signout" onClick={signOut} disabled={logout.isPending} data-testid="button-logout"><LogOut size={14} /></button></div>
+      </div>
+    </aside>
+    <header className="mobile-top"><Link href="/dashboard"><Brand /></Link><div style={{ display: 'flex', alignItems: 'center', gap: 11 }}><Link href="/settings" aria-label="Business profile"><span className="profile-avatar">{initial}</span></Link><button aria-label="Log out" title={logoutError || 'Log out'} className="signout" onClick={signOut} disabled={logout.isPending} data-testid="button-logout-mobile"><LogOut size={16} /></button></div></header>
+    <nav className="mobile-bottom" aria-label="Workspace navigation"><Link className={location === '/dashboard' ? 'active' : ''} href="/dashboard"><LayoutDashboard size={17} />Overview</Link><Link className={location === '/settings' ? 'active' : ''} href="/settings"><Settings2 size={17} />Profile</Link></nav>
+  </>;
+}
+
+function Workspace({ children }: { children: ReactNode }) {
+  const session = useGetAuthSession({ query: { queryKey: getGetAuthSessionQueryKey(), retry: false }, request: cookieRequest });
+  const profile = useGetProfile({ query: { queryKey: getGetProfileQueryKey(), enabled: !!session.data?.user, retry: false }, request: cookieRequest });
+  if (session.isLoading) return <LoadingScreen />;
+  if (!session.data?.user) return <AuthRequired />;
+  return <div className="app-layout"><AppNavigation profile={profile.data || session.data.user} /><main className="workspace">{children}</main></div>;
+}
+
+function relativeTime(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return 'Recently';
+  const minutes = Math.max(0, Math.floor((Date.now() - date.getTime()) / 60000));
+  if (minutes < 1) return 'Just now';
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} hr${hours === 1 ? '' : 's'} ago`;
+  return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+
+function DashboardContent() {
+  const session = useGetAuthSession({ query: { queryKey: getGetAuthSessionQueryKey(), retry: false }, request: cookieRequest });
+  const summary = useGetDashboardSummary({ query: { queryKey: getGetDashboardSummaryQueryKey(), enabled: !!session.data?.user, retry: false }, request: cookieRequest });
+  const activity = useGetDashboardActivity({ query: { queryKey: getGetDashboardActivityQueryKey(), enabled: !!session.data?.user, retry: false }, request: cookieRequest });
+  const profile = useGetProfile({ query: { queryKey: getGetProfileQueryKey(), enabled: !!session.data?.user, retry: false }, request: cookieRequest });
+  const [, setLocation] = useLocation();
+  const first = profile.data?.businessName?.trim().split(/\s+/)[0];
+  const cards: { label: string; number: number | undefined; detail: string; icon: LucideIcon }[] = [
+    { label: 'Drafts', number: summary.data?.drafts, detail: 'Ideas in progress', icon: FileText },
+    { label: 'Needs your review', number: summary.data?.needsReview, detail: 'Your call comes first', icon: CheckCircle2 },
+    { label: 'Scheduled', number: summary.data?.scheduled, detail: 'Ready for a later date', icon: CalendarDays },
+    { label: 'Published this month', number: summary.data?.publishedThisMonth, detail: 'Stories shared this month', icon: ArrowUpRight },
+  ];
+  const loading = summary.isLoading;
+  return <Workspace>
+    <div className="page-heading"><div><h1>Your workspace</h1><p>A little progress, one post at a time.</p></div><div className="date-stamp"><CalendarDays size={13} />{new Date().toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</div></div>
+    {summary.isError && <div className="error-state" role="alert"><span>{errorMessage(summary.error, 'We couldn’t load your dashboard summary.')}</span><button onClick={() => summary.refetch()} data-testid="button-retry-summary">Try again</button></div>}
+    {profile.isError && <div className="error-state" role="alert" style={{ marginBottom: 14 }}><span>{errorMessage(profile.error, 'We couldn’t load your business profile.')}</span><button onClick={() => profile.refetch()} data-testid="button-retry-dashboard-profile">Try again</button></div>}
+    <section className="welcome-panel"><div className="welcome-content"><span className="eyebrow"><i className="eyebrow-dot" /> A good day to show up</span><h2>{first ? `Good to see you, ${first}.` : 'Welcome to your workspace.'}</h2><p>Your business is the story. We’re here to help you share it.</p></div></section>
+    <section className="summary-grid" aria-label="Content summary">
+      {cards.map(({ label, number, detail, icon: Icon }) => <article className="summary-card" key={label} data-testid={`summary-${label.toLowerCase().replaceAll(' ', '-')}`}><div className="summary-top"><span>{label}</span><span className="summary-icon"><Icon size={14} /></span></div><div className={loading ? 'skeleton' : 'summary-value'} style={loading ? { height: 29, width: 48, marginTop: 15 } : undefined}>{loading ? '' : number ?? '—'}</div><div className="summary-detail">{detail}</div></article>)}
+    </section>
+    <div className="dash-columns">
+      <section className="panel"><div className="panel-head"><h2>Recently happening</h2><span>Latest activity</span></div>
+        {activity.isLoading ? <div className="activity-list"><div className="skeleton" style={{ height: 48, marginBottom: 10 }} /><div className="skeleton" style={{ height: 48 }} /></div> : activity.isError ? <div className="error-state"><span>{errorMessage(activity.error, 'Activity could not be loaded.')}</span><button onClick={() => activity.refetch()} data-testid="button-retry-activity">Try again</button></div> : (activity.data || []).length ? <ActivityList items={activity.data || []} /> : <div className="empty-state"><div><span className="empty-mark"><Activity size={16} /></span><strong>It’s calm for now.</strong><br />When something happens in your workspace, you’ll see it here.</div></div>}
+      </section>
+      <aside className="profile-progress"><div className="progress-head"><h3>Finish setting up your business</h3><span>{profile.data?.businessName && profile.data?.location ? 'Profile ready' : 'A few details'}</span></div><p>A few details help us keep ideas relevant to your business and your customers.</p><div className="progress-track"><span style={profile.data?.businessName && profile.data?.location ? { width: '100%' } : undefined} /></div><button className="btn btn-secondary btn-wide" onClick={() => setLocation('/settings')} data-testid="button-complete-profile">{profile.data?.businessName && profile.data?.location ? 'Review your profile' : 'Finish your profile'} <ChevronRight size={13} /></button></aside>
+    </div>
+    {summary.data && <div style={{ marginTop: 14, color: '#77757e', fontSize: 10 }} data-testid="text-demo-usage">Your starter space: {summary.data.demosUsed} of {summary.data.demoLimit} sample ideas explored.</div>}
+  </Workspace>;
+}
+
+function ActivityList({ items }: { items: ActivityItem[] }) {
+  return <div className="activity-list">{items.map((item) => <article className="activity-item" key={item.id} data-testid={`activity-${item.id}`}><span className="activity-icon"><Activity size={14} /></span><div className="activity-text"><p>{item.message}{item.action && <span className="activity-label">{item.action}</span>}</p><time dateTime={item.createdAt}>{relativeTime(item.createdAt)}</time></div></article>)}</div>;
+}
+
+function SettingsContent() {
+  const session = useGetAuthSession({ query: { queryKey: getGetAuthSessionQueryKey(), retry: false }, request: cookieRequest });
+  const profile = useGetProfile({ query: { queryKey: getGetProfileQueryKey(), enabled: !!session.data?.user, retry: false }, request: cookieRequest });
+  const update = useUpdateProfile({ request: cookieRequest });
+  const queryClient = useQueryClient();
+  const [form, setForm] = useState({ businessName: '', whatsappNumber: '', location: '', logoUrl: '', timezone: 'Africa/Kampala', brandColors: [paletteOptions[0], paletteOptions[1]] as string[] });
+  const [saved, setSaved] = useState('');
+  const initializedId = useRef<string | null>(null);
+
+  useEffect(() => {
+    const data = profile.data;
+    if (data && initializedId.current !== data.id) {
+      initializedId.current = data.id;
+      setForm({ businessName: data.businessName || '', whatsappNumber: data.whatsappNumber || '', location: data.location || '', logoUrl: data.logoUrl || '', timezone: data.timezone || 'Africa/Kampala', brandColors: data.brandColors?.length ? data.brandColors : [paletteOptions[0], paletteOptions[1]] });
+    }
+  }, [profile.data]);
+
+  const setField = (key: keyof typeof form, value: string) => {
+    setSaved('');
+    setForm((current) => ({ ...current, [key]: value }));
+  };
+  const toggleColor = (color: string) => {
+    setSaved('');
+    setForm((current) => ({ ...current, brandColors: current.brandColors.includes(color) ? current.brandColors.filter((item) => item !== color) : [...current.brandColors, color] }));
+  };
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    setSaved('');
+    const body: UserProfileUpdate = {
+      businessName: form.businessName.trim() || null,
+      whatsappNumber: form.whatsappNumber.trim() || null,
+      location: form.location.trim() || null,
+      logoUrl: form.logoUrl.trim() || null,
+      timezone: form.timezone,
+      brandColors: form.brandColors,
+    };
+    update.mutate({ data: body }, {
+      onSuccess: (data) => {
+        queryClient.setQueryData(getGetProfileQueryKey(), data);
+        setSaved('Your business details are saved.');
+      },
+    });
+  };
+  const selectedCount = useMemo(() => form.brandColors.length, [form.brandColors]);
+
+  return <Workspace><div className="page-heading"><div><h1>Business profile</h1><p>A few details help Moyo feel more like your business.</p></div></div>
+    {profile.isLoading ? <div className="settings-card"><div className="skeleton" style={{ height: 26, width: '45%', marginBottom: 20 }} /><div className="skeleton" style={{ height: 46, marginBottom: 15 }} /><div className="skeleton" style={{ height: 46 }} /></div> : profile.isError ? <div className="error-state" role="alert"><span>{errorMessage(profile.error, 'We couldn’t load your profile.')}</span><button onClick={() => profile.refetch()} data-testid="button-retry-profile">Try again</button></div> : <div className="settings-layout">
+      <form className="settings-card" onSubmit={submit}>
+        <h2>The essentials</h2><p className="subcopy">Your details stay in your workspace and help shape a more useful experience.</p>
+        {(update.isError) && <div className="form-error" role="alert" data-testid="status-profile-error">{errorMessage(update.error, 'Your changes could not be saved. Please try again.')}</div>}
+        <div className="settings-fields">
+          <div className="setting-field full"><label htmlFor="business-name">Business name</label><input className="field" id="business-name" value={form.businessName} onChange={(event) => setField('businessName', event.target.value)} placeholder="e.g. Nambi’s Kitchen" data-testid="input-business-name" /></div>
+          <div className="setting-field full"><label htmlFor="logo-url">Logo URL <span style={{ color: '#77747d', fontWeight: 500 }}>· optional</span></label><input className="field" id="logo-url" type="url" value={form.logoUrl} onChange={(event) => setField('logoUrl', event.target.value)} placeholder="https://yourwebsite.ug/your-logo.png" data-testid="input-logo-url" /><span className="setting-help">A link to your business logo, if you have one online.</span></div>
+          <div className="setting-field"><label htmlFor="whatsapp-number">WhatsApp number</label><input className="field" id="whatsapp-number" type="tel" value={form.whatsappNumber} onChange={(event) => setField('whatsappNumber', event.target.value)} placeholder="+256 7XX XXX XXX" data-testid="input-whatsapp-number" /><span className="setting-help">The number customers use to reach your business.</span></div>
+          <div className="setting-field"><label htmlFor="business-location">Location</label><input className="field" id="business-location" value={form.location} onChange={(event) => setField('location', event.target.value)} placeholder="e.g. Ntinda, Kampala" data-testid="input-business-location" /></div>
+          <div className="setting-field"><label htmlFor="timezone">Time zone</label><select className="field" id="timezone" value={form.timezone} onChange={(event) => setField('timezone', event.target.value)} data-testid="select-timezone"><option value="Africa/Kampala">East Africa Time · Kampala</option><option value="Africa/Nairobi">East Africa Time · Nairobi</option><option value="Africa/Lagos">West Africa Time · Lagos</option><option value="Africa/Accra">Greenwich Mean Time · Accra</option><option value="Africa/Johannesburg">South Africa Standard Time · Johannesburg</option><option value="UTC">Coordinated Universal Time</option></select></div>
+          <div className="setting-field"><label>Brand colours</label><div className="color-row">{paletteOptions.map((color) => <button className={`color-chip${form.brandColors.includes(color) ? ' selected' : ''}`} style={{ background: color }} type="button" title={`${color}${form.brandColors.includes(color) ? ', selected' : ''}`} aria-label={`Toggle brand colour ${color}`} aria-pressed={form.brandColors.includes(color)} onClick={() => toggleColor(color)} key={color} data-testid={`color-${color.slice(1).toLowerCase()}`} />)}</div><span className="setting-help">{selectedCount ? `${selectedCount} colours selected` : 'Choose any colours that feel like your brand.'}</span></div>
+        </div>
+        <div className="settings-actions">{saved && <span className="save-message" role="status" data-testid="status-profile-saved">{saved}</span>}{update.isError && <span className="save-message fail">Not saved</span>}<button className="btn btn-primary" disabled={update.isPending} type="submit" data-testid="button-save-profile">{update.isPending ? 'Saving details…' : 'Save changes'} <Check size={14} /></button></div>
+      </form>
+      <aside className="settings-aside">
+        <article className="identity-card"><span className="identity-icon"><Store size={18} /></span><h3>Your business, your voice</h3><p>These details help keep your workspace grounded in the real business you’re building. You can change them any time.</p></article>
+        <article className="identity-card"><span className="identity-icon"><ShieldCheck size={18} /></span><h3>Your sign-in number</h3><p>This is the phone number connected to your account. It’s used for secure sign-in.</p><div className="phone-static" data-testid="text-account-phone">{profile.data?.phone || 'Phone number unavailable'}</div></article>
+      </aside>
+    </div>}
+  </Workspace>;
+}
+
+function AppRouter() {
+  const [location] = useLocation();
+  return <ErrorBoundary resetKey={location}><Switch>
+    <Route path="/" component={Landing} />
+    <Route path="/signup"><AuthPage mode="signup" /></Route>
+    <Route path="/login"><AuthPage mode="login" /></Route>
+    <Route path="/dashboard" component={DashboardContent} />
+    <Route path="/settings" component={SettingsContent} />
+    <Route component={NotFound} />
+  </Switch></ErrorBoundary>;
+}
+
+function App() {
+  return <QueryClientProvider client={queryClient}><TooltipProvider><WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, '')}><AppRouter /></WouterRouter><Toaster /></TooltipProvider></QueryClientProvider>;
+}
+
+export default App;

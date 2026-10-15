@@ -1,0 +1,166 @@
+import type { Request, Response } from "express";
+
+const ACCESS_COOKIE = "acs_access";
+const REFRESH_COOKIE = "acs_refresh";
+const COOKIE_MAX_AGE = 30 * 24 * 60 * 60 * 1000;
+
+export interface AuthenticatedUser {
+  id: string;
+  phone: string;
+}
+
+interface AuthTokens {
+  access_token: string;
+  refresh_token: string;
+  expires_in: number;
+  user?: {
+    id: string;
+    phone?: string;
+  };
+}
+
+interface SupabaseConfig {
+  url: string;
+  key: string;
+}
+
+function config(): SupabaseConfig | null {
+  const url = process.env.SUPABASE_URL?.replace(/\/+$/, "");
+  const key = process.env.SUPABASE_KEY;
+  return url && key ? { url, key } : null;
+}
+
+function cookieOptions(maxAge = COOKIE_MAX_AGE) {
+  return {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax" as const,
+    path: "/",
+    maxAge,
+    signed: true,
+  };
+}
+
+export function setSessionCookies(response: Response, tokens: AuthTokens): void {
+  const accessMaxAge = Math.max(60, tokens.expires_in) * 1000;
+  response.cookie(ACCESS_COOKIE, tokens.access_token, cookieOptions(accessMaxAge));
+  response.cookie(REFRESH_COOKIE, tokens.refresh_token, cookieOptions());
+}
+
+export function clearSessionCookies(response: Response): void {
+  response.clearCookie(ACCESS_COOKIE, cookieOptions());
+  response.clearCookie(REFRESH_COOKIE, cookieOptions());
+}
+
+async function fetchSupabaseUser(
+  settings: SupabaseConfig,
+  accessToken: string,
+): Promise<AuthenticatedUser | null> {
+  const response = await fetch(`${settings.url}/auth/v1/user`, {
+    headers: {
+      apikey: settings.key,
+      authorization: `Bearer ${accessToken}`,
+    },
+  });
+  if (!response.ok) return null;
+  const value: unknown = await response.json();
+  if (
+    typeof value !== "object" ||
+    value === null ||
+    !("id" in value) ||
+    !("phone" in value) ||
+    typeof value.id !== "string" ||
+    typeof value.phone !== "string"
+  ) {
+    return null;
+  }
+  return { id: value.id, phone: value.phone };
+}
+
+async function refreshSession(
+  settings: SupabaseConfig,
+  refreshToken: string,
+): Promise<AuthTokens | null> {
+  const response = await fetch(
+    `${settings.url}/auth/v1/token?grant_type=refresh_token`,
+    {
+      method: "POST",
+      headers: {
+        apikey: settings.key,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ refresh_token: refreshToken }),
+    },
+  );
+  if (!response.ok) return null;
+  const value: unknown = await response.json();
+  if (
+    typeof value !== "object" ||
+    value === null ||
+    !("access_token" in value) ||
+    !("refresh_token" in value) ||
+    !("expires_in" in value) ||
+    typeof value.access_token !== "string" ||
+    typeof value.refresh_token !== "string" ||
+    typeof value.expires_in !== "number"
+  ) {
+    return null;
+  }
+  return value as AuthTokens;
+}
+
+export async function requireAuthenticatedUser(
+  request: Request,
+  response: Response,
+): Promise<AuthenticatedUser | null> {
+  const settings = config();
+  if (!settings) {
+    response.status(503).json({ error: "Phone authentication is not configured." });
+    return null;
+  }
+
+  const cookies = request.signedCookies as Record<string, unknown> | undefined;
+  const accessToken = cookies?.[ACCESS_COOKIE];
+  const refreshToken = cookies?.[REFRESH_COOKIE];
+  if (typeof accessToken === "string") {
+    const user = await fetchSupabaseUser(settings, accessToken);
+    if (user) return user;
+  }
+
+  if (typeof refreshToken === "string") {
+    const tokens = await refreshSession(settings, refreshToken);
+    if (tokens) {
+      setSessionCookies(response, tokens);
+      const user =
+        tokens.user ??
+        (await fetchSupabaseUser(settings, tokens.access_token));
+      if (user && typeof user.phone === "string") {
+        return { id: user.id, phone: user.phone };
+      }
+    }
+  }
+
+  clearSessionCookies(response);
+  response.status(401).json({ error: "Authentication required." });
+  return null;
+}
+
+export function getSupabaseConfig(): SupabaseConfig | null {
+  return config();
+}
+
+export async function revokeSession(
+  accessToken: string | undefined,
+): Promise<void> {
+  const settings = config();
+  if (!settings || !accessToken) return;
+  await fetch(`${settings.url}/auth/v1/logout`, {
+    method: "POST",
+    headers: {
+      apikey: settings.key,
+      authorization: `Bearer ${accessToken}`,
+    },
+  });
+}
+
+export type { AuthTokens };

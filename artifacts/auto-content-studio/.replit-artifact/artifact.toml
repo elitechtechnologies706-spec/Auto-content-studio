@@ -1,0 +1,28 @@
+kind = "web"
+previewPath = "/"
+title = "Auto Content Studio"
+description = "A mobile-first content marketing SaaS for small businesses in Kampala and across Africa, with phone OTP accounts, brand-aware content planning, and WhatsApp-first publishing workflows."
+version = "1.0.0"
+id = "artifacts/auto-content-studio"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 24081
+
+[services.development]
+run = "pnpm --filter @workspace/auto-content-studio run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/auto-content-studio", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/auto-content-studio/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "24081"
+BASE_PATH = "/"

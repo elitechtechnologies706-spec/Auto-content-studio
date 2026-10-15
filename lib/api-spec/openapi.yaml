@@ -10,6 +10,12 @@ servers:
 tags:
   - name: health
     description: Health operations
+  - name: auth
+    description: Supabase phone OTP authentication
+  - name: profile
+    description: Current user's business profile
+  - name: dashboard
+    description: User-scoped dashboard data
 paths:
   /healthz:
     get:
@@ -24,6 +30,135 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+  /auth/otp/request:
+    post:
+      operationId: requestPhoneOtp
+      tags: [auth]
+      summary: Send a phone verification code
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PhoneOtpRequest"
+      responses:
+        "200":
+          description: Verification code requested
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OtpRequestResult"
+        "400":
+          description: Invalid phone number or Supabase request rejected
+  /auth/otp/verify:
+    post:
+      operationId: verifyPhoneOtp
+      tags: [auth]
+      summary: Verify a phone code and create an HTTP-only session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PhoneOtpVerify"
+      responses:
+        "200":
+          description: Authenticated user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionResult"
+        "400":
+          description: Invalid or expired verification code
+  /auth/session:
+    get:
+      operationId: getAuthSession
+      tags: [auth]
+      summary: Read the current cookie-backed session
+      responses:
+        "200":
+          description: Authenticated user session
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionResult"
+        "401":
+          description: No active session
+  /auth/logout:
+    post:
+      operationId: logout
+      tags: [auth]
+      summary: Clear the current session
+      responses:
+        "200":
+          description: Session cleared
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LogoutResult"
+  /profile:
+    get:
+      operationId: getProfile
+      tags: [profile]
+      summary: Get the current user's business profile
+      responses:
+        "200":
+          description: Current profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserProfile"
+        "401":
+          description: Authentication required
+    patch:
+      operationId: updateProfile
+      tags: [profile]
+      summary: Update the current user's business profile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UserProfileUpdate"
+      responses:
+        "200":
+          description: Updated profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserProfile"
+        "401":
+          description: Authentication required
+  /dashboard/summary:
+    get:
+      operationId: getDashboardSummary
+      tags: [dashboard]
+      summary: Get the current user's dashboard counts
+      responses:
+        "200":
+          description: Dashboard counts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DashboardSummary"
+        "401":
+          description: Authentication required
+  /dashboard/activity:
+    get:
+      operationId: getDashboardActivity
+      tags: [dashboard]
+      summary: Get the current user's recent activity
+      responses:
+        "200":
+          description: Recent activity entries
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ActivityItem"
+        "401":
+          description: Authentication required
 components:
   schemas:
     HealthStatus:
@@ -33,4 +168,115 @@ components:
           type: string
       required:
         - status
+    PhoneOtpRequest:
+      type: object
+      properties:
+        phone:
+          type: string
+          minLength: 8
+          maxLength: 20
+      required: [phone]
+    OtpRequestResult:
+      type: object
+      properties:
+        sent:
+          type: boolean
+        expiresIn:
+          type: integer
+      required: [sent, expiresIn]
+    PhoneOtpVerify:
+      type: object
+      properties:
+        phone:
+          type: string
+        token:
+          type: string
+          minLength: 4
+          maxLength: 12
+      required: [phone, token]
+    SessionResult:
+      type: object
+      properties:
+        user:
+          $ref: "#/components/schemas/UserProfile"
+      required: [user]
+    LogoutResult:
+      type: object
+      properties:
+        loggedOut:
+          type: boolean
+      required: [loggedOut]
+    UserProfile:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        phone:
+          type: string
+        whatsappNumber:
+          type: ["string", "null"]
+        businessName:
+          type: ["string", "null"]
+        location:
+          type: ["string", "null"]
+        logoUrl:
+          type: ["string", "null"]
+        brandColors:
+          type: array
+          items:
+            type: string
+        timezone:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+      required: [id, phone, brandColors, timezone, createdAt]
+    UserProfileUpdate:
+      type: object
+      properties:
+        whatsappNumber:
+          type: ["string", "null"]
+        businessName:
+          type: ["string", "null"]
+        location:
+          type: ["string", "null"]
+        logoUrl:
+          type: ["string", "null"]
+        brandColors:
+          type: array
+          items:
+            type: string
+        timezone:
+          type: string
+    DashboardSummary:
+      type: object
+      properties:
+        drafts:
+          type: integer
+        needsReview:
+          type: integer
+        scheduled:
+          type: integer
+        publishedThisMonth:
+          type: integer
+        demosUsed:
+          type: integer
+        demoLimit:
+          type: integer
+      required: [drafts, needsReview, scheduled, publishedThisMonth, demosUsed, demoLimit]
+    ActivityItem:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        action:
+          type: string
+        message:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+      required: [id, action, message, createdAt]
 
