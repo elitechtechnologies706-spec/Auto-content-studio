@@ -11,7 +11,7 @@ tags:
   - name: health
     description: Health operations
   - name: auth
-    description: Supabase phone OTP authentication
+    description: Supabase phone OTP, email/password, and Google authentication
   - name: profile
     description: Current user's business profile
   - name: dashboard
@@ -70,6 +70,76 @@ paths:
                 $ref: "#/components/schemas/SessionResult"
         "400":
           description: Invalid or expired verification code
+  /auth/email/signup:
+    post:
+      operationId: signUpWithEmail
+      tags: [auth]
+      summary: Create an account with email and a user-chosen password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EmailPasswordCredentials"
+      responses:
+        "200":
+          description: Signed in or confirmation email required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmailSignupResult"
+        "400":
+          description: Invalid credentials or sign-up rejected
+  /auth/email/login:
+    post:
+      operationId: signInWithEmail
+      tags: [auth]
+      summary: Sign in with email and password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EmailPasswordCredentials"
+      responses:
+        "200":
+          description: Authenticated user session
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionResult"
+        "401":
+          description: Email or password is incorrect
+  /auth/google/start:
+    get:
+      operationId: startGoogleSignIn
+      tags: [auth]
+      summary: Begin Supabase-hosted Google OAuth with PKCE
+      responses:
+        "302":
+          description: Redirect to Google through Supabase Auth
+        "503":
+          description: Google provider is not configured in Supabase
+  /auth/google/complete:
+    post:
+      operationId: completeGoogleSignIn
+      tags: [auth]
+      summary: Exchange a Google OAuth authorization code for a cookie session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GoogleAuthCompleteBody"
+      responses:
+        "200":
+          description: Authenticated user session
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionResult"
+        "400":
+          description: OAuth code is invalid, expired, or could not be exchanged
   /auth/session:
     get:
       operationId: getAuthSession
@@ -194,6 +264,34 @@ components:
           minLength: 4
           maxLength: 12
       required: [phone, token]
+    EmailPasswordCredentials:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        password:
+          type: string
+          minLength: 8
+          maxLength: 128
+      required: [email, password]
+    EmailSignupResult:
+      type: object
+      properties:
+        authenticated:
+          type: boolean
+        confirmationRequired:
+          type: boolean
+      required: [authenticated, confirmationRequired]
+    GoogleAuthCompleteBody:
+      type: object
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 4096
+      required: [code]
     SessionResult:
       type: object
       properties:
@@ -213,7 +311,9 @@ components:
           type: string
           format: uuid
         phone:
-          type: string
+          type: ["string", "null"]
+        email:
+          type: ["string", "null"]
         whatsappNumber:
           type: ["string", "null"]
         businessName:
@@ -231,7 +331,7 @@ components:
         createdAt:
           type: string
           format: date-time
-      required: [id, phone, brandColors, timezone, createdAt]
+      required: [id, phone, email, brandColors, timezone, createdAt]
     UserProfileUpdate:
       type: object
       properties:

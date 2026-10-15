@@ -1,6 +1,6 @@
 # Auto Content Studio
 
-An Africa-focused content SaaS for small businesses, starting in Kampala, with phone sign-in, brand-aware content workflows, WhatsApp lead generation, and local-time scheduling.
+An Africa-focused content SaaS for small businesses, starting in Kampala, with Google, email/password, and phone sign-in, brand-aware content workflows, WhatsApp lead generation, and local-time scheduling.
 
 ## Run & Operate
 
@@ -32,7 +32,8 @@ An Africa-focused content SaaS for small businesses, starting in Kampala, with p
 
 ## Architecture decisions
 
-- Phone OTP is handled by Supabase Auth; the server keeps Supabase access and refresh tokens in signed, HttpOnly cookies.
+- Phone OTP, email/password, and Google OAuth are handled by Supabase Auth; the server keeps Supabase access and refresh tokens in signed, HttpOnly cookies. Email signup requires confirmation while Supabase email confirmation is enabled.
+- Supabase provider settings control whether phone OTP and Google sign-in can complete. Google OAuth needs provider credentials and the app callback path `/auth/google/callback` in Supabase's redirect allowlist; the current Supabase project has Google and phone providers disabled.
 - User-owned database operations must derive `user_id` from the verified Supabase session and scope every query by that ID.
 - `SUPABASE_SERVICE_ROLE_KEY` must remain server-only; do not expose it to Vite or browser code.
 - Use Kampala time (`Africa/Kampala`, EAT) for content scheduling and month-based dashboard metrics.
@@ -40,7 +41,7 @@ An Africa-focused content SaaS for small businesses, starting in Kampala, with p
 
 ## Product
 
-Phase 1 is phone OTP signup, a business profile, a landing page, and a user-scoped dashboard. The next product phases include brand setup and media reuse, AI content plans and video, human approval and scheduling, WhatsApp CTAs and lead tracking, analytics/autopilot, one-time demo credits and MoMo sandbox upgrade, referral and churn flows, an admin MRR view, and PWA support.
+Phase 1 is Google, email/password, and phone OTP signup, a business profile, a landing page, and a user-scoped dashboard. The next product phases include brand setup and media reuse, AI content plans and video, human approval and scheduling, WhatsApp CTAs and lead tracking, analytics/autopilot, one-time demo credits and MoMo sandbox upgrade, referral and churn flows, an admin MRR view, and PWA support.
 
 ## User preferences
 

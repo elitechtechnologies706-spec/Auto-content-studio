@@ -8,7 +8,10 @@
 
 export interface UserProfile {
   id: string;
-  phone: string;
+  /** @nullable */
+  phone: string | null;
+  /** @nullable */
+  email: string | null;
   /** @nullable */
   whatsappNumber?: string | null;
   /** @nullable */

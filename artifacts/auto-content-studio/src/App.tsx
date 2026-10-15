@@ -17,6 +17,9 @@ import { Link, Route, Switch, useLocation, Router as WouterRouter } from 'wouter
 import PhoneInput, { isPossiblePhoneNumber, type Value } from 'react-phone-number-input';
 import flags from 'react-phone-number-input/flags';
 import 'react-phone-number-input/style.css';
+import { FcGoogle } from 'react-icons/fc';
+import { EmailPasswordForm } from '@/features/auth/email-password-form';
+import { GoogleOAuthCallback } from '@/features/auth/google-oauth-callback';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -111,8 +114,17 @@ function AuthPage({ mode }: { mode: 'signup' | 'login' }) {
   const [phone, setPhone] = useState('');
   const [token, setToken] = useState('');
   const [stage, setStage] = useState<'phone' | 'otp'>('phone');
+  const [method, setMethod] = useState<'phone' | 'email'>('phone');
   const [formError, setFormError] = useState('');
   const loginMode = mode === 'login';
+  const authErrorCode = new URLSearchParams(window.location.search).get('authError');
+  const authError = authErrorCode === 'google_not_configured'
+    ? 'Google sign-in is not enabled in Supabase yet. You can use email or phone for now.'
+    : authErrorCode === 'auth_unavailable'
+      ? 'Sign-in is temporarily unavailable. Please try again.'
+      : authErrorCode === 'google_failed'
+        ? 'Google sign-in could not be completed. Please try again.'
+        : '';
 
   useEffect(() => {
     if (session.data?.user) setLocation('/dashboard');
@@ -151,20 +163,17 @@ function AuthPage({ mode }: { mode: 'signup' | 'login' }) {
       <aside className="auth-aside"><Link href="/" aria-label="Auto Content Studio home"><Brand /></Link><div className="auth-aside-copy"><span className="eyebrow"><i className="eyebrow-dot" /> A little consistency goes a long way</span><h1>{loginMode ? 'Good to have you back.' : 'Let’s make space for your story.'}</h1><p>One small step toward showing up for the people who want to find you.</p></div><div className="auth-aside-foot">Auto Content Studio · Made for businesses building something real</div></aside>
       <section className="auth-main">
         <div className="auth-panel">
+          {authError && <div className="form-error" role="alert">{authError}</div>}
+          {stage === 'phone' && <>
+            <a className="btn btn-google btn-wide" href="/api/auth/google/start" data-testid="button-google-signin"><FcGoogle size={19} /> Continue with Google</a>
+            <div className="auth-divider"><span>or use another method</span></div>
+            <div className="auth-method-tabs" role="tablist" aria-label="Choose a sign-in method">
+              <button className={`auth-method-tab${method === 'phone' ? ' active' : ''}`} type="button" role="tab" aria-selected={method === 'phone'} onClick={() => { setMethod('phone'); setFormError(''); }}>Phone OTP</button>
+              <button className={`auth-method-tab${method === 'email' ? ' active' : ''}`} type="button" role="tab" aria-selected={method === 'email'} onClick={() => { setMethod('email'); setFormError(''); }}>Email + password</button>
+            </div>
+          </>}
           {stage === 'otp' && <button className="back-link" type="button" onClick={() => { setStage('phone'); setFormError(''); }} data-testid="button-change-phone"><ArrowLeft size={13} /> Change phone number</button>}
-          {stage === 'phone' ? <>
-            <h2>{loginMode ? 'Welcome back' : 'Start with your number'}</h2>
-            <p>{loginMode ? 'We’ll send a one-time code to make sure it’s you.' : 'No passwords to remember. We’ll send a one-time code to your phone.'}</p>
-            {formError && <div className="form-error" role="alert" data-testid="status-auth-error">{formError}</div>}
-            <form onSubmit={onPhoneSubmit}>
-              <label className="form-label" htmlFor="phone">Phone number</label>
-              <div className="phone-input"><PhoneInput id="phone" defaultCountry="UG" international countryCallingCodeEditable={false} flags={flags} value={phoneInput} onChange={setPhoneInput} autoComplete="tel" placeholder="Enter phone number" data-testid="input-phone" /></div>
-              <p className="field-help">Select your country code and enter your number. Standard SMS rates may apply.</p>
-              <button className="btn btn-primary btn-wide" disabled={requestOtp.isPending} type="submit" data-testid="button-send-code">{requestOtp.isPending ? 'Sending your code…' : 'Send verification code'} <ArrowRight size={14} /></button>
-            </form>
-            <div className="auth-switch">{loginMode ? 'New to Auto Content Studio? ' : 'Already have an account? '}<Link className="text-link" href={loginMode ? '/signup' : '/login'}>{loginMode ? 'Create an account' : 'Log in'}</Link></div>
-            <p className="auth-note">By continuing, you agree to use Auto Content Studio respectfully and keep your account details secure.</p>
-          </> : <>
+          {stage === 'otp' ? <>
             <h2>Check your messages</h2>
             <p>We’ve requested a sign-in code for <strong>{phone}</strong>. Enter it below to continue.</p>
             {formError && <div className="form-error" role="alert" data-testid="status-auth-error">{formError}</div>}
@@ -174,8 +183,20 @@ function AuthPage({ mode }: { mode: 'signup' | 'login' }) {
               <p className="field-help">The code is for your account only. Don’t share it with anyone.</p>
               <button className="btn btn-primary btn-wide" disabled={verifyOtp.isPending} type="submit" data-testid="button-verify-code">{verifyOtp.isPending ? 'Verifying…' : 'Verify and continue'} <ArrowRight size={14} /></button>
             </form>
-            <div className="auth-switch">No code yet? <button type="button" className="text-link" style={{ background: 'none', border: 0, cursor: 'pointer', padding: 0 }} disabled={requestOtp.isPending} onClick={() => requestOtp.mutate({ data: { phone } }, { onError: (error) => setFormError(errorMessage(error, 'We couldn’t resend your code. Please try again.')) })} data-testid="button-resend-code">{requestOtp.isPending ? 'Requesting…' : 'Send another code'}</button></div>
+            <div className="auth-switch">No code yet? <button type="button" className="text-link" style={{ background: 'none', border: 0, cursor: 'pointer', padding: 0 }} disabled={requestOtp.isPending} onClick={() => requestOtp.mutate({ data: { phone } }, { onError: (error) => setFormError(errorMessage(error, 'We couldn’t send your code. Please try again.')) })} data-testid="button-resend-code">{requestOtp.isPending ? 'Requesting…' : 'Send another code'}</button></div>
+          </> : method === 'email' ? <EmailPasswordForm mode={mode} /> : <>
+            <h2>{loginMode ? 'Welcome back' : 'Start with your number'}</h2>
+            <p>{loginMode ? 'We’ll send a one-time code to make sure it’s you.' : 'No passwords to remember. We’ll send a one-time code to your phone.'}</p>
+            {formError && <div className="form-error" role="alert" data-testid="status-auth-error">{formError}</div>}
+            <form onSubmit={onPhoneSubmit}>
+              <label className="form-label" htmlFor="phone">Phone number</label>
+              <div className="phone-input"><PhoneInput id="phone" defaultCountry="UG" international countryCallingCodeEditable={false} flags={flags} value={phoneInput} onChange={setPhoneInput} autoComplete="tel" placeholder="Enter phone number" data-testid="input-phone" /></div>
+              <p className="field-help">Select your country code and enter your number. Standard SMS rates may apply.</p>
+              <button className="btn btn-primary btn-wide" disabled={requestOtp.isPending} type="submit" data-testid="button-send-code">{requestOtp.isPending ? 'Sending your code…' : 'Send verification code'} <ArrowRight size={14} /></button>
+            </form>
           </>}
+          <div className="auth-switch">{loginMode ? 'New to Auto Content Studio? ' : 'Already have an account? '}<Link className="text-link" href={loginMode ? '/signup' : '/login'}>{loginMode ? 'Create an account' : 'Log in'}</Link></div>
+          <p className="auth-note">By continuing, you agree to use Auto Content Studio respectfully and keep your account details secure.</p>
         </div>
       </section>
     </main>
@@ -187,10 +208,10 @@ function LoadingScreen() {
 }
 
 function AuthRequired() {
-  return <main className="unauth"><div className="unauth-card"><span className="brand-mark"><ShieldCheck size={18} /></span><h1>Your workspace is private</h1><p>Sign in with your phone number to see your business dashboard.</p><Link href="/login" className="btn btn-primary">Log in to continue <ArrowRight size={14} /></Link></div></main>;
+  return <main className="unauth"><div className="unauth-card"><span className="brand-mark"><ShieldCheck size={18} /></span><h1>Your workspace is private</h1><p>Sign in with Google, email, or phone to see your business dashboard.</p><Link href="/login" className="btn btn-primary">Log in to continue <ArrowRight size={14} /></Link></div></main>;
 }
 
-function AppNavigation({ profile }: { profile?: { businessName?: string | null; phone?: string } }) {
+function AppNavigation({ profile }: { profile?: { businessName?: string | null; phone?: string | null; email?: string | null } }) {
   const [location] = useLocation();
   const queryClient = useQueryClient();
   const [, setLocation] = useLocation();
@@ -215,7 +236,7 @@ function AppNavigation({ profile }: { profile?: { businessName?: string | null; 
       </nav>
       <div className="nav-bottom">
         <div className="nav-section-label">Here to help</div>
-        <div className="profile-chip"><span className="profile-avatar">{initial}</span><div className="profile-copy"><strong>{profile?.businessName || 'Your business'}</strong><span>{logoutError || profile?.phone || 'Business account'}</span></div><button aria-label="Log out" title={logoutError || 'Log out'} className="signout" onClick={signOut} disabled={logout.isPending} data-testid="button-logout"><LogOut size={14} /></button></div>
+        <div className="profile-chip"><span className="profile-avatar">{initial}</span><div className="profile-copy"><strong>{profile?.businessName || 'Your business'}</strong><span>{logoutError || profile?.phone || profile?.email || 'Business account'}</span></div><button aria-label="Log out" title={logoutError || 'Log out'} className="signout" onClick={signOut} disabled={logout.isPending} data-testid="button-logout"><LogOut size={14} /></button></div>
       </div>
     </aside>
     <header className="mobile-top"><Link href="/dashboard"><Brand /></Link><div style={{ display: 'flex', alignItems: 'center', gap: 11 }}><Link href="/settings" aria-label="Business profile"><span className="profile-avatar">{initial}</span></Link><button aria-label="Log out" title={logoutError || 'Log out'} className="signout" onClick={signOut} disabled={logout.isPending} data-testid="button-logout-mobile"><LogOut size={16} /></button></div></header>
@@ -340,7 +361,7 @@ function SettingsContent() {
       </form>
       <aside className="settings-aside">
         <article className="identity-card"><span className="identity-icon"><Store size={18} /></span><h3>Your business, your voice</h3><p>These details help keep your workspace grounded in the real business you’re building. You can change them any time.</p></article>
-        <article className="identity-card"><span className="identity-icon"><ShieldCheck size={18} /></span><h3>Your sign-in number</h3><p>This is the phone number connected to your account. It’s used for secure sign-in.</p><div className="phone-static" data-testid="text-account-phone">{profile.data?.phone || 'Phone number unavailable'}</div></article>
+        <article className="identity-card"><span className="identity-icon"><ShieldCheck size={18} /></span><h3>Your sign-in method</h3><p>Your account is connected to your verified phone or email address.</p><div className="phone-static" data-testid="text-account-phone">{profile.data?.phone || profile.data?.email || 'Contact unavailable'}</div></article>
       </aside>
     </div>}
   </Workspace>;
@@ -352,6 +373,7 @@ function AppRouter() {
     <Route path="/" component={Landing} />
     <Route path="/signup"><AuthPage mode="signup" /></Route>
     <Route path="/login"><AuthPage mode="login" /></Route>
+    <Route path="/auth/google/callback"><GoogleOAuthCallback /></Route>
     <Route path="/dashboard" component={DashboardContent} />
     <Route path="/settings" component={SettingsContent} />
     <Route component={NotFound} />

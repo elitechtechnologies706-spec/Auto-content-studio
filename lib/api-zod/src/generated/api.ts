@@ -51,7 +51,93 @@ export const VerifyPhoneOtpBody = zod.object({
 export const VerifyPhoneOtpResponse = zod.object({
   "user": zod.object({
   "id": zod.string().uuid(),
-  "phone": zod.string(),
+  "phone": zod.string().nullable(),
+  "email": zod.string().nullable(),
+  "whatsappNumber": zod.string().nullish(),
+  "businessName": zod.string().nullish(),
+  "location": zod.string().nullish(),
+  "logoUrl": zod.string().nullish(),
+  "brandColors": zod.array(zod.string()),
+  "timezone": zod.string(),
+  "createdAt": zod.coerce.date()
+})
+})
+
+
+/**
+ * @summary Create an account with email and a user-chosen password
+ */
+export const signUpWithEmailBodyEmailMax = 254;
+
+export const signUpWithEmailBodyPasswordMin = 8;
+export const signUpWithEmailBodyPasswordMax = 128;
+
+
+
+export const SignUpWithEmailBody = zod.object({
+  "email": zod.string().email().max(signUpWithEmailBodyEmailMax),
+  "password": zod.string().min(signUpWithEmailBodyPasswordMin).max(signUpWithEmailBodyPasswordMax)
+})
+
+export const SignUpWithEmailResponse = zod.object({
+  "authenticated": zod.boolean(),
+  "confirmationRequired": zod.boolean()
+})
+
+
+/**
+ * @summary Sign in with email and password
+ */
+export const signInWithEmailBodyEmailMax = 254;
+
+export const signInWithEmailBodyPasswordMin = 8;
+export const signInWithEmailBodyPasswordMax = 128;
+
+
+
+export const SignInWithEmailBody = zod.object({
+  "email": zod.string().email().max(signInWithEmailBodyEmailMax),
+  "password": zod.string().min(signInWithEmailBodyPasswordMin).max(signInWithEmailBodyPasswordMax)
+})
+
+export const SignInWithEmailResponse = zod.object({
+  "user": zod.object({
+  "id": zod.string().uuid(),
+  "phone": zod.string().nullable(),
+  "email": zod.string().nullable(),
+  "whatsappNumber": zod.string().nullish(),
+  "businessName": zod.string().nullish(),
+  "location": zod.string().nullish(),
+  "logoUrl": zod.string().nullish(),
+  "brandColors": zod.array(zod.string()),
+  "timezone": zod.string(),
+  "createdAt": zod.coerce.date()
+})
+})
+
+
+/**
+ * @summary Begin Supabase-hosted Google OAuth with PKCE
+ */
+export const StartGoogleSignInResponse = zod.void()
+
+
+/**
+ * @summary Exchange a Google OAuth authorization code for a cookie session
+ */
+export const completeGoogleSignInBodyCodeMax = 4096;
+
+
+
+export const CompleteGoogleSignInBody = zod.object({
+  "code": zod.string().min(1).max(completeGoogleSignInBodyCodeMax)
+})
+
+export const CompleteGoogleSignInResponse = zod.object({
+  "user": zod.object({
+  "id": zod.string().uuid(),
+  "phone": zod.string().nullable(),
+  "email": zod.string().nullable(),
   "whatsappNumber": zod.string().nullish(),
   "businessName": zod.string().nullish(),
   "location": zod.string().nullish(),
@@ -69,7 +155,8 @@ export const VerifyPhoneOtpResponse = zod.object({
 export const GetAuthSessionResponse = zod.object({
   "user": zod.object({
   "id": zod.string().uuid(),
-  "phone": zod.string(),
+  "phone": zod.string().nullable(),
+  "email": zod.string().nullable(),
   "whatsappNumber": zod.string().nullish(),
   "businessName": zod.string().nullish(),
   "location": zod.string().nullish(),
@@ -94,7 +181,8 @@ export const LogoutResponse = zod.object({
  */
 export const GetProfileResponse = zod.object({
   "id": zod.string().uuid(),
-  "phone": zod.string(),
+  "phone": zod.string().nullable(),
+  "email": zod.string().nullable(),
   "whatsappNumber": zod.string().nullish(),
   "businessName": zod.string().nullish(),
   "location": zod.string().nullish(),
@@ -119,7 +207,8 @@ export const UpdateProfileBody = zod.object({
 
 export const UpdateProfileResponse = zod.object({
   "id": zod.string().uuid(),
-  "phone": zod.string(),
+  "phone": zod.string().nullable(),
+  "email": zod.string().nullable(),
   "whatsappNumber": zod.string().nullish(),
   "businessName": zod.string().nullish(),
   "location": zod.string().nullish(),

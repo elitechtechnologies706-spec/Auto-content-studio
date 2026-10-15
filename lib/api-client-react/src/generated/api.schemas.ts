@@ -31,9 +31,35 @@ export interface PhoneOtpVerify {
   token: string;
 }
 
+export interface EmailPasswordCredentials {
+  /** @maxLength 254 */
+  email: string;
+  /**
+     * @minLength 8
+     * @maxLength 128
+     */
+  password: string;
+}
+
+export interface EmailSignupResult {
+  authenticated: boolean;
+  confirmationRequired: boolean;
+}
+
+export interface GoogleAuthCompleteBody {
+  /**
+     * @minLength 1
+     * @maxLength 4096
+     */
+  code: string;
+}
+
 export interface UserProfile {
   id: string;
-  phone: string;
+  /** @nullable */
+  phone: string | null;
+  /** @nullable */
+  email: string | null;
   /** @nullable */
   whatsappNumber?: string | null;
   /** @nullable */

@@ -8,6 +8,9 @@
 
 export * from './activityItem';
 export * from './dashboardSummary';
+export * from './emailPasswordCredentials';
+export * from './emailSignupResult';
+export * from './googleAuthCompleteBody';
 export * from './healthStatus';
 export * from './logoutResult';
 export * from './otpRequestResult';

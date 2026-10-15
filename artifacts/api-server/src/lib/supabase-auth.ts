@@ -6,7 +6,8 @@ const COOKIE_MAX_AGE = 30 * 24 * 60 * 60 * 1000;
 
 export interface AuthenticatedUser {
   id: string;
-  phone: string;
+  phone: string | null;
+  email: string | null;
 }
 
 interface AuthTokens {
@@ -15,7 +16,8 @@ interface AuthTokens {
   expires_in: number;
   user?: {
     id: string;
-    phone?: string;
+    phone?: string | null;
+    email?: string | null;
   };
 }
 
@@ -68,13 +70,14 @@ async function fetchSupabaseUser(
     typeof value !== "object" ||
     value === null ||
     !("id" in value) ||
-    !("phone" in value) ||
-    typeof value.id !== "string" ||
-    typeof value.phone !== "string"
+    typeof value.id !== "string"
   ) {
     return null;
   }
-  return { id: value.id, phone: value.phone };
+  const phone = "phone" in value && typeof value.phone === "string" ? value.phone : null;
+  const email = "email" in value && typeof value.email === "string" ? value.email : null;
+  if (!phone && !email) return null;
+  return { id: value.id, phone, email };
 }
 
 async function refreshSession(
@@ -115,7 +118,7 @@ export async function requireAuthenticatedUser(
 ): Promise<AuthenticatedUser | null> {
   const settings = config();
   if (!settings) {
-    response.status(503).json({ error: "Phone authentication is not configured." });
+    response.status(503).json({ error: "Authentication is not configured." });
     return null;
   }
 
@@ -134,8 +137,12 @@ export async function requireAuthenticatedUser(
       const user =
         tokens.user ??
         (await fetchSupabaseUser(settings, tokens.access_token));
-      if (user && typeof user.phone === "string") {
-        return { id: user.id, phone: user.phone };
+      if (user && (user.phone || user.email)) {
+        return {
+          id: user.id,
+          phone: user.phone ?? null,
+          email: user.email ?? null,
+        };
       }
     }
   }

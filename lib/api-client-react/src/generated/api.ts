@@ -22,6 +22,9 @@ import type {
 import type {
   ActivityItem,
   DashboardSummary,
+  EmailPasswordCredentials,
+  EmailSignupResult,
+  GoogleAuthCompleteBody,
   HealthStatus,
   LogoutResult,
   OtpRequestResult,
@@ -311,6 +314,347 @@ export const useVerifyPhoneOtp = <TError = ErrorType<void>,
         TContext
       > => {
       return useMutation(getVerifyPhoneOtpMutationOptions(options));
+    }
+
+export const getSignUpWithEmailUrl = () => {
+
+
+
+
+  return `/api/auth/email/signup`
+}
+
+/**
+ * @summary Create an account with email and a user-chosen password
+ */
+export const signUpWithEmail = async (emailPasswordCredentials: EmailPasswordCredentials, options?: Parameters<typeof customFetch>[1]): Promise<EmailSignupResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<EmailSignupResult>(getSignUpWithEmailUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(emailPasswordCredentials)
+  }
+);}
+
+
+
+
+
+export const getSignUpWithEmailMutationKey = () => ['signUpWithEmail'] as const;
+
+export const getSignUpWithEmailMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof signUpWithEmail>>, TError,SignUpWithEmailMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof signUpWithEmail>>, TError,SignUpWithEmailMutationVariables, TContext> => {
+
+const mutationKey = getSignUpWithEmailMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof signUpWithEmail>>, SignUpWithEmailMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  signUpWithEmail(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SignUpWithEmailMutationResult = NonNullable<Awaited<ReturnType<typeof signUpWithEmail>>>
+    export type SignUpWithEmailMutationBody = BodyType<EmailPasswordCredentials>
+    export type SignUpWithEmailMutationError = ErrorType<void>
+    export type SignUpWithEmailMutationVariables = {data: BodyType<EmailPasswordCredentials>}
+
+    /**
+ * @summary Create an account with email and a user-chosen password
+ */
+export const useSignUpWithEmail = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof signUpWithEmail>>, TError,SignUpWithEmailMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof signUpWithEmail>>,
+        TError,
+        SignUpWithEmailMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSignUpWithEmailMutationOptions(options));
+    }
+
+export const getSignInWithEmailUrl = () => {
+
+
+
+
+  return `/api/auth/email/login`
+}
+
+/**
+ * @summary Sign in with email and password
+ */
+export const signInWithEmail = async (emailPasswordCredentials: EmailPasswordCredentials, options?: Parameters<typeof customFetch>[1]): Promise<SessionResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<SessionResult>(getSignInWithEmailUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(emailPasswordCredentials)
+  }
+);}
+
+
+
+
+
+export const getSignInWithEmailMutationKey = () => ['signInWithEmail'] as const;
+
+export const getSignInWithEmailMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof signInWithEmail>>, TError,SignInWithEmailMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof signInWithEmail>>, TError,SignInWithEmailMutationVariables, TContext> => {
+
+const mutationKey = getSignInWithEmailMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof signInWithEmail>>, SignInWithEmailMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  signInWithEmail(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SignInWithEmailMutationResult = NonNullable<Awaited<ReturnType<typeof signInWithEmail>>>
+    export type SignInWithEmailMutationBody = BodyType<EmailPasswordCredentials>
+    export type SignInWithEmailMutationError = ErrorType<void>
+    export type SignInWithEmailMutationVariables = {data: BodyType<EmailPasswordCredentials>}
+
+    /**
+ * @summary Sign in with email and password
+ */
+export const useSignInWithEmail = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof signInWithEmail>>, TError,SignInWithEmailMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof signInWithEmail>>,
+        TError,
+        SignInWithEmailMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSignInWithEmailMutationOptions(options));
+    }
+
+export const getStartGoogleSignInUrl = () => {
+
+
+
+
+  return `/api/auth/google/start`
+}
+
+/**
+ * @summary Begin Supabase-hosted Google OAuth with PKCE
+ */
+export const startGoogleSignIn = async ( options?: Parameters<typeof customFetch>[1]): Promise<unknown> => {
+
+  return customFetch<unknown>(getStartGoogleSignInUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getStartGoogleSignInQueryKey = () => {
+    return [
+    `/api/auth/google/start`
+    ] as const;
+    }
+
+
+export const getStartGoogleSignInQueryOptions = <TData = Awaited<ReturnType<typeof startGoogleSignIn>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof startGoogleSignIn>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getStartGoogleSignInQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof startGoogleSignIn>>> = ({ signal }) => startGoogleSignIn({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof startGoogleSignIn>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type StartGoogleSignInQueryResult = NonNullable<Awaited<ReturnType<typeof startGoogleSignIn>>>
+export type StartGoogleSignInQueryError = ErrorType<void>
+
+
+/**
+ * @summary Begin Supabase-hosted Google OAuth with PKCE
+ */
+
+export function useStartGoogleSignIn<TData = Awaited<ReturnType<typeof startGoogleSignIn>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof startGoogleSignIn>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getStartGoogleSignInQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCompleteGoogleSignInUrl = () => {
+
+
+
+
+  return `/api/auth/google/complete`
+}
+
+/**
+ * @summary Exchange a Google OAuth authorization code for a cookie session
+ */
+export const completeGoogleSignIn = async (googleAuthCompleteBody: GoogleAuthCompleteBody, options?: Parameters<typeof customFetch>[1]): Promise<SessionResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<SessionResult>(getCompleteGoogleSignInUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(googleAuthCompleteBody)
+  }
+);}
+
+
+
+
+
+export const getCompleteGoogleSignInMutationKey = () => ['completeGoogleSignIn'] as const;
+
+export const getCompleteGoogleSignInMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof completeGoogleSignIn>>, TError,CompleteGoogleSignInMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof completeGoogleSignIn>>, TError,CompleteGoogleSignInMutationVariables, TContext> => {
+
+const mutationKey = getCompleteGoogleSignInMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof completeGoogleSignIn>>, CompleteGoogleSignInMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  completeGoogleSignIn(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CompleteGoogleSignInMutationResult = NonNullable<Awaited<ReturnType<typeof completeGoogleSignIn>>>
+    export type CompleteGoogleSignInMutationBody = BodyType<GoogleAuthCompleteBody>
+    export type CompleteGoogleSignInMutationError = ErrorType<void>
+    export type CompleteGoogleSignInMutationVariables = {data: BodyType<GoogleAuthCompleteBody>}
+
+    /**
+ * @summary Exchange a Google OAuth authorization code for a cookie session
+ */
+export const useCompleteGoogleSignIn = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof completeGoogleSignIn>>, TError,CompleteGoogleSignInMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof completeGoogleSignIn>>,
+        TError,
+        CompleteGoogleSignInMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCompleteGoogleSignInMutationOptions(options));
     }
 
 export const getGetAuthSessionUrl = () => {

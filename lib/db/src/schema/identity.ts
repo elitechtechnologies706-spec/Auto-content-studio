@@ -21,7 +21,8 @@ export const subscriptionPlanEnum = pgEnum("subscription_plan", [
 
 export const usersTable = pgTable("users", {
   id: uuid("id").primaryKey(),
-  phone: text("phone").notNull().unique(),
+  phone: text("phone").unique(),
+  email: text("email").unique(),
   whatsappNumber: text("whatsapp_number"),
   businessName: text("business_name"),
   location: text("location"),
