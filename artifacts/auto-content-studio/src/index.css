@@ -205,9 +205,13 @@ a { color: inherit; text-decoration: none; }
 .field { width: 100%; height: 51px; border: 1px solid #35343b; border-radius: 11px; background: #19191e; color: #f2f0f2; padding: 0 15px; outline: none; transition: border-color .18s, box-shadow .18s; }
 .field:focus { border-color: #ff6b00; box-shadow: 0 0 0 3px rgba(255,107,0,.1); }
 .field::placeholder { color: #696770; }
-.phone-input { display: flex; border: 1px solid #35343b; border-radius: 11px; background: #19191e; overflow: hidden; }
-.phone-prefix { padding: 0 13px; display: flex; align-items: center; gap: 8px; color: #d8d5dc; font-size: 12px; border-right: 1px solid #35343b; white-space: nowrap; }
-.phone-input input { flex: 1; min-width: 0; height: 51px; border: 0; background: transparent; color: #f2f0f2; outline: none; padding: 0 13px; }
+.phone-input { display: flex; min-width: 0; height: 51px; border: 1px solid #35343b; border-radius: 11px; background: #19191e; overflow: hidden; }
+.phone-input .PhoneInput { display: flex; align-items: center; width: 100%; min-width: 0; }
+.phone-input .PhoneInputCountry { align-self: stretch; display: flex; align-items: center; gap: 7px; margin: 0; padding: 0 12px; border-right: 1px solid #35343b; }
+.phone-input .PhoneInputCountryIcon { width: 21px; height: 15px; }
+.phone-input .PhoneInputCountrySelectArrow { border-color: #aaa6b0; margin-left: 2px; }
+.phone-input .PhoneInputInput { flex: 1; min-width: 0; height: 49px; border: 0; background: transparent; color: #f2f0f2; outline: none; padding: 0 13px; font: inherit; }
+.phone-input .PhoneInputInput::placeholder { color: #696770; }
 .phone-input:focus-within { border-color: #ff6b00; box-shadow: 0 0 0 3px rgba(255,107,0,.1); }
 .field-help { color: #77757d; font-size: 10px; margin: 9px 0 20px; line-height: 1.5; }
 .otp-slots { display: flex; gap: 8px; margin: 5px 0 20px; }

@@ -14,6 +14,9 @@ import {
 } from '@workspace/api-client-react';
 import type { ActivityItem, UserProfileUpdate } from '@workspace/api-client-react';
 import { Link, Route, Switch, useLocation, Router as WouterRouter } from 'wouter';
+import PhoneInput, { isPossiblePhoneNumber, type Value } from 'react-phone-number-input';
+import flags from 'react-phone-number-input/flags';
+import 'react-phone-number-input/style.css';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -104,7 +107,7 @@ function AuthPage({ mode }: { mode: 'signup' | 'login' }) {
   const requestOtp = useRequestPhoneOtp({ request: cookieRequest });
   const verifyOtp = useVerifyPhoneOtp({ request: cookieRequest });
   const queryClient = useQueryClient();
-  const [phoneInput, setPhoneInput] = useState('');
+  const [phoneInput, setPhoneInput] = useState<Value | undefined>();
   const [phone, setPhone] = useState('');
   const [token, setToken] = useState('');
   const [stage, setStage] = useState<'phone' | 'otp'>('phone');
@@ -118,10 +121,9 @@ function AuthPage({ mode }: { mode: 'signup' | 'login' }) {
   const onPhoneSubmit = (event: FormEvent) => {
     event.preventDefault();
     setFormError('');
-    const digits = phoneInput.replace(/[^\d]/g, '').replace(/^0+/, '');
-    const fullPhone = phoneInput.trim().startsWith('+') ? `+${phoneInput.trim().slice(1).replace(/\D/g, '')}` : `+256${digits}`;
-    if (digits.length < 8 || digits.length > 12) {
-      setFormError('Enter a valid phone number, including the area code if you are outside Uganda.');
+    const fullPhone = phoneInput?.trim();
+    if (!fullPhone || !isPossiblePhoneNumber(fullPhone)) {
+      setFormError('Choose your country code and enter a valid phone number.');
       return;
     }
     setPhone(fullPhone);
@@ -156,8 +158,8 @@ function AuthPage({ mode }: { mode: 'signup' | 'login' }) {
             {formError && <div className="form-error" role="alert" data-testid="status-auth-error">{formError}</div>}
             <form onSubmit={onPhoneSubmit}>
               <label className="form-label" htmlFor="phone">Phone number</label>
-              <div className="phone-input"><span className="phone-prefix"><MessageCircle size={14} /> +256</span><input id="phone" type="tel" autoComplete="tel-national" placeholder="7XX XXX XXX" value={phoneInput} onChange={(event) => setPhoneInput(event.target.value)} data-testid="input-phone" /></div>
-              <p className="field-help">We’ll use this number for a secure sign-in code. Standard SMS rates may apply.</p>
+              <div className="phone-input"><PhoneInput id="phone" defaultCountry="UG" international countryCallingCodeEditable={false} flags={flags} value={phoneInput} onChange={setPhoneInput} autoComplete="tel" placeholder="Enter phone number" data-testid="input-phone" /></div>
+              <p className="field-help">Select your country code and enter your number. Standard SMS rates may apply.</p>
               <button className="btn btn-primary btn-wide" disabled={requestOtp.isPending} type="submit" data-testid="button-send-code">{requestOtp.isPending ? 'Sending your code…' : 'Send verification code'} <ArrowRight size={14} /></button>
             </form>
             <div className="auth-switch">{loginMode ? 'New to Auto Content Studio? ' : 'Already have an account? '}<Link className="text-link" href={loginMode ? '/signup' : '/login'}>{loginMode ? 'Create an account' : 'Log in'}</Link></div>
