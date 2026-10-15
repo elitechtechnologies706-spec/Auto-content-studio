@@ -10,7 +10,11 @@ if (!process.env.SUPABASE_DB_URL) {
   );
 }
 
-export const pool = new Pool({ connectionString: process.env.SUPABASE_DB_URL });
+const databaseUrl = new URL(process.env.SUPABASE_DB_URL);
+databaseUrl.searchParams.set("sslmode", "require");
+databaseUrl.searchParams.set("uselibpqcompat", "true");
+
+export const pool = new Pool({ connectionString: databaseUrl.toString() });
 export const db = drizzle(pool, { schema });
 
 export * from "./schema";

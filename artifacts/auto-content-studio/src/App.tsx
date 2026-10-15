@@ -34,7 +34,7 @@ function errorMessage(error: unknown, fallback: string) {
 }
 
 function Brand() {
-  return <span className="brand"><span className="brand-mark"><WandSparkles size={17} strokeWidth={2.6} /></span><span>moyo studio</span></span>;
+  return <span className="brand"><span className="brand-mark"><WandSparkles size={17} strokeWidth={2.6} /></span><span>Auto Content Studio</span></span>;
 }
 
 function Landing() {
@@ -42,7 +42,7 @@ function Landing() {
   return (
     <main className="app-shell">
       <header className="topbar">
-        <Link href="/" aria-label="Moyo Studio home"><Brand /></Link>
+        <Link href="/" aria-label="Auto Content Studio home"><Brand /></Link>
         <nav className="navlinks" aria-label="Main navigation">
           <a href="#how-it-works">How it works</a><a href="#for-businesses">For your business</a><a href="#care">Our approach</a>
         </nav>
@@ -50,16 +50,16 @@ function Landing() {
       </header>
       <section className="hero">
         <div>
-          <span className="eyebrow"><i className="eyebrow-dot" /> Your content, with a little more moyo</span>
+          <span className="eyebrow"><i className="eyebrow-dot" /> Your content, with a little more consistency</span>
           <h1>Show up online.<br /><span>Stay you.</span></h1>
-          <p className="hero-copy">Good business deserves to be seen. Moyo helps Kampala's small businesses share their story regularly, without turning posting into another full-time job.</p>
+          <p className="hero-copy">Good business deserves to be seen. Auto Content Studio helps Kampala's small businesses share their story regularly, without turning posting into another full-time job.</p>
           <div className="hero-buttons"><Link href="/signup" className="btn btn-primary">Let’s get started <ArrowRight size={15} /></Link><a className="btn btn-secondary" href="#how-it-works">See how it works <ArrowDownRight size={15} /></a></div>
           <div className="hero-note"><span className="mini-avatars"><i>J</i><i>A</i><i>M</i></span><span>Made for the people behind local business.</span></div>
         </div>
         <div className="hero-art" aria-label="Example of a prepared business social post">
           <div className="art-orbit" />
           <div className="preview-card">
-            <div className="preview-head"><div className="preview-brand"><span className="preview-logo">K</span>Kampala Kitchen</div><span className="social-mark">INSTAGRAM POST</span></div>
+            <div className="preview-head"><div className="preview-brand"><span className="preview-logo">B</span>Your business</div><span className="social-mark">INSTAGRAM POST</span></div>
             <div className="post-image" />
             <p className="preview-caption">A little something good is on the menu today.</p>
             <div className="preview-meta"><span>Prepared for your review</span><span className="preview-status"><CheckCircle2 size={12} /> Ready</span></div>
@@ -84,7 +84,7 @@ function Landing() {
         <div className="section-inner">
           <span className="eyebrow"><i className="eyebrow-dot" /> A better kind of support</span>
           <div className="promise-grid">
-            <article className="promise-lead"><Sparkles className="spark" size={20} /><h3>Good ideas.<br />Still your voice.</h3><p>Think of Moyo as a thoughtful partner at your side—not a machine taking the reins.</p></article>
+            <article className="promise-lead"><Sparkles className="spark" size={20} /><h3>Good ideas.<br />Still your voice.</h3><p>Think of Auto Content Studio as a thoughtful partner at your side—not a machine taking the reins.</p></article>
             <article className="promise-card"><MessageCircle size={18} /><h3>Built around real life</h3><p>Keep business moving while your online presence stays warm and active.</p></article>
             <article className="promise-card"><ShieldCheck size={18} /><h3>You have the final word</h3><p>Review what’s prepared. Change it, save it, or leave it for another day.</p></article>
             <article className="promise-card"><MapPin size={18} /><h3>Close to home</h3><p>Made with Kampala businesses in mind and ready to support teams across Africa.</p></article>
@@ -146,7 +146,7 @@ function AuthPage({ mode }: { mode: 'signup' | 'login' }) {
 
   return (
     <main className="auth-wrap">
-      <aside className="auth-aside"><Link href="/" aria-label="Moyo Studio home"><Brand /></Link><div className="auth-aside-copy"><span className="eyebrow"><i className="eyebrow-dot" /> A little consistency goes a long way</span><h1>{loginMode ? 'Good to have you back.' : 'Let’s make space for your story.'}</h1><p>One small step toward showing up for the people who want to find you.</p></div><div className="auth-aside-foot">Moyo Studio · Made for businesses building something real</div></aside>
+      <aside className="auth-aside"><Link href="/" aria-label="Auto Content Studio home"><Brand /></Link><div className="auth-aside-copy"><span className="eyebrow"><i className="eyebrow-dot" /> A little consistency goes a long way</span><h1>{loginMode ? 'Good to have you back.' : 'Let’s make space for your story.'}</h1><p>One small step toward showing up for the people who want to find you.</p></div><div className="auth-aside-foot">Auto Content Studio · Made for businesses building something real</div></aside>
       <section className="auth-main">
         <div className="auth-panel">
           {stage === 'otp' && <button className="back-link" type="button" onClick={() => { setStage('phone'); setFormError(''); }} data-testid="button-change-phone"><ArrowLeft size={13} /> Change phone number</button>}
@@ -160,8 +160,8 @@ function AuthPage({ mode }: { mode: 'signup' | 'login' }) {
               <p className="field-help">We’ll use this number for a secure sign-in code. Standard SMS rates may apply.</p>
               <button className="btn btn-primary btn-wide" disabled={requestOtp.isPending} type="submit" data-testid="button-send-code">{requestOtp.isPending ? 'Sending your code…' : 'Send verification code'} <ArrowRight size={14} /></button>
             </form>
-            <div className="auth-switch">{loginMode ? 'New to Moyo? ' : 'Already have an account? '}<Link className="text-link" href={loginMode ? '/signup' : '/login'}>{loginMode ? 'Create an account' : 'Log in'}</Link></div>
-            <p className="auth-note">By continuing, you agree to use Moyo Studio respectfully and keep your account details secure.</p>
+            <div className="auth-switch">{loginMode ? 'New to Auto Content Studio? ' : 'Already have an account? '}<Link className="text-link" href={loginMode ? '/signup' : '/login'}>{loginMode ? 'Create an account' : 'Log in'}</Link></div>
+            <p className="auth-note">By continuing, you agree to use Auto Content Studio respectfully and keep your account details secure.</p>
           </> : <>
             <h2>Check your messages</h2>
             <p>We’ve requested a sign-in code for <strong>{phone}</strong>. Enter it below to continue.</p>
@@ -205,7 +205,7 @@ function AppNavigation({ profile }: { profile?: { businessName?: string | null; 
   const linkClass = (path: string) => `side-link${location === path ? ' active' : ''}`;
   return <>
     <aside className="side-nav">
-      <Link href="/dashboard" aria-label="Moyo Studio dashboard"><Brand /></Link>
+      <Link href="/dashboard" aria-label="Auto Content Studio dashboard"><Brand /></Link>
       <div className="nav-section-label">Your workspace</div>
       <nav className="side-links">
         <Link className={linkClass('/dashboard')} href="/dashboard"><LayoutDashboard size={16} /> Overview</Link>
@@ -213,7 +213,6 @@ function AppNavigation({ profile }: { profile?: { businessName?: string | null; 
       </nav>
       <div className="nav-bottom">
         <div className="nav-section-label">Here to help</div>
-        <a className="side-link" href="mailto:hello@moyo.studio"><CircleHelp size={16} /> Contact support</a>
         <div className="profile-chip"><span className="profile-avatar">{initial}</span><div className="profile-copy"><strong>{profile?.businessName || 'Your business'}</strong><span>{logoutError || profile?.phone || 'Business account'}</span></div><button aria-label="Log out" title={logoutError || 'Log out'} className="signout" onClick={signOut} disabled={logout.isPending} data-testid="button-logout"><LogOut size={14} /></button></div>
       </div>
     </aside>
@@ -322,7 +321,7 @@ function SettingsContent() {
   };
   const selectedCount = useMemo(() => form.brandColors.length, [form.brandColors]);
 
-  return <Workspace><div className="page-heading"><div><h1>Business profile</h1><p>A few details help Moyo feel more like your business.</p></div></div>
+  return <Workspace><div className="page-heading"><div><h1>Business profile</h1><p>A few details help Auto Content Studio feel more like your business.</p></div></div>
     {profile.isLoading ? <div className="settings-card"><div className="skeleton" style={{ height: 26, width: '45%', marginBottom: 20 }} /><div className="skeleton" style={{ height: 46, marginBottom: 15 }} /><div className="skeleton" style={{ height: 46 }} /></div> : profile.isError ? <div className="error-state" role="alert"><span>{errorMessage(profile.error, 'We couldn’t load your profile.')}</span><button onClick={() => profile.refetch()} data-testid="button-retry-profile">Try again</button></div> : <div className="settings-layout">
       <form className="settings-card" onSubmit={submit}>
         <h2>The essentials</h2><p className="subcopy">Your details stay in your workspace and help shape a more useful experience.</p>

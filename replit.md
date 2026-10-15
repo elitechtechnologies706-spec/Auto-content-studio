@@ -11,6 +11,7 @@ An Africa-focused content SaaS for small businesses, starting in Kampala, with p
 - `pnpm --filter @workspace/db run push` — push schema changes to the configured Supabase Postgres database
 - Required Replit Secrets: `SUPABASE_URL`, `SUPABASE_KEY`, `SUPABASE_DB_URL`, `SESSION_SECRET`
 - `SUPABASE_DB_URL` is used for Drizzle. Do not replace Replit's runtime-managed `DATABASE_URL`.
+- The Supabase Session Pooler connection requires TLS; the database client enforces `sslmode=require` using libpq-compatible SSL semantics for Supabase's certificate chain.
 
 ## Stack
 
@@ -52,7 +53,7 @@ Phase 1 is phone OTP signup, a business profile, a landing page, and a user-scop
 
 ## Gotchas
 
-- Supabase Auth HTTP is reachable, but the supplied Postgres connection timed out during schema introspection. Use a Supabase Session Pooler connection string if direct database access is unavailable.
+- Supabase Auth HTTP is reachable. Use a Supabase Session Pooler connection string when direct PostgreSQL access times out.
 - Production and development data remain in the external Supabase database; Replit's managed-database migration flow does not apply to it.
 
 ## Pointers
