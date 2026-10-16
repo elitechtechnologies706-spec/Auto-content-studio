@@ -12,6 +12,10 @@ import { logger } from "./lib/logger";
 
 const app: Express = express();
 app.set("trust proxy", 1);
+const allowedWebOrigins = new Set([
+  "https://autocontentstudio.site",
+  "https://www.autocontentstudio.site",
+]);
 const sessionSecret = process.env.SESSION_SECRET;
 if (!sessionSecret) {
   throw new Error("SESSION_SECRET must be configured before the API server starts.");
@@ -36,7 +40,29 @@ app.use(
     },
   }),
 );
-app.use(cors());
+app.use(
+  cors({
+    origin(origin, callback) {
+      if (!origin) {
+        callback(null, false);
+        return;
+      }
+      let allowed = allowedWebOrigins.has(origin);
+      if (!allowed) {
+        try {
+          const parsedOrigin = new URL(origin);
+          allowed =
+            parsedOrigin.protocol === "https:" &&
+            /\.replit\.(?:dev|app)$/.test(parsedOrigin.hostname);
+        } catch {
+          allowed = false;
+        }
+      }
+      callback(null, allowed ? origin : false);
+    },
+    credentials: true,
+  }),
+);
 app.use(cookieParser(sessionSecret));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));

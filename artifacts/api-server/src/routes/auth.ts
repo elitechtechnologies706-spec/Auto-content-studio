@@ -32,6 +32,10 @@ const OTP_LIMIT = 5;
 const GOOGLE_VERIFIER_COOKIE = "acs_google_verifier";
 const GOOGLE_VERIFIER_COOKIE_PATH = "/api/auth/google";
 const GOOGLE_VERIFIER_MAX_AGE = 5 * 60 * 1000;
+const PUBLIC_APP_ORIGINS = new Set([
+  "https://autocontentstudio.site",
+  "https://www.autocontentstudio.site",
+]);
 
 function validTokens(
   value: unknown,
@@ -82,15 +86,33 @@ function clearGoogleVerifierCookie(res: Parameters<typeof clearSessionCookies>[0
   });
 }
 
-function appBasePathFromReferer(req: Request, host: string): string {
-  const origin = `${req.protocol}://${host}`;
+function appOriginFromRequest(req: Request, host: string): string {
+  for (const candidate of [req.get("origin"), req.get("referer")]) {
+    if (!candidate) continue;
+    try {
+      const candidateUrl = new URL(candidate);
+      if (PUBLIC_APP_ORIGINS.has(candidateUrl.origin)) {
+        return candidateUrl.origin;
+      }
+    } catch {
+      // Ignore malformed forwarded browser metadata.
+    }
+  }
+  return `${req.protocol}://${host}`;
+}
+
+function appBasePathFromReferer(req: Request, origin: string): string {
   let appBasePath = "";
   const referer = req.get("referer");
   if (referer) {
     try {
       const refererUrl = new URL(referer);
       const routeMatch = refererUrl.pathname.match(/^(.*)\/(?:login|signup)\/?$/);
-      if (refererUrl.origin === origin && routeMatch) {
+      if (
+        refererUrl.origin === origin &&
+        PUBLIC_APP_ORIGINS.has(refererUrl.origin) &&
+        routeMatch
+      ) {
         appBasePath = routeMatch[1].replace(/\/+$/, "");
       }
     } catch {
@@ -100,14 +122,13 @@ function appBasePathFromReferer(req: Request, host: string): string {
   return appBasePath;
 }
 
-function googleCallbackUrl(req: Request, host: string): string {
-  const origin = `${req.protocol}://${host}`;
-  const basePath = appBasePathFromReferer(req, host);
+function googleCallbackUrl(req: Request, origin: string): string {
+  const basePath = appBasePathFromReferer(req, origin);
   return new URL(`${basePath}/auth/google/callback`, origin).toString();
 }
 
-function googleStartErrorPath(req: Request, host: string, error: string): string {
-  const basePath = appBasePathFromReferer(req, host);
+function googleStartErrorPath(req: Request, origin: string, error: string): string {
+  const basePath = appBasePathFromReferer(req, origin);
   return `${basePath}/login?authError=${encodeURIComponent(error)}`;
 }
 
@@ -397,16 +418,17 @@ router.get("/auth/google/start", async (req, res): Promise<void> => {
     res.status(400).json({ error: "Could not determine the application callback URL." });
     return;
   }
+  const appOrigin = appOriginFromRequest(req, host);
   const settings = getSupabaseConfig();
   if (!settings) {
-    res.redirect(302, googleStartErrorPath(req, host, "auth_unavailable"));
+    res.redirect(302, googleStartErrorPath(req, appOrigin, "auth_unavailable"));
     return;
   }
   if (!(await googleProviderEnabled(settings))) {
-    res.redirect(302, googleStartErrorPath(req, host, "google_not_configured"));
+    res.redirect(302, googleStartErrorPath(req, appOrigin, "google_not_configured"));
     return;
   }
-  const callbackUrl = googleCallbackUrl(req, host);
+  const callbackUrl = googleCallbackUrl(req, appOrigin);
   const verifier = randomBytes(32).toString("base64url");
   const challenge = createHash("sha256").update(verifier).digest("base64url");
   res.cookie(GOOGLE_VERIFIER_COOKIE, verifier, {

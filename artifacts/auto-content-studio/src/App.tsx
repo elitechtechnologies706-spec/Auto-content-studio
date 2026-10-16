@@ -33,6 +33,7 @@ const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
 });
 const cookieRequest = { credentials: 'include' as RequestCredentials };
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL?.replace(/\/+$/, '') ?? '';
 const paletteOptions = ['#FF6B00', '#7C5CFF', '#F3B84B', '#55B58B', '#E77386'];
 type SocialPlatform = NonNullable<UserProfileUpdate['platforms']>[number];
 const PLATFORM_OPTIONS: { id: SocialPlatform; label: string; Icon: IconType }[] = [
@@ -222,7 +223,7 @@ function AuthPage({ mode }: { mode: 'signup' | 'login' }) {
         <div className="auth-panel">
           {authError && <div className="form-error" role="alert">{authError}</div>}
           {stage === 'phone' && <>
-            <a className="btn btn-google btn-wide" href="/api/auth/google/start" data-testid="button-google-signin"><FcGoogle size={19} /> Continue with Google</a>
+            <a className="btn btn-google btn-wide" href={`${API_BASE_URL}/api/auth/google/start`} data-testid="button-google-signin"><FcGoogle size={19} /> Continue with Google</a>
             <div className="auth-divider"><span>or use another method</span></div>
             <div className="auth-method-tabs" role="tablist" aria-label="Choose a sign-in method">
               <button className={`auth-method-tab${method === 'phone' ? ' active' : ''}`} type="button" role="tab" aria-selected={method === 'phone'} onClick={() => { setMethod('phone'); setFormError(''); }}>Phone OTP</button>

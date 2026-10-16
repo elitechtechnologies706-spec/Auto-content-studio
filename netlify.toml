@@ -1,7 +1,16 @@
 [build]
   base = "artifacts/auto-content-studio"
-  command = "PORT=5173 pnpm --filter @workspace/auto-content-studio... run build"
-  publish = "dist/public"
+  command = "NETLIFY=true PORT=5173 pnpm --filter @workspace/auto-content-studio... run build"
+  publish = "dist"
+
+[build.environment]
+  VITE_API_BASE_URL = "https://autocontentstudio.site"
+
+[[redirects]]
+  from = "/api/*"
+  to = "https://auto-content-studio.replit.app/api/:splat"
+  status = 200
+  force = true
 
 [[redirects]]
   from = "/*"
