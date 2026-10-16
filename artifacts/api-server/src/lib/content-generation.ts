@@ -11,6 +11,7 @@ import {
   type ContentPlanItem,
 } from "@workspace/db";
 import { generateStructured, type AiResult } from "./ai-provider";
+import { logger } from "./logger";
 import { evaluatePostQuality } from "./post-quality";
 
 const brandBrainSchema = z.object({
@@ -215,6 +216,7 @@ export async function generatePost(input: {
   topic: string;
   mediaUrl?: string | null;
   mediaType?: string | null;
+  platforms?: import("@workspace/db").SocialPlatform[];
   categoryHint?: string;
   contentPlanId?: string;
   planItemIndex?: number;
@@ -268,10 +270,10 @@ export async function generatePost(input: {
       generated = generatedResult.data;
     } else {
       generationWarning = "OpenAI is not configured.";
-      console.error("[generatePost] OpenAI is not configured; saving a topic-based draft.");
+      logger.warn({ topic: input.topic }, "AI provider is not configured; saving a topic-based draft.");
     }
   } catch (error) {
-    console.error("[generatePost] OpenAI generation failed; saving a topic-based draft.", error);
+    logger.error({ err: error, topic: input.topic }, "AI generation failed; saving a topic-based draft.");
     generationWarning =
       error instanceof z.ZodError
         ? error.issues
@@ -332,6 +334,7 @@ export async function generatePost(input: {
         category: generated?.category || input.categoryHint || null,
         caption,
         hashtags,
+        platforms: input.platforms ?? [],
         ctaText,
         mediaUrl,
         mediaType,
@@ -415,6 +418,7 @@ export async function generateNextPlanPost(userId: string): Promise<boolean> {
       location: user.location,
       whatsappNumber: user.whatsappNumber,
       topic: item.topic,
+      platforms: user.platforms,
       categoryHint: item.category,
       contentPlanId: plan.id,
       planItemIndex: index,

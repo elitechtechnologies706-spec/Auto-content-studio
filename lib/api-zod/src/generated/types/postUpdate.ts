@@ -5,6 +5,7 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { SocialPlatform } from './socialPlatform';
 
 export interface PostUpdate {
   /**
@@ -24,4 +25,5 @@ export interface PostUpdate {
      * @maxLength 250
      */
   ctaText?: string;
+  platforms?: SocialPlatform[];
 }

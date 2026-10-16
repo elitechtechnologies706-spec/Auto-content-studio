@@ -116,3 +116,21 @@ export async function completePrivateUpload(userId: string, objectPath: string) 
     mediaType: media.contentType,
   };
 }
+
+export async function createTemporaryMediaReadUrl(
+  userId: string,
+  mediaUrl: string | null,
+): Promise<string | null> {
+  if (!mediaUrl || mediaUrl.startsWith("data:")) return null;
+  const prefix = `/api/storage/objects/uploads/${userId}/`;
+  if (!mediaUrl.startsWith(prefix)) {
+    throw new Error("Media does not belong to the authenticated account.");
+  }
+  const objectPath = mediaUrl.slice("/api/storage".length);
+  const media = await getOwnedMediaFile(userId, objectPath);
+  const [signedUrl] = await media.file.getSignedUrl({
+    action: "read",
+    expires: Date.now() + 15 * 60 * 1000,
+  });
+  return signedUrl;
+}

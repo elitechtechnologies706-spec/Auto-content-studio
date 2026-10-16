@@ -6,7 +6,9 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { PostStatusUpdateStatus } from './postStatusUpdateStatus';
+import type { SocialPlatform } from './socialPlatform';
 
 export interface PostStatusUpdate {
   status: PostStatusUpdateStatus;
+  platforms?: SocialPlatform[];
 }

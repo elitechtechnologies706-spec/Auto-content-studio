@@ -21,6 +21,15 @@ export type BrandBrainDocument = {
   guardrails: string[];
 };
 
+export const SOCIAL_PLATFORMS = [
+  "instagram",
+  "facebook",
+  "tiktok",
+  "linkedin",
+  "x",
+] as const;
+export type SocialPlatform = (typeof SOCIAL_PLATFORMS)[number];
+
 export const subscriptionPlanEnum = pgEnum("subscription_plan", [
   "STARTER",
   "GROWTH",
@@ -36,6 +45,7 @@ export const usersTable = pgTable("users", {
   location: text("location"),
   logoUrl: text("logo_url"),
   brandColors: jsonb("brand_colors").$type<string[]>().notNull().default([]),
+  platforms: jsonb("platforms").$type<SocialPlatform[]>().notNull().default([]),
   timezone: text("timezone").notNull().default("Africa/Kampala"),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()

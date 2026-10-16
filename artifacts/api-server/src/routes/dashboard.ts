@@ -6,6 +6,7 @@ import {
   GetDashboardSummaryResponse,
 } from "@workspace/api-zod";
 import {
+  analyticsTable,
   activityLogsTable,
   contentPlansTable,
   contentPiecesTable,
@@ -118,10 +119,33 @@ router.get("/dashboard/content", async (req, res): Promise<void> => {
       .limit(12),
   ]);
 
+  const publishedByPost = new Map<string, string[]>();
+  if (posts.length > 0) {
+    const platformResults = await db
+      .select({
+        contentPieceId: analyticsTable.contentPieceId,
+        platform: analyticsTable.platform,
+      })
+      .from(analyticsTable)
+      .where(
+        and(
+          eq(analyticsTable.userId, authUser.id),
+          inArray(analyticsTable.contentPieceId, posts.map((post) => post.id)),
+          inArray(analyticsTable.status, ["PUBLISHED", "PUBLISHED_SIMULATED"]),
+        ),
+      );
+    for (const result of platformResults) {
+      if (!result.contentPieceId || !result.platform) continue;
+      const existing = publishedByPost.get(result.contentPieceId) ?? [];
+      if (!existing.includes(result.platform)) existing.push(result.platform);
+      publishedByPost.set(result.contentPieceId, existing);
+    }
+  }
+
   res.json(
     GetDashboardContentResponse.parse({
       plan: plan[0] ?? null,
-      posts: posts.map(toPostResponse),
+      posts: posts.map((post) => toPostResponse(post, publishedByPost.get(post.id) ?? [])),
     }),
   );
 });

@@ -1,14 +1,19 @@
-import { and, asc, eq, lte } from "drizzle-orm";
+import { and, asc, desc, eq, lte } from "drizzle-orm";
 import {
   activityLogsTable,
   analyticsTable,
   contentPiecesTable,
   db,
   publishJobsTable,
+  socialAccountsTable,
+  usersTable,
   type ContentPiece,
+  type SocialPlatform,
 } from "@workspace/db";
 import { generateNextPlanPost } from "./content-generation";
 import { logger } from "./logger";
+import { publishToPlatform } from "./platform-publisher";
+import { selectPostPlatforms } from "./platforms";
 
 const KAMPALA_TIME_ZONE = "Africa/Kampala";
 const DAILY_SLOTS = [9, 13, 18] as const;
@@ -132,58 +137,135 @@ async function publishDueJobs(): Promise<void> {
     .limit(100);
 
   for (const job of dueJobs) {
-    try {
-      const publishedPost = await db.transaction(async (tx) => {
-        const [claimed] = await tx
-          .update(publishJobsTable)
-          .set({ status: "processing" })
-          .where(
-            and(
-              eq(publishJobsTable.id, job.id),
-              eq(publishJobsTable.status, "queued"),
-            ),
-          )
-          .returning();
-        if (!claimed) return null;
+    const [claimed] = await db
+      .update(publishJobsTable)
+      .set({ status: "processing", updatedAt: new Date() })
+      .where(
+        and(
+          eq(publishJobsTable.id, job.id),
+          eq(publishJobsTable.status, "queued"),
+        ),
+      )
+      .returning();
+    if (!claimed) continue;
 
-        const publishedAt = new Date();
-        const [post] = await tx
+    try {
+      const [post] = await db
+        .select()
+        .from(contentPiecesTable)
+        .where(
+          and(
+            eq(contentPiecesTable.id, job.contentPieceId),
+            eq(contentPiecesTable.userId, job.userId),
+            eq(contentPiecesTable.status, "SCHEDULED"),
+          ),
+        )
+        .limit(1);
+      if (!post) throw new Error("Scheduled post no longer exists.");
+
+      const [profile] = await db
+        .select({ platforms: usersTable.platforms })
+        .from(usersTable)
+        .where(eq(usersTable.id, job.userId))
+        .limit(1);
+      const targetPlatforms = selectPostPlatforms(post.platforms, profile?.platforms);
+      const accounts = await db
+        .select()
+        .from(socialAccountsTable)
+        .where(eq(socialAccountsTable.userId, job.userId))
+        .orderBy(desc(socialAccountsTable.connectedAt));
+
+      type Attempt = {
+        platform: SocialPlatform | null;
+        success: boolean;
+        simulated: boolean;
+        externalId: string | null;
+        note: string;
+      };
+      const attempts: Attempt[] = [];
+      if (targetPlatforms.length === 0) {
+        attempts.push({
+          platform: null,
+          success: false,
+          simulated: false,
+          externalId: null,
+          note: "No platforms are selected on this post or saved in the business profile.",
+        });
+      }
+      for (const platform of targetPlatforms) {
+        const account = accounts.find(
+          (item) => item.platform === platform && Boolean(item.accessToken?.trim()),
+        );
+        if (!account) {
+          attempts.push({
+            platform,
+            success: true,
+            simulated: true,
+            externalId: null,
+            note: `${platform}: no connected token; publication simulated.`,
+          });
+          continue;
+        }
+        const result = await publishToPlatform({ account, post, mediaReadUrl: null });
+        attempts.push({
+          platform,
+          success: result.success,
+          simulated: false,
+          externalId: result.externalId,
+          note: result.note,
+        });
+      }
+
+      const published = attempts.some((attempt) => attempt.success);
+      const publishedAt = published ? new Date() : null;
+      const failedNotes = attempts.filter((attempt) => !attempt.success).map((attempt) => attempt.note);
+      await db.transaction(async (tx) => {
+        for (const attempt of attempts) {
+          await tx.insert(analyticsTable).values({
+            userId: job.userId,
+            contentPieceId: post.id,
+            reach: 0,
+            views: 0,
+            likes: 0,
+            comments: 0,
+            whatsappClicks: 0,
+            platform: attempt.platform,
+            status: attempt.success
+              ? attempt.simulated ? "PUBLISHED_SIMULATED" : "PUBLISHED"
+              : "FAILED",
+            note: attempt.note,
+            performanceLabel: "UNRATED",
+            source: attempt.simulated ? "simulation" : "platform_api",
+          });
+        }
+        await tx
           .update(contentPiecesTable)
-          .set({ status: "PUBLISHED", publishedAt })
+          .set({ status: published ? "PUBLISHED" : "FAILED", publishedAt })
           .where(
             and(
-              eq(contentPiecesTable.id, job.contentPieceId),
+              eq(contentPiecesTable.id, post.id),
               eq(contentPiecesTable.userId, job.userId),
               eq(contentPiecesTable.status, "SCHEDULED"),
             ),
-          )
-          .returning();
-        if (!post) throw new Error("Scheduled post no longer exists.");
-
+          );
         await tx
           .update(publishJobsTable)
-          .set({ status: "published", publishedAt })
+          .set({
+            status: published ? "published" : "failed",
+            publishedAt,
+            errorMessage: failedNotes.length ? failedNotes.join(" | ").slice(0, 1000) : null,
+          })
           .where(eq(publishJobsTable.id, job.id));
-        await tx.insert(analyticsTable).values({
-          userId: job.userId,
-          contentPieceId: post.id,
-          reach: 0,
-          views: 0,
-          likes: 0,
-          comments: 0,
-          whatsappClicks: 0,
-          performanceLabel: "UNRATED",
-          source: "placeholder",
-        });
         await tx.insert(activityLogsTable).values({
           userId: job.userId,
-          action: "post_published_placeholder",
-          message: `“${post.title}” was marked as published by the placeholder publisher.`,
+          action: published ? "post_published" : "post_publish_failed",
+          message: published
+            ? `“${post.title}” was sent to ${attempts.filter((item) => item.success).map((item) => item.platform).join(", ")}.`
+            : `“${post.title}” could not be sent to any platform.`,
         });
-        return post;
       });
 
-      if (publishedPost) {
+      if (published) {
         try {
           await generateNextPlanPost(job.userId);
         } catch (error) {
@@ -194,13 +276,13 @@ async function publishDueJobs(): Promise<void> {
         }
       }
     } catch (error) {
-      logger.error({ err: error, publishJobId: job.id }, "Placeholder publish failed");
+      logger.error({ err: error, publishJobId: job.id }, "Platform publishing failed");
       await db.transaction(async (tx) => {
         await tx
           .update(publishJobsTable)
           .set({
             status: "failed",
-            errorMessage: "Placeholder publisher failed; no external network was contacted.",
+            errorMessage: error instanceof Error ? error.message.slice(0, 1000) : "Platform publishing failed.",
           })
           .where(eq(publishJobsTable.id, job.id));
         await tx
@@ -216,7 +298,7 @@ async function publishDueJobs(): Promise<void> {
         await tx.insert(activityLogsTable).values({
           userId: job.userId,
           action: "post_publish_failed",
-          message: "A scheduled post could not be marked as published.",
+          message: "A scheduled post could not be published to its selected platforms.",
         });
       });
     }

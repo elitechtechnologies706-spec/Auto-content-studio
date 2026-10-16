@@ -19,6 +19,8 @@ import PhoneInput, { isPossiblePhoneNumber, type Value } from 'react-phone-numbe
 import flags from 'react-phone-number-input/flags';
 import 'react-phone-number-input/style.css';
 import { FcGoogle } from 'react-icons/fc';
+import { FaFacebookF, FaInstagram, FaLinkedinIn, FaTiktok, FaXTwitter } from 'react-icons/fa6';
+import type { IconType } from 'react-icons';
 import { EmailPasswordForm } from '@/features/auth/email-password-form';
 import { GoogleOAuthCallback } from '@/features/auth/google-oauth-callback';
 import { ErrorBoundary } from '@/components/error-boundary';
@@ -31,6 +33,39 @@ const queryClient = new QueryClient({
 });
 const cookieRequest = { credentials: 'include' as RequestCredentials };
 const paletteOptions = ['#FF6B00', '#7C5CFF', '#F3B84B', '#55B58B', '#E77386'];
+type SocialPlatform = NonNullable<UserProfileUpdate['platforms']>[number];
+const PLATFORM_OPTIONS: { id: SocialPlatform; label: string; Icon: IconType }[] = [
+  { id: 'instagram', label: 'Instagram', Icon: FaInstagram },
+  { id: 'facebook', label: 'Facebook', Icon: FaFacebookF },
+  { id: 'tiktok', label: 'TikTok', Icon: FaTiktok },
+  { id: 'linkedin', label: 'LinkedIn', Icon: FaLinkedinIn },
+  { id: 'x', label: 'X', Icon: FaXTwitter },
+];
+
+function PlatformIcon({ platform, size = 14 }: { platform: string; size?: number }) {
+  const option = PLATFORM_OPTIONS.find((item) => item.id === platform);
+  if (!option) return null;
+  return <option.Icon aria-label={option.label} size={size} />;
+}
+
+function PlatformBadges({ platforms, size = 14 }: { platforms: string[]; size?: number }) {
+  return <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, verticalAlign: 'middle' }}>
+    {platforms.map((platform) => {
+      const option = PLATFORM_OPTIONS.find((item) => item.id === platform);
+      return option ? <span key={platform} title={option.label} aria-label={option.label} style={{ display: 'inline-flex', color: '#d8d5dd' }}><PlatformIcon platform={platform} size={size} /></span> : null;
+    })}
+  </span>;
+}
+
+function PlatformPicker({ selected, onToggle }: { selected: SocialPlatform[]; onToggle: (platform: SocialPlatform) => void }) {
+  return <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+    {PLATFORM_OPTIONS.map(({ id, label, Icon }) => <label key={id} style={{ display: 'inline-flex', alignItems: 'center', gap: 7, border: '1px solid #34323a', borderRadius: 9, padding: '8px 10px', background: '#1E1E24', color: '#e8e6eb', cursor: 'pointer', fontSize: 11 }}>
+      <input type="checkbox" checked={selected.includes(id)} onChange={() => onToggle(id)} aria-label={label} style={{ accentColor: '#FF6B00' }} />
+      <Icon size={14} aria-hidden="true" />
+      {label}
+    </label>)}
+  </div>;
+}
 
 function errorMessage(error: unknown, fallback: string) {
   if (error && typeof error === 'object') {
@@ -356,7 +391,7 @@ function ContentWorkspacePanels({ content }: { content: { data: DashboardContent
         return <article className="activity-item" key={post.id} data-testid={`post-${post.id}`}>
           <span className="activity-icon"><FileText size={14} /></span>
           <div className="activity-text">
-            <p><strong>{post.title}</strong> <span className="activity-label">{post.status.replaceAll('_', ' ')}</span></p>
+            <p><strong>{post.title}</strong> <span className="activity-label">{post.status.replaceAll('_', ' ')}</span> <PlatformBadges platforms={post.status === 'PUBLISHED' ? post.publishedPlatforms : post.platforms} size={12} /></p>
             {post.mediaUrl && (post.mediaType?.startsWith('video/')
               ? <video src={post.mediaUrl} controls playsInline style={{ display: 'block', width: '100%', maxWidth: 280, aspectRatio: '4 / 5', objectFit: 'cover', borderRadius: 9, margin: '8px 0' }} />
               : <img src={post.mediaUrl} alt={`Media for ${post.title}`} loading="lazy" style={{ display: 'block', width: '100%', maxWidth: 280, aspectRatio: '4 / 5', objectFit: 'cover', borderRadius: 9, margin: '8px 0' }} />)}
@@ -393,7 +428,7 @@ function SettingsContent() {
   const profile = useGetProfile({ query: { queryKey: getGetProfileQueryKey(), enabled: !!session.data?.user, retry: false }, request: cookieRequest });
   const update = useUpdateProfile({ request: cookieRequest });
   const queryClient = useQueryClient();
-  const [form, setForm] = useState({ businessName: '', whatsappNumber: '', location: '', logoUrl: '', timezone: 'Africa/Kampala', brandColors: [paletteOptions[0], paletteOptions[1]] as string[] });
+  const [form, setForm] = useState({ businessName: '', whatsappNumber: '', location: '', logoUrl: '', timezone: 'Africa/Kampala', brandColors: [paletteOptions[0], paletteOptions[1]] as string[], platforms: [] as SocialPlatform[] });
   const [saved, setSaved] = useState('');
   const initializedId = useRef<string | null>(null);
 
@@ -401,7 +436,7 @@ function SettingsContent() {
     const data = profile.data;
     if (data && initializedId.current !== data.id) {
       initializedId.current = data.id;
-      setForm({ businessName: data.businessName || '', whatsappNumber: data.whatsappNumber || '', location: data.location || '', logoUrl: data.logoUrl || '', timezone: data.timezone || 'Africa/Kampala', brandColors: data.brandColors?.length ? data.brandColors : [paletteOptions[0], paletteOptions[1]] });
+       setForm({ businessName: data.businessName || '', whatsappNumber: data.whatsappNumber || '', location: data.location || '', logoUrl: data.logoUrl || '', timezone: data.timezone || 'Africa/Kampala', brandColors: data.brandColors?.length ? data.brandColors : [paletteOptions[0], paletteOptions[1]], platforms: data.platforms || [] });
     }
   }, [profile.data]);
 
@@ -413,6 +448,15 @@ function SettingsContent() {
     setSaved('');
     setForm((current) => ({ ...current, brandColors: current.brandColors.includes(color) ? current.brandColors.filter((item) => item !== color) : [...current.brandColors, color] }));
   };
+  const togglePlatform = (platform: SocialPlatform) => {
+    setSaved('');
+    setForm((current) => ({
+      ...current,
+      platforms: current.platforms.includes(platform)
+        ? current.platforms.filter((item) => item !== platform)
+        : [...current.platforms, platform],
+    }));
+  };
   const submit = (event: FormEvent) => {
     event.preventDefault();
     setSaved('');
@@ -423,6 +467,7 @@ function SettingsContent() {
       logoUrl: form.logoUrl.trim() || null,
       timezone: form.timezone,
       brandColors: form.brandColors,
+      platforms: form.platforms,
     };
     update.mutate({ data: body }, {
       onSuccess: (data) => {
@@ -446,6 +491,7 @@ function SettingsContent() {
           <div className="setting-field"><label htmlFor="business-location">Location</label><input className="field" id="business-location" value={form.location} onChange={(event) => setField('location', event.target.value)} placeholder="e.g. Ntinda, Kampala" data-testid="input-business-location" /></div>
           <div className="setting-field"><label htmlFor="timezone">Time zone</label><select className="field" id="timezone" value={form.timezone} onChange={(event) => setField('timezone', event.target.value)} data-testid="select-timezone"><option value="Africa/Kampala">East Africa Time · Kampala</option><option value="Africa/Nairobi">East Africa Time · Nairobi</option><option value="Africa/Lagos">West Africa Time · Lagos</option><option value="Africa/Accra">Greenwich Mean Time · Accra</option><option value="Africa/Johannesburg">South Africa Standard Time · Johannesburg</option><option value="UTC">Coordinated Universal Time</option></select></div>
           <div className="setting-field"><label>Brand colours</label><div className="color-row">{paletteOptions.map((color) => <button className={`color-chip${form.brandColors.includes(color) ? ' selected' : ''}`} style={{ background: color }} type="button" title={`${color}${form.brandColors.includes(color) ? ', selected' : ''}`} aria-label={`Toggle brand colour ${color}`} aria-pressed={form.brandColors.includes(color)} onClick={() => toggleColor(color)} key={color} data-testid={`color-${color.slice(1).toLowerCase()}`} />)}</div><span className="setting-help">{selectedCount ? `${selectedCount} colours selected` : 'Choose any colours that feel like your brand.'}</span></div>
+          <div className="setting-field full"><label>My Platforms</label><PlatformPicker selected={form.platforms} onToggle={togglePlatform} /><span className="setting-help">Choose where your approved posts should be shared. You can change destinations for each post.</span></div>
         </div>
         <div className="settings-actions">{saved && <span className="save-message" role="status" data-testid="status-profile-saved">{saved}</span>}{update.isError && <span className="save-message fail">Not saved</span>}<button className="btn btn-primary" disabled={update.isPending} type="submit" data-testid="button-save-profile">{update.isPending ? 'Saving details…' : 'Save changes'} <Check size={14} /></button></div>
       </form>
@@ -476,6 +522,15 @@ function CreatePostContent() {
   const [captionDraft, setCaptionDraft] = useState('');
   const [hashtagsDraft, setHashtagsDraft] = useState('');
   const [ctaDraft, setCtaDraft] = useState('');
+  const [selectedPlatforms, setSelectedPlatforms] = useState<SocialPlatform[]>([]);
+  const initializedProfileId = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (profile.data && initializedProfileId.current !== profile.data.id) {
+      initializedProfileId.current = profile.data.id;
+      setSelectedPlatforms(profile.data.platforms || []);
+    }
+  }, [profile.data]);
 
   const invalidate = () => {
     void queryClient.invalidateQueries({ queryKey: getGetDashboardContentQueryKey() });
@@ -524,9 +579,10 @@ function CreatePostContent() {
     event.preventDefault();
     setError('');
     setPost(null);
-    generate.mutate({ data: { topic: topic.trim(), mediaUrl, mediaType } }, {
+    generate.mutate({ data: { topic: topic.trim(), mediaUrl, mediaType, platforms: selectedPlatforms } }, {
       onSuccess: (result) => {
         setPost(result);
+        setSelectedPlatforms(result.platforms);
         setCaptionDraft(result.caption || '');
         setHashtagsDraft(result.hashtags.join(' '));
         setCtaDraft(result.ctaText || '');
@@ -544,13 +600,14 @@ function CreatePostContent() {
     const hashtags = hashtagsDraft.split(/[,\n\s]+/).map((tag) => tag.trim()).filter(Boolean);
     updatePost.mutate({
       id: post.id,
-      data: { caption: captionDraft.trim(), hashtags, ctaText: ctaDraft.trim() },
+      data: { caption: captionDraft.trim(), hashtags, ctaText: ctaDraft.trim(), platforms: selectedPlatforms },
     }, {
       onSuccess: (updated) => {
         setPost(updated);
         setCaptionDraft(updated.caption || '');
         setHashtagsDraft(updated.hashtags.join(' '));
         setCtaDraft(updated.ctaText || '');
+        setSelectedPlatforms(updated.platforms);
         setError('');
         invalidate();
       },
@@ -561,9 +618,10 @@ function CreatePostContent() {
   const changePostStatus = (status: 'APPROVED' | 'REJECTED') => {
     if (!post) return;
     if (status === 'REJECTED' && !window.confirm('Reject this post? It will stay in your workspace as rejected.')) return;
-    updateStatus.mutate({ id: post.id, data: { status } }, {
+    updateStatus.mutate({ id: post.id, data: { status, platforms: selectedPlatforms } }, {
       onSuccess: (updated) => {
         setPost(updated);
+        setSelectedPlatforms(updated.platforms);
         setError('');
         invalidate();
       },
@@ -610,6 +668,7 @@ function CreatePostContent() {
         <article className="identity-card"><span className="identity-icon"><ShieldCheck size={18} /></span><h3>You stay in control</h3><p>Generated posts are saved as drafts. Review the caption, quality notes, and WhatsApp link on your dashboard before approving.</p></article>
         {post && <article className="identity-card" data-testid="generated-post-preview">
           <div className="panel-head"><h3>Instagram preview</h3><span>{post.qualityScore ?? 0}/100</span></div>
+          <div className="setting-help" style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '8px 0' }}>Post destinations <PlatformBadges platforms={selectedPlatforms} /></div>
           <div style={{ border: '1px solid #34323a', borderRadius: 12, overflow: 'hidden', marginTop: 10 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 9, padding: '10px 12px' }}>
               <span className="identity-icon" style={{ width: 28, height: 28, margin: 0 }}><Store size={14} /></span>
@@ -626,6 +685,7 @@ function CreatePostContent() {
           </div>
           {post.status === 'SCHEDULED' && post.scheduledAt && <p className="setting-help" role="status">Scheduled for {new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Kampala' }).format(new Date(post.scheduledAt))} EAT.</p>}
           <div className="settings-fields" style={{ marginTop: 12 }}>
+            <div className="setting-field full"><label>Platforms for this post</label><PlatformPicker selected={selectedPlatforms} onToggle={(platform) => setSelectedPlatforms((current) => current.includes(platform) ? current.filter((item) => item !== platform) : [...current, platform])} /><span className="setting-help">If none are selected, all platforms saved in your profile will be used.</span></div>
             <div className="setting-field full"><label htmlFor="preview-caption">Caption</label><textarea className="field" id="preview-caption" value={captionDraft} onChange={(event) => setCaptionDraft(event.target.value)} rows={5} maxLength={2200} style={{ height: 'auto', minHeight: 105, padding: 12, lineHeight: 1.5 }} /></div>
             <div className="setting-field full"><label htmlFor="preview-hashtags">Hashtags · 5–10</label><textarea className="field" id="preview-hashtags" value={hashtagsDraft} onChange={(event) => setHashtagsDraft(event.target.value)} rows={2} style={{ height: 'auto', minHeight: 56, padding: 12, lineHeight: 1.5 }} /></div>
             <div className="setting-field full"><label htmlFor="preview-cta">Call to action</label><input className="field" id="preview-cta" value={ctaDraft} onChange={(event) => setCtaDraft(event.target.value)} maxLength={250} /></div>

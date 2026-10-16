@@ -31,6 +31,7 @@ export * from './postStatusUpdateStatus';
 export * from './postUpdate';
 export * from './profileSaveResult';
 export * from './sessionResult';
+export * from './socialPlatform';
 export * from './uploadUrlRequest';
 export * from './uploadUrlResponse';
 export * from './userProfile';

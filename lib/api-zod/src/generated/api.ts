@@ -58,6 +58,7 @@ export const VerifyPhoneOtpResponse = zod.object({
   "location": zod.string().nullish(),
   "logoUrl": zod.string().nullish(),
   "brandColors": zod.array(zod.string()),
+  "platforms": zod.array(zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x'])),
   "timezone": zod.string(),
   "createdAt": zod.coerce.date()
 })
@@ -110,6 +111,7 @@ export const SignInWithEmailResponse = zod.object({
   "location": zod.string().nullish(),
   "logoUrl": zod.string().nullish(),
   "brandColors": zod.array(zod.string()),
+  "platforms": zod.array(zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x'])),
   "timezone": zod.string(),
   "createdAt": zod.coerce.date()
 })
@@ -143,6 +145,7 @@ export const CompleteGoogleSignInResponse = zod.object({
   "location": zod.string().nullish(),
   "logoUrl": zod.string().nullish(),
   "brandColors": zod.array(zod.string()),
+  "platforms": zod.array(zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x'])),
   "timezone": zod.string(),
   "createdAt": zod.coerce.date()
 })
@@ -162,6 +165,7 @@ export const GetAuthSessionResponse = zod.object({
   "location": zod.string().nullish(),
   "logoUrl": zod.string().nullish(),
   "brandColors": zod.array(zod.string()),
+  "platforms": zod.array(zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x'])),
   "timezone": zod.string(),
   "createdAt": zod.coerce.date()
 })
@@ -188,6 +192,7 @@ export const GetProfileResponse = zod.object({
   "location": zod.string().nullish(),
   "logoUrl": zod.string().nullish(),
   "brandColors": zod.array(zod.string()),
+  "platforms": zod.array(zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x'])),
   "timezone": zod.string(),
   "createdAt": zod.coerce.date()
 })
@@ -202,6 +207,7 @@ export const UpdateProfileBody = zod.object({
   "location": zod.string().nullish(),
   "logoUrl": zod.string().nullish(),
   "brandColors": zod.array(zod.string()).optional(),
+  "platforms": zod.array(zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x'])).optional(),
   "timezone": zod.string().optional()
 })
 
@@ -215,6 +221,7 @@ export const UpdateProfileResponse = zod.object({
   "location": zod.string().nullish(),
   "logoUrl": zod.string().nullish(),
   "brandColors": zod.array(zod.string()),
+  "platforms": zod.array(zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x'])),
   "timezone": zod.string(),
   "createdAt": zod.coerce.date()
 }),
@@ -270,6 +277,8 @@ export const GetDashboardContentResponse = zod.object({
   "title": zod.string(),
   "caption": zod.string().nullable(),
   "hashtags": zod.array(zod.string()),
+  "platforms": zod.array(zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x'])),
+  "publishedPlatforms": zod.array(zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x'])),
   "ctaText": zod.string().nullable(),
   "mediaUrl": zod.string().nullable(),
   "mediaType": zod.string().nullable(),
@@ -300,7 +309,8 @@ export const generatePostBodyMediaTypeMax = 100;
 export const GeneratePostBody = zod.object({
   "topic": zod.string().min(generatePostBodyTopicMin).max(generatePostBodyTopicMax),
   "mediaUrl": zod.string().max(generatePostBodyMediaUrlMax).nullish(),
-  "mediaType": zod.string().max(generatePostBodyMediaTypeMax).nullish()
+  "mediaType": zod.string().max(generatePostBodyMediaTypeMax).nullish(),
+  "platforms": zod.array(zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x'])).optional()
 })
 
 export const GeneratePostResponse = zod.object({
@@ -308,6 +318,8 @@ export const GeneratePostResponse = zod.object({
   "title": zod.string(),
   "caption": zod.string().nullable(),
   "hashtags": zod.array(zod.string()),
+  "platforms": zod.array(zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x'])),
+  "publishedPlatforms": zod.array(zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x'])),
   "ctaText": zod.string().nullable(),
   "mediaUrl": zod.string().nullable(),
   "mediaType": zod.string().nullable(),
@@ -395,7 +407,8 @@ export const updatePostBodyCtaTextMax = 250;
 export const UpdatePostBody = zod.object({
   "caption": zod.string().min(1).max(updatePostBodyCaptionMax).optional(),
   "hashtags": zod.array(zod.string().min(updatePostBodyHashtagsItemMin).max(updatePostBodyHashtagsItemMax)).min(updatePostBodyHashtagsMin).max(updatePostBodyHashtagsMax).optional(),
-  "ctaText": zod.string().min(updatePostBodyCtaTextMin).max(updatePostBodyCtaTextMax).optional()
+  "ctaText": zod.string().min(updatePostBodyCtaTextMin).max(updatePostBodyCtaTextMax).optional(),
+  "platforms": zod.array(zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x'])).optional()
 })
 
 export const UpdatePostResponse = zod.object({
@@ -403,6 +416,8 @@ export const UpdatePostResponse = zod.object({
   "title": zod.string(),
   "caption": zod.string().nullable(),
   "hashtags": zod.array(zod.string()),
+  "platforms": zod.array(zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x'])),
+  "publishedPlatforms": zod.array(zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x'])),
   "ctaText": zod.string().nullable(),
   "mediaUrl": zod.string().nullable(),
   "mediaType": zod.string().nullable(),
@@ -425,7 +440,8 @@ export const UpdatePostStatusParams = zod.object({
 })
 
 export const UpdatePostStatusBody = zod.object({
-  "status": zod.enum(['APPROVED', 'REJECTED'])
+  "status": zod.enum(['APPROVED', 'REJECTED']),
+  "platforms": zod.array(zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x'])).optional()
 })
 
 export const UpdatePostStatusResponse = zod.object({
@@ -433,6 +449,8 @@ export const UpdatePostStatusResponse = zod.object({
   "title": zod.string(),
   "caption": zod.string().nullable(),
   "hashtags": zod.array(zod.string()),
+  "platforms": zod.array(zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x'])),
+  "publishedPlatforms": zod.array(zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x'])),
   "ctaText": zod.string().nullable(),
   "mediaUrl": zod.string().nullable(),
   "mediaType": zod.string().nullable(),

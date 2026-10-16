@@ -19,6 +19,9 @@ export const socialAccountsTable = pgTable("social_accounts", {
   platform: text("platform").notNull(),
   accountName: text("account_name").notNull(),
   accountId: text("account_id"),
+  accessToken: text("access_token"),
+  pageId: text("page_id"),
+  connectedAt: timestamp("connected_at", { withTimezone: true }),
   status: text("status").notNull().default("manual"),
   metadata: jsonb("metadata").$type<Record<string, unknown>>().notNull().default({}),
   createdAt: timestamp("created_at", { withTimezone: true })
@@ -72,6 +75,9 @@ export const analyticsTable = pgTable("analytics", {
   likes: integer("likes").notNull().default(0),
   comments: integer("comments").notNull().default(0),
   whatsappClicks: integer("whatsapp_clicks").notNull().default(0),
+  platform: text("platform"),
+  status: text("status").notNull().default("PUBLISHED"),
+  note: text("note"),
   performanceLabel: text("performance_label"),
   source: text("source").notNull().default("manual"),
   createdAt: timestamp("created_at", { withTimezone: true })

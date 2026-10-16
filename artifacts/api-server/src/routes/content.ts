@@ -22,6 +22,7 @@ import { generatePost, hashtagsForTopic } from "../lib/content-generation";
 import { evaluatePostQuality } from "../lib/post-quality";
 import { getOwnedMediaFile } from "../lib/app-storage";
 import { scheduleApprovedPost } from "../lib/content-scheduler";
+import { selectPostPlatforms } from "../lib/platforms";
 import { requireAuthenticatedUser } from "../lib/supabase-auth";
 
 const router: IRouter = Router();
@@ -91,6 +92,7 @@ router.post("/posts/generate", async (req, res): Promise<void> => {
       location: user.location,
       whatsappNumber: user.whatsappNumber,
       topic: input.data.topic.trim(),
+      platforms: selectPostPlatforms(input.data.platforms, user.platforms),
       mediaUrl,
       mediaType,
     });
@@ -132,6 +134,7 @@ router.patch("/posts/:id", async (req, res): Promise<void> => {
       hashtags: contentPiecesTable.hashtags,
       ctaText: contentPiecesTable.ctaText,
       title: contentPiecesTable.title,
+      platforms: contentPiecesTable.platforms,
     })
     .from(contentPiecesTable)
     .where(eq(contentPiecesTable.id, params.data.id))
@@ -151,15 +154,22 @@ router.patch("/posts/:id", async (req, res): Promise<void> => {
   if (
     body.data.caption === undefined &&
     body.data.hashtags === undefined &&
-    body.data.ctaText === undefined
+    body.data.ctaText === undefined &&
+    body.data.platforms === undefined
   ) {
-    res.status(400).json({ error: "Change the caption, hashtags, or call to action before saving." });
+    res.status(400).json({ error: "Change the caption, hashtags, call to action, or platforms before saving." });
     return;
   }
 
+  const [profile] = await db
+    .select({ platforms: usersTable.platforms })
+    .from(usersTable)
+    .where(eq(usersTable.id, authUser.id))
+    .limit(1);
   const caption = body.data.caption?.trim() ?? owner.caption ?? "";
   const hashtags = hashtagsForTopic(body.data.hashtags ?? owner.hashtags, owner.title);
   const ctaText = body.data.ctaText?.trim() ?? owner.ctaText ?? "";
+  const platforms = selectPostPlatforms(body.data.platforms, profile?.platforms, owner.platforms);
   const quality = evaluatePostQuality(caption, hashtags, "REVIEW");
 
   const [post] = await db
@@ -168,6 +178,7 @@ router.patch("/posts/:id", async (req, res): Promise<void> => {
       caption,
       hashtags,
       ctaText,
+      platforms,
       status: "DRAFT",
       qualityStatus: "HUMAN_REVIEW",
       qualityScore: quality.score,
@@ -221,6 +232,7 @@ router.patch("/posts/:id/status", async (req, res): Promise<void> => {
       status: contentPiecesTable.status,
       qualityStatus: contentPiecesTable.qualityStatus,
       title: contentPiecesTable.title,
+      platforms: contentPiecesTable.platforms,
     })
     .from(contentPiecesTable)
     .where(eq(contentPiecesTable.id, params.data.id))
@@ -242,9 +254,16 @@ router.patch("/posts/:id/status", async (req, res): Promise<void> => {
     return;
   }
 
+  const [profile] = await db
+    .select({ platforms: usersTable.platforms })
+    .from(usersTable)
+    .where(eq(usersTable.id, authUser.id))
+    .limit(1);
+  const platforms = selectPostPlatforms(body.data.platforms, profile?.platforms, owner.platforms);
+
   const [post] = await db
     .update(contentPiecesTable)
-    .set({ status: body.data.status })
+    .set({ status: body.data.status, platforms, updatedAt: new Date() })
     .where(
       and(
         eq(contentPiecesTable.id, params.data.id),

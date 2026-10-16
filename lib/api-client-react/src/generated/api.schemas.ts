@@ -54,6 +54,17 @@ export interface GoogleAuthCompleteBody {
   code: string;
 }
 
+export type SocialPlatform = typeof SocialPlatform[keyof typeof SocialPlatform];
+
+
+export const SocialPlatform = {
+  instagram: 'instagram',
+  facebook: 'facebook',
+  tiktok: 'tiktok',
+  linkedin: 'linkedin',
+  x: 'x',
+} as const;
+
 export interface UserProfile {
   id: string;
   /** @nullable */
@@ -69,6 +80,7 @@ export interface UserProfile {
   /** @nullable */
   logoUrl?: string | null;
   brandColors: string[];
+  platforms: SocialPlatform[];
   timezone: string;
   createdAt: string;
 }
@@ -91,6 +103,7 @@ export interface UserProfileUpdate {
   /** @nullable */
   logoUrl?: string | null;
   brandColors?: string[];
+  platforms?: SocialPlatform[];
   timezone?: string;
 }
 
@@ -117,6 +130,7 @@ export interface GeneratePostInput {
      * @nullable
      */
   mediaType?: string | null;
+  platforms?: SocialPlatform[];
 }
 
 export interface PostUpdate {
@@ -137,6 +151,7 @@ export interface PostUpdate {
      * @maxLength 250
      */
   ctaText?: string;
+  platforms?: SocialPlatform[];
 }
 
 export interface UploadUrlRequest {
@@ -182,6 +197,7 @@ export const PostStatusUpdateStatus = {
 
 export interface PostStatusUpdate {
   status: PostStatusUpdateStatus;
+  platforms?: SocialPlatform[];
 }
 
 export interface ContentPlanItem {
@@ -230,6 +246,8 @@ export interface PostItem {
   /** @nullable */
   caption: string | null;
   hashtags: string[];
+  platforms: SocialPlatform[];
+  publishedPlatforms: SocialPlatform[];
   /** @nullable */
   ctaText: string | null;
   /** @nullable */

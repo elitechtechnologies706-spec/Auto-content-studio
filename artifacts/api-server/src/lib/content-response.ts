@@ -1,11 +1,13 @@
 import type { ContentPiece } from "@workspace/db";
 
-export function toPostResponse(post: ContentPiece) {
+export function toPostResponse(post: ContentPiece, publishedPlatforms: string[] = []) {
   return {
     id: post.id,
     title: post.title,
     caption: post.caption,
     hashtags: post.hashtags,
+    platforms: post.platforms,
+    publishedPlatforms,
     ctaText: post.ctaText,
     mediaUrl: post.mediaUrl,
     mediaType: post.mediaType,

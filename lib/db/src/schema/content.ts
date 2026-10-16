@@ -10,7 +10,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { z } from "zod/v4";
 import { contentPlansTable } from "./content-plans";
-import { usersTable } from "./identity";
+import { usersTable, type SocialPlatform } from "./identity";
 
 export const contentStatusEnum = pgEnum("content_status", [
   "DRAFT",
@@ -82,6 +82,7 @@ export const contentPiecesTable = pgTable("content_pieces", {
   category: text("category"),
   caption: text("caption"),
   hashtags: jsonb("hashtags").$type<string[]>().notNull().default([]),
+  platforms: jsonb("platforms").$type<SocialPlatform[]>().notNull().default([]),
   qualityReport: jsonb("quality_report")
     .$type<Record<string, unknown>>()
     .notNull()

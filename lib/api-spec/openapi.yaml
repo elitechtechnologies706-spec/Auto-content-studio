@@ -474,6 +474,9 @@ components:
         loggedOut:
           type: boolean
       required: [loggedOut]
+    SocialPlatform:
+      type: string
+      enum: [instagram, facebook, tiktok, linkedin, x]
     UserProfile:
       type: object
       properties:
@@ -496,12 +499,16 @@ components:
           type: array
           items:
             type: string
+        platforms:
+          type: array
+          items:
+            $ref: "#/components/schemas/SocialPlatform"
         timezone:
           type: string
         createdAt:
           type: string
           format: date-time
-      required: [id, phone, email, brandColors, timezone, createdAt]
+      required: [id, phone, email, brandColors, platforms, timezone, createdAt]
     UserProfileUpdate:
       type: object
       properties:
@@ -517,6 +524,10 @@ components:
           type: array
           items:
             type: string
+        platforms:
+          type: array
+          items:
+            $ref: "#/components/schemas/SocialPlatform"
         timezone:
           type: string
     ProfileSaveResult:
@@ -542,6 +553,10 @@ components:
         mediaType:
           type: ["string", "null"]
           maxLength: 100
+        platforms:
+          type: array
+          items:
+            $ref: "#/components/schemas/SocialPlatform"
       required: [topic]
     PostUpdate:
       type: object
@@ -562,6 +577,10 @@ components:
           type: string
           minLength: 2
           maxLength: 250
+        platforms:
+          type: array
+          items:
+            $ref: "#/components/schemas/SocialPlatform"
     UploadUrlRequest:
       type: object
       properties:
@@ -608,6 +627,10 @@ components:
         status:
           type: string
           enum: [APPROVED, REJECTED]
+        platforms:
+          type: array
+          items:
+            $ref: "#/components/schemas/SocialPlatform"
       required: [status]
     ContentPlanItem:
       type: object
@@ -655,6 +678,14 @@ components:
           type: array
           items:
             type: string
+        platforms:
+          type: array
+          items:
+            $ref: "#/components/schemas/SocialPlatform"
+        publishedPlatforms:
+          type: array
+          items:
+            $ref: "#/components/schemas/SocialPlatform"
         ctaText:
           type: ["string", "null"]
         mediaUrl:
@@ -682,7 +713,7 @@ components:
         createdAt:
           type: string
           format: date-time
-      required: [id, title, caption, hashtags, ctaText, mediaUrl, mediaType, qualityScore, status, qualityStatus, qualityReport, whatsappCtaUrl, scheduledAt, createdAt]
+      required: [id, title, caption, hashtags, platforms, publishedPlatforms, ctaText, mediaUrl, mediaType, qualityScore, status, qualityStatus, qualityReport, whatsappCtaUrl, scheduledAt, createdAt]
     DashboardContent:
       type: object
       properties:

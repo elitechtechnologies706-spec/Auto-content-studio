@@ -8,6 +8,7 @@
 import type { PostItemQualityReport } from './postItemQualityReport';
 import type { PostItemQualityStatus } from './postItemQualityStatus';
 import type { PostItemStatus } from './postItemStatus';
+import type { SocialPlatform } from './socialPlatform';
 
 export interface PostItem {
   id: string;
@@ -15,6 +16,8 @@ export interface PostItem {
   /** @nullable */
   caption: string | null;
   hashtags: string[];
+  platforms: SocialPlatform[];
+  publishedPlatforms: SocialPlatform[];
   /** @nullable */
   ctaText: string | null;
   /** @nullable */

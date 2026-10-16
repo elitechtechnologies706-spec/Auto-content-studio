@@ -5,6 +5,7 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { SocialPlatform } from './socialPlatform';
 
 export interface UserProfile {
   id: string;
@@ -21,6 +22,7 @@ export interface UserProfile {
   /** @nullable */
   logoUrl?: string | null;
   brandColors: string[];
+  platforms: SocialPlatform[];
   timezone: string;
   createdAt: Date;
 }

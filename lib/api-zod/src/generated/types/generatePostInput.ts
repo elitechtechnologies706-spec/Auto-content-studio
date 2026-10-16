@@ -5,6 +5,7 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { SocialPlatform } from './socialPlatform';
 
 export interface GeneratePostInput {
   /**
@@ -22,4 +23,5 @@ export interface GeneratePostInput {
      * @nullable
      */
   mediaType?: string | null;
+  platforms?: SocialPlatform[];
 }
