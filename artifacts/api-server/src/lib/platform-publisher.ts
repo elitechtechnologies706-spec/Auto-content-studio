@@ -1,4 +1,7 @@
 import type { ContentPiece, SocialAccount, SocialPlatform } from "@workspace/db";
+import { db, socialAccountsTable } from "@workspace/db";
+import { eq } from "drizzle-orm";
+import { accountWithUsableToken } from "./social-account-tokens";
 
 export type PlatformPublishResult =
   | { platform: SocialPlatform; success: true; externalId: string | null; note: string }
@@ -375,17 +378,12 @@ async function publishX(post: ContentPiece, token: string, mediaReadUrl: string 
 
 export async function publishToPlatform(input: PublishInput): Promise<PlatformPublishResult> {
   const platform = input.account.platform as SocialPlatform;
-  const token = input.account.accessToken?.trim();
-  if (!token) {
-    return {
-      platform,
-      success: true,
-      externalId: null,
-      note: `${platform}: no connected token; post publication simulated.`,
-    };
-  }
-
+  let statusAccount = input.account;
   try {
+    const account = await accountWithUsableToken(input.account);
+    statusAccount = account;
+    const token = account.accessToken?.trim();
+    if (!token) throw new Error(`${platform} has no usable access token. Reconnect this account to publish.`);
     let mediaReadUrl: string | null = null;
     if (input.post.mediaUrl && !input.post.mediaUrl.startsWith("data:")) {
       const { createTemporaryMediaReadUrl } = await import("./app-storage");
@@ -396,13 +394,13 @@ export async function publishToPlatform(input: PublishInput): Promise<PlatformPu
     switch (platform) {
       case "facebook":
       case "instagram":
-        externalId = await publishMeta(input.account, input.post, mediaReadUrl, token);
+        externalId = await publishMeta(account, input.post, mediaReadUrl, token);
         break;
       case "tiktok":
         externalId = await publishTikTok(input.post, mediaReadUrl, token);
         break;
       case "linkedin":
-        externalId = await publishLinkedIn(input.account, input.post, token, mediaReadUrl);
+        externalId = await publishLinkedIn(account, input.post, token, mediaReadUrl);
         break;
       case "x":
         externalId = await publishX(input.post, token, mediaReadUrl);
@@ -424,6 +422,22 @@ export async function publishToPlatform(input: PublishInput): Promise<PlatformPu
     };
   } catch (error) {
     const note = error instanceof Error ? error.message : `${platform} API request failed.`;
+    const lowerNote = note.toLowerCase();
+    const nextStatus =
+      /permission|scope|http 403/.test(lowerNote)
+        ? "needs_permissions"
+        : /expired|http 401|invalid token|unauthorized/.test(lowerNote)
+          ? "expired"
+          : null;
+    if (nextStatus) {
+      await db.update(socialAccountsTable)
+        .set({
+          status: nextStatus,
+          metadata: { ...(statusAccount.metadata ?? {}), lastError: note.slice(0, 350) },
+          updatedAt: new Date(),
+        })
+        .where(eq(socialAccountsTable.id, statusAccount.id));
+    }
     return { platform, success: false, externalId: null, note: `${platform}: ${note}`.slice(0, 500) };
   }
 }

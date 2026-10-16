@@ -1,0 +1,527 @@
+import { createHash, randomBytes } from "node:crypto";
+import { and, eq } from "drizzle-orm";
+import type { Request, Response as ExpressResponse } from "express";
+import {
+  db,
+  socialAccountsTable,
+  type SocialPlatform,
+} from "@workspace/db";
+import {
+  encryptMetadataTokens,
+  encryptSocialToken,
+} from "./social-token-crypto";
+
+const META_VERSION = process.env.META_GRAPH_API_VERSION || "v26.0";
+const FLOW_COOKIE = "social_oauth_flow";
+const FLOW_COOKIE_PATH = "/api/social-accounts/oauth/callback";
+const REQUIRED_SCOPES: Record<SocialPlatform, string[]> = {
+  facebook: ["pages_show_list", "pages_read_engagement", "pages_manage_posts"],
+  instagram: ["pages_show_list", "instagram_basic", "instagram_content_publish"],
+  tiktok: ["user.info.basic", "video.publish", "video.upload"],
+  linkedin: ["openid", "profile", "w_member_social", "w_organization_social"],
+  x: ["users.read", "tweet.write", "media.write", "offline.access"],
+};
+
+type OAuthFlow = {
+  state: string;
+  platform: SocialPlatform;
+  userId: string;
+  verifier?: string;
+  expiresAt: number;
+};
+type OAuthToken = {
+  access_token?: string;
+  refresh_token?: string;
+  expires_in?: number;
+  refresh_expires_in?: number;
+  scope?: string;
+  open_id?: string;
+  data?: Record<string, unknown>;
+};
+type ConnectedAccount = {
+  platform: SocialPlatform;
+  accountId: string;
+  pageId?: string | null;
+  accountName: string;
+  accessToken: string;
+  refreshToken?: string | null;
+  expiresIn?: number | null;
+  scopes: string[];
+  metadata?: Record<string, unknown>;
+};
+
+function providerCredentials(platform: SocialPlatform): { clientId: string; clientSecret?: string } | null {
+  if (platform === "facebook" || platform === "instagram") {
+    const clientId = process.env.META_APP_ID;
+    const clientSecret = process.env.META_APP_SECRET;
+    return clientId && clientSecret ? { clientId, clientSecret } : null;
+  }
+  if (platform === "tiktok") {
+    const clientId = process.env.TIKTOK_CLIENT_KEY;
+    const clientSecret = process.env.TIKTOK_CLIENT_SECRET;
+    return clientId && clientSecret ? { clientId, clientSecret } : null;
+  }
+  if (platform === "linkedin") {
+    const clientId = process.env.LINKEDIN_CLIENT_ID;
+    const clientSecret = process.env.LINKEDIN_CLIENT_SECRET;
+    return clientId && clientSecret ? { clientId, clientSecret } : null;
+  }
+  const clientId = process.env.X_CLIENT_ID;
+  const clientSecret = process.env.X_CLIENT_SECRET;
+  return clientId ? { clientId, ...(clientSecret ? { clientSecret } : {}) } : null;
+}
+
+export function socialPlatform(value: unknown): SocialPlatform | null {
+  return value === "instagram" || value === "facebook" || value === "tiktok" ||
+    value === "linkedin" || value === "x"
+    ? value
+    : null;
+}
+
+function callbackUrl(platform: SocialPlatform): string {
+  const base = (process.env.SOCIAL_OAUTH_CALLBACK_BASE_URL || "https://autocontentstudio.site/api").replace(/\/+$/, "");
+  return `${base}/social-accounts/oauth/callback/${platform}`;
+}
+
+function appSettingsUrl(): URL {
+  const raw = process.env.SOCIAL_OAUTH_APP_URL || "https://autocontentstudio.site";
+  const url = new URL(raw);
+  if (url.protocol !== "https:" && url.hostname !== "localhost" && !url.hostname.endsWith(".replit.dev")) {
+    throw new Error("SOCIAL_OAUTH_APP_URL must use HTTPS.");
+  }
+  const basePath = url.pathname.replace(/\/+$/, "");
+  url.pathname = basePath.endsWith("/settings") ? basePath : `${basePath}/settings`;
+  url.search = "";
+  url.hash = "";
+  return url;
+}
+
+function makeAuthorizeUrl(
+  platform: SocialPlatform,
+  clientId: string,
+  state: string,
+  verifier?: string,
+): string {
+  const callback = callbackUrl(platform);
+  const scopes = REQUIRED_SCOPES[platform].join(
+    platform === "facebook" || platform === "instagram" || platform === "tiktok" ? "," : " ",
+  );
+  if (platform === "facebook" || platform === "instagram") {
+    const url = new URL(`https://www.facebook.com/${META_VERSION}/dialog/oauth`);
+    url.search = new URLSearchParams({
+      client_id: clientId,
+      redirect_uri: callback,
+      response_type: "code",
+      state,
+      scope: scopes,
+    }).toString();
+    return url.toString();
+  }
+  if (platform === "tiktok") {
+    const url = new URL("https://www.tiktok.com/v2/auth/authorize/");
+    url.search = new URLSearchParams({
+      client_key: clientId,
+      redirect_uri: callback,
+      response_type: "code",
+      state,
+      scope: scopes,
+    }).toString();
+    return url.toString();
+  }
+  if (platform === "linkedin") {
+    const url = new URL("https://www.linkedin.com/oauth/v2/authorization");
+    url.search = new URLSearchParams({
+      response_type: "code",
+      client_id: clientId,
+      redirect_uri: callback,
+      state,
+      scope: scopes,
+    }).toString();
+    return url.toString();
+  }
+  const url = new URL("https://twitter.com/i/oauth2/authorize");
+  url.search = new URLSearchParams({
+    response_type: "code",
+    client_id: clientId,
+    redirect_uri: callback,
+    state,
+    scope: scopes,
+    code_challenge: createHash("sha256").update(verifier ?? "").digest("base64url"),
+    code_challenge_method: "S256",
+  }).toString();
+  return url.toString();
+}
+
+export function startSocialOAuth(
+  req: Request,
+  res: ExpressResponse,
+  userId: string,
+  platform: SocialPlatform,
+): string | null {
+  const credentials = providerCredentials(platform);
+  if (!credentials) return null;
+  const state = randomBytes(32).toString("base64url");
+  const verifier = platform === "x" ? randomBytes(48).toString("base64url") : undefined;
+  const flow: OAuthFlow = {
+    state,
+    platform,
+    userId,
+    ...(verifier ? { verifier } : {}),
+    expiresAt: Date.now() + 10 * 60_000,
+  };
+  res.cookie(FLOW_COOKIE, JSON.stringify(flow), {
+    signed: true,
+    httpOnly: true,
+    secure: req.secure || process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: FLOW_COOKIE_PATH,
+    maxAge: 10 * 60_000,
+  });
+  return makeAuthorizeUrl(platform, credentials.clientId, state, verifier);
+}
+
+function safeProviderError(status: number): Error {
+  return new Error(
+    status === 401 || status === 403
+      ? "The platform rejected the account permissions. Reconnect and approve the requested publishing permissions."
+      : "The platform could not complete account verification. Please try connecting again.",
+  );
+}
+
+async function readJson(response: globalThis.Response): Promise<Record<string, unknown>> {
+  const text = await response.text();
+  let parsed: unknown;
+  try {
+    parsed = text ? JSON.parse(text) : {};
+  } catch {
+    parsed = {};
+  }
+  if (!response.ok) throw safeProviderError(response.status);
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new Error("The platform returned an unexpected account response.");
+  }
+  const result = parsed as Record<string, unknown>;
+  const error = result.error;
+  const errorCode = result.error_code ?? (error && typeof error === "object" ? (error as Record<string, unknown>).code : null);
+  if (errorCode && errorCode !== "ok" && errorCode !== 0) {
+    throw new Error("The platform rejected account verification. Check its app permissions and try again.");
+  }
+  return result;
+}
+
+async function requestJson(url: string, init?: RequestInit): Promise<Record<string, unknown>> {
+  return readJson(await fetch(url, { ...init, signal: AbortSignal.timeout(20_000) }));
+}
+
+function parseScopes(value: unknown): string[] {
+  if (Array.isArray(value)) return value.filter((scope): scope is string => typeof scope === "string");
+  return typeof value === "string" ? value.split(/[,\s]+/).filter(Boolean) : [];
+}
+
+async function exchangeCode(
+  platform: SocialPlatform,
+  code: string,
+  flow: OAuthFlow,
+): Promise<OAuthToken> {
+  const credentials = providerCredentials(platform);
+  if (!credentials) throw new Error("This platform is not configured for account connections.");
+  const redirectUri = callbackUrl(platform);
+  if (platform === "facebook" || platform === "instagram") {
+    const url = new URL(`https://graph.facebook.com/${META_VERSION}/oauth/access_token`);
+    url.search = new URLSearchParams({
+      client_id: credentials.clientId,
+      client_secret: credentials.clientSecret ?? "",
+      redirect_uri: redirectUri,
+      code,
+    }).toString();
+    return await requestJson(url.toString()) as OAuthToken;
+  }
+  if (platform === "tiktok") {
+    const result = await requestJson("https://open.tiktokapis.com/v2/oauth/token/", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        client_key: credentials.clientId,
+        client_secret: credentials.clientSecret ?? "",
+        code,
+        grant_type: "authorization_code",
+        redirect_uri: redirectUri,
+      }),
+    });
+    return (result.data as OAuthToken | undefined) ?? {};
+  }
+  if (platform === "linkedin") {
+    const result = await requestJson("https://www.linkedin.com/oauth/v2/accessToken", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        grant_type: "authorization_code",
+        code,
+        redirect_uri: redirectUri,
+        client_id: credentials.clientId,
+        client_secret: credentials.clientSecret ?? "",
+      }),
+    });
+    return result as OAuthToken;
+  }
+  const params = new URLSearchParams({
+    grant_type: "authorization_code",
+    code,
+    redirect_uri: redirectUri,
+    code_verifier: flow.verifier ?? "",
+    client_id: credentials.clientId,
+  });
+  const headers: Record<string, string> = { "Content-Type": "application/x-www-form-urlencoded" };
+  if (credentials.clientSecret) {
+    headers.Authorization = `Basic ${Buffer.from(`${credentials.clientId}:${credentials.clientSecret}`).toString("base64")}`;
+  }
+  return await requestJson("https://api.x.com/2/oauth2/token", {
+    method: "POST",
+    headers,
+    body: params,
+  }) as OAuthToken;
+}
+
+async function connectedAccounts(
+  platform: SocialPlatform,
+  token: OAuthToken,
+): Promise<ConnectedAccount[]> {
+  const accessToken = typeof token.access_token === "string" ? token.access_token : "";
+  if (!accessToken) throw new Error("The platform did not return an account access token.");
+  const scopes = parseScopes(token.scope);
+  if (platform === "facebook" || platform === "instagram") {
+    const version = META_VERSION;
+    const pagesResult = await requestJson(
+      `https://graph.facebook.com/${version}/me/accounts?fields=id,name,access_token,instagram_business_account{id,username}&access_token=${encodeURIComponent(accessToken)}`,
+    );
+    const pages = Array.isArray(pagesResult.data) ? pagesResult.data as Record<string, unknown>[] : [];
+    const permissions = await requestJson(
+      `https://graph.facebook.com/${version}/me/permissions?access_token=${encodeURIComponent(accessToken)}`,
+    );
+    const permissionRows = Array.isArray(permissions.data) ? permissions.data as Record<string, unknown>[] : [];
+    const granted = new Set(permissionRows.filter((item) => item.status === "granted").map((item) => String(item.permission)));
+    const required = REQUIRED_SCOPES[platform];
+    const missing = required.filter((scope) => !granted.has(scope));
+    const accounts: ConnectedAccount[] = [];
+    for (const page of pages) {
+      if (typeof page.id !== "string" || typeof page.name !== "string") continue;
+      const pageToken = typeof page.access_token === "string" ? page.access_token : accessToken;
+      const instagramAccount = page.instagram_business_account as Record<string, unknown> | undefined;
+      if (platform === "instagram") {
+        if (!instagramAccount || typeof instagramAccount.id !== "string") continue;
+        const name = typeof instagramAccount.username === "string" ? `@${instagramAccount.username}` : page.name;
+        accounts.push({
+          platform,
+          accountId: instagramAccount.id,
+          pageId: page.id,
+          accountName: name,
+          accessToken: pageToken,
+          expiresIn: null,
+          scopes: [...granted],
+          metadata: { missingScopes: missing, pageName: page.name },
+        });
+        continue;
+      }
+      accounts.push({
+        platform,
+        accountId: page.id,
+        pageId: page.id,
+        accountName: page.name,
+        accessToken: pageToken,
+        expiresIn: null,
+        scopes: [...granted],
+        metadata: { missingScopes: missing },
+      });
+    }
+    if (!accounts.length) {
+      throw new Error(platform === "instagram"
+        ? "No Instagram professional account is linked to a Facebook Page with publishing access."
+        : "No Facebook Pages were found with publishing access.");
+    }
+    return accounts;
+  }
+
+  if (platform === "tiktok") {
+    const profile = await requestJson(
+      "https://open.tiktokapis.com/v2/user/info/?fields=open_id,display_name,username",
+      { headers: { Authorization: `Bearer ${accessToken}` } },
+    );
+    const user = (profile.data as Record<string, unknown> | undefined)?.user as Record<string, unknown> | undefined;
+    const accountId = typeof token.open_id === "string" ? token.open_id :
+      typeof user?.open_id === "string" ? user.open_id : "";
+    if (!accountId) throw new Error("TikTok did not return the connected account ID.");
+    const name = typeof user?.display_name === "string" ? user.display_name :
+      typeof user?.username === "string" ? `@${user.username}` : "TikTok account";
+    const missingScopes = REQUIRED_SCOPES.tiktok.filter((scope) => !scopes.includes(scope));
+    return [{
+      platform, accountId, accountName: name, accessToken,
+      refreshToken: typeof token.refresh_token === "string" ? token.refresh_token : null,
+      expiresIn: typeof token.expires_in === "number" ? token.expires_in : null,
+      scopes, metadata: { missingScopes, refreshExpiresIn: token.refresh_expires_in ?? null },
+    }];
+  }
+
+  if (platform === "linkedin") {
+    const profile = await requestJson("https://api.linkedin.com/v2/userinfo", {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    const memberId = typeof profile.sub === "string" ? profile.sub : "";
+    if (!memberId) throw new Error("LinkedIn did not return the connected member ID.");
+    const displayName = [profile.given_name, profile.family_name].filter((value) => typeof value === "string").join(" ");
+    const memberMissingScopes = ["openid", "profile", "w_member_social"].filter((scope) => !scopes.includes(scope));
+    const accounts: ConnectedAccount[] = [{
+      platform, accountId: `urn:li:person:${memberId}`,
+      accountName: displayName || (typeof profile.name === "string" ? profile.name : "LinkedIn member"),
+      accessToken,
+      refreshToken: typeof token.refresh_token === "string" ? token.refresh_token : null,
+      expiresIn: typeof token.expires_in === "number" ? token.expires_in : null,
+      scopes, metadata: { accountType: "member", missingScopes: memberMissingScopes },
+    }];
+    try {
+      const organizations = await requestJson(
+        "https://api.linkedin.com/rest/organizationAcls?q=roleAssignee&role=ADMINISTRATOR&state=APPROVED&projection=(elements*(organization~))",
+        { headers: {
+          Authorization: `Bearer ${accessToken}`,
+          "LinkedIn-Version": process.env.LINKEDIN_API_VERSION || "202606",
+          "X-Restli-Protocol-Version": "2.0.0",
+        } },
+      );
+      const elements = Array.isArray(organizations.elements) ? organizations.elements as Record<string, unknown>[] : [];
+      for (const element of elements) {
+        const organization = element["organization~"] as Record<string, unknown> | undefined;
+        const urn = typeof element.organization === "string" ? element.organization : "";
+        if (!urn) continue;
+        accounts.push({
+          platform, accountId: urn,
+          accountName: typeof organization?.localizedName === "string" ? organization.localizedName : urn,
+          accessToken,
+          refreshToken: typeof token.refresh_token === "string" ? token.refresh_token : null,
+          expiresIn: typeof token.expires_in === "number" ? token.expires_in : null,
+          scopes, metadata: {
+            accountType: "organization",
+            missingScopes: [
+              ...memberMissingScopes,
+              ...(!scopes.includes("w_organization_social") ? ["w_organization_social"] : []),
+            ],
+          },
+        });
+      }
+    } catch {
+      // Personal publishing remains available when the app is not approved for organization access.
+    }
+    return accounts;
+  }
+
+  const profile = await requestJson("https://api.x.com/2/users/me?user.fields=name,username", {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  const user = profile.data as Record<string, unknown> | undefined;
+  const accountId = typeof user?.id === "string" ? user.id : "";
+  if (!accountId) throw new Error("X did not return the connected account ID.");
+  const missingScopes = REQUIRED_SCOPES.x.filter((scope) => !scopes.includes(scope));
+  return [{
+    platform, accountId,
+    accountName: typeof user?.username === "string" ? `@${user.username}` : "X account",
+    accessToken,
+    refreshToken: typeof token.refresh_token === "string" ? token.refresh_token : null,
+    expiresIn: typeof token.expires_in === "number" ? token.expires_in : null,
+    scopes, metadata: { missingScopes },
+  }];
+}
+
+async function saveConnectedAccount(userId: string, account: ConnectedAccount): Promise<void> {
+  const missingScopes = Array.isArray(account.metadata?.missingScopes)
+    ? account.metadata.missingScopes.filter((item): item is string => typeof item === "string")
+    : [];
+  const metadata = encryptMetadataTokens({
+    ...account.metadata,
+    ...(account.refreshToken ? { refreshToken: account.refreshToken } : {}),
+    scopes: account.scopes,
+    expiresAt: account.expiresIn ? new Date(Date.now() + account.expiresIn * 1000).toISOString() : null,
+  });
+  const status = missingScopes.length ? "needs_permissions" : "connected";
+  const [existing] = await db.select({ id: socialAccountsTable.id })
+    .from(socialAccountsTable)
+    .where(and(
+      eq(socialAccountsTable.userId, userId),
+      eq(socialAccountsTable.platform, account.platform),
+      eq(socialAccountsTable.accountId, account.accountId),
+    ))
+    .limit(1);
+  if (existing) {
+    await db.update(socialAccountsTable)
+      .set({
+        accountName: account.accountName,
+        pageId: account.pageId ?? null,
+        accessToken: encryptSocialToken(account.accessToken),
+        metadata,
+        status,
+        connectedAt: new Date(),
+        updatedAt: new Date(),
+      })
+      .where(and(eq(socialAccountsTable.id, existing.id), eq(socialAccountsTable.userId, userId)));
+  } else {
+    await db.insert(socialAccountsTable).values({
+      userId,
+      platform: account.platform,
+      accountName: account.accountName,
+      accountId: account.accountId,
+      pageId: account.pageId ?? null,
+      accessToken: encryptSocialToken(account.accessToken),
+      metadata,
+      status,
+      connectedAt: new Date(),
+    });
+  }
+}
+
+export async function completeSocialOAuth(
+  req: Request,
+  res: ExpressResponse,
+  platform: SocialPlatform,
+): Promise<string> {
+  const rawFlow = req.signedCookies?.[FLOW_COOKIE];
+  res.clearCookie(FLOW_COOKIE, { path: FLOW_COOKIE_PATH });
+  if (typeof rawFlow !== "string") throw new Error("The connection request expired. Please start again.");
+  let flow: OAuthFlow;
+  try {
+    flow = JSON.parse(rawFlow) as OAuthFlow;
+  } catch {
+    throw new Error("The connection request expired. Please start again.");
+  }
+  const queryState = typeof req.query.state === "string" ? req.query.state : "";
+  const code = typeof req.query.code === "string" ? req.query.code : "";
+  if (
+    flow.platform !== platform ||
+    !flow.state ||
+    flow.state !== queryState ||
+    flow.expiresAt < Date.now() ||
+    !flow.userId ||
+    !code
+  ) {
+    throw new Error("The connection request could not be verified. Please start again.");
+  }
+  const token = await exchangeCode(platform, code, flow);
+  const accounts = await connectedAccounts(platform, token);
+  for (const account of accounts) await saveConnectedAccount(flow.userId, account);
+  const url = appSettingsUrl();
+  url.searchParams.set("social", "connected");
+  url.searchParams.set("platform", platform);
+  return url.toString();
+}
+
+export function socialOAuthFailureRedirect(platform: SocialPlatform, reason: string): string {
+  const url = appSettingsUrl();
+  url.searchParams.set("social", "error");
+  url.searchParams.set("platform", platform);
+  url.searchParams.set("reason", reason.slice(0, 180));
+  return url.toString();
+}
+
+export function isSocialProviderConfigured(platform: SocialPlatform): boolean {
+  return providerCredentials(platform) !== null;
+}
+
+export function socialRequiredScopes(platform: SocialPlatform): string[] {
+  return [...REQUIRED_SCOPES[platform]];
+}

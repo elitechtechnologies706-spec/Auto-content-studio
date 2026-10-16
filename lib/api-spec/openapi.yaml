@@ -18,6 +18,8 @@ tags:
     description: User-scoped dashboard data
   - name: storage
     description: Private user media uploads and serving
+  - name: social
+    description: Secure social account connections and publishing
 paths:
   /healthz:
     get:
@@ -243,6 +245,126 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DashboardContent"
+        "401":
+          description: Authentication required
+  /social-accounts:
+    get:
+      operationId: listSocialAccounts
+      tags: [social]
+      summary: List the current user's connected social accounts without exposing credentials
+      responses:
+        "200":
+          description: Connected accounts
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SocialAccountSummary"
+        "401":
+          description: Authentication required
+  /social-accounts/{platform}/connect:
+    post:
+      operationId: startSocialAccountConnection
+      tags: [social]
+      summary: Start a secure OAuth connection for a supported social platform
+      parameters:
+        - name: platform
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/SocialPlatform"
+      responses:
+        "200":
+          description: Provider authorization URL
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SocialConnectionStart"
+        "400":
+          description: Unsupported platform
+        "503":
+          description: Platform OAuth credentials are not configured
+  /social-accounts/oauth/callback/{platform}:
+    get:
+      operationId: completeSocialAccountConnection
+      tags: [social]
+      summary: Complete a social account OAuth callback
+      parameters:
+        - name: platform
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/SocialPlatform"
+      responses:
+        "302":
+          description: Redirect to the business profile with connection result
+        "400":
+          description: Unsupported platform
+  /social-accounts/{id}:
+    delete:
+      operationId: deleteSocialAccount
+      tags: [social]
+      summary: Disconnect a social account owned by the current user
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Account disconnected
+        "401":
+          description: Authentication required
+        "404":
+          description: Account not found
+  /social-accounts/{id}/test:
+    post:
+      operationId: publishSocialTestPost
+      tags: [social]
+      summary: Publish a selected owned post to one connected social account as a test
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SocialTestPostInput"
+      responses:
+        "200":
+          description: Platform-specific test publishing result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SocialTestPostResult"
+        "400":
+          description: Invalid account, post, or media
+        "401":
+          description: Authentication required
+        "404":
+          description: Account or post not found
+  /analytics/platform-results:
+    get:
+      operationId: getPlatformResults
+      tags: [social]
+      summary: Get recent per-platform publish and test results for the current user
+      responses:
+        "200":
+          description: Recent platform publishing results
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PlatformPublishResult"
         "401":
           description: Authentication required
   /posts/generate:
@@ -804,4 +926,88 @@ components:
           type: string
           format: date-time
       required: [id, action, message, createdAt]
+    SocialAccountSummary:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        platform:
+          $ref: "#/components/schemas/SocialPlatform"
+        accountName:
+          type: string
+        accountId:
+          type: ["string", "null"]
+        status:
+          type: string
+        connectedAt:
+          type: ["string", "null"]
+          format: date-time
+        expiresAt:
+          type: ["string", "null"]
+          format: date-time
+        scopes:
+          type: array
+          items:
+            type: string
+        missingScopes:
+          type: array
+          items:
+            type: string
+        lastError:
+          type: ["string", "null"]
+      required: [id, platform, accountName, accountId, status, connectedAt, expiresAt, scopes, missingScopes, lastError]
+    SocialConnectionStart:
+      type: object
+      properties:
+        authorizationUrl:
+          type: string
+          format: uri
+      required: [authorizationUrl]
+    SocialTestPostInput:
+      type: object
+      properties:
+        postId:
+          type: string
+          format: uuid
+      required: [postId]
+    SocialTestPostResult:
+      type: object
+      properties:
+        platform:
+          $ref: "#/components/schemas/SocialPlatform"
+        accountName:
+          type: string
+        post:
+          $ref: "#/components/schemas/PostItem"
+        success:
+          type: boolean
+        externalId:
+          type: ["string", "null"]
+        note:
+          type: string
+        publishedAt:
+          type: ["string", "null"]
+          format: date-time
+      required: [platform, accountName, post, success, externalId, note, publishedAt]
+    PlatformPublishResult:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        platform:
+          type: ["string", "null"]
+        status:
+          type: string
+        note:
+          type: ["string", "null"]
+        source:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        title:
+          type: ["string", "null"]
+      required: [id, platform, status, note, source, createdAt, title]
 

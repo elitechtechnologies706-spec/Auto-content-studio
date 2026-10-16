@@ -178,7 +178,7 @@ async function publishDueJobs(): Promise<void> {
       type Attempt = {
         platform: SocialPlatform | null;
         success: boolean;
-        simulated: boolean;
+        source: string;
         externalId: string | null;
         note: string;
       };
@@ -187,33 +187,35 @@ async function publishDueJobs(): Promise<void> {
         attempts.push({
           platform: null,
           success: false,
-          simulated: false,
+          source: "scheduler",
           externalId: null,
           note: "No platforms are selected on this post or saved in the business profile.",
         });
       }
       for (const platform of targetPlatforms) {
-        const account = accounts.find(
-          (item) => item.platform === platform && Boolean(item.accessToken?.trim()),
+        const platformAccounts = accounts.filter(
+          (item) => item.platform === platform && item.status !== "disconnected",
         );
-        if (!account) {
+        if (platformAccounts.length === 0) {
           attempts.push({
             platform,
-            success: true,
-            simulated: true,
+            success: false,
+            source: "missing_connection",
             externalId: null,
-            note: `${platform}: no connected token; publication simulated.`,
+            note: `${platform}: no connected account. Connect and authorize this account before scheduling posts.`,
           });
           continue;
         }
-        const result = await publishToPlatform({ account, post, mediaReadUrl: null });
-        attempts.push({
-          platform,
-          success: result.success,
-          simulated: false,
-          externalId: result.externalId,
-          note: result.note,
-        });
+        for (const account of platformAccounts) {
+          const result = await publishToPlatform({ account, post, mediaReadUrl: null });
+          attempts.push({
+            platform,
+            success: result.success,
+            source: "platform_api",
+            externalId: result.externalId,
+            note: `${account.accountName}: ${result.note}`,
+          });
+        }
       }
 
       const published = attempts.some((attempt) => attempt.success);
@@ -230,12 +232,10 @@ async function publishDueJobs(): Promise<void> {
             comments: 0,
             whatsappClicks: 0,
             platform: attempt.platform,
-            status: attempt.success
-              ? attempt.simulated ? "PUBLISHED_SIMULATED" : "PUBLISHED"
-              : "FAILED",
+            status: attempt.success ? "PUBLISHED" : "FAILED",
             note: attempt.note,
             performanceLabel: "UNRATED",
-            source: attempt.simulated ? "simulation" : "platform_api",
+            source: attempt.source,
           });
         }
         await tx

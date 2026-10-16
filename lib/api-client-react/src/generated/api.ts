@@ -34,11 +34,17 @@ import type {
   OtpRequestResult,
   PhoneOtpRequest,
   PhoneOtpVerify,
+  PlatformPublishResult,
   PostItem,
   PostStatusUpdate,
   PostUpdate,
   ProfileSaveResult,
   SessionResult,
+  SocialAccountSummary,
+  SocialConnectionStart,
+  SocialPlatform,
+  SocialTestPostInput,
+  SocialTestPostResult,
   UploadUrlRequest,
   UploadUrlResponse,
   UserProfile,
@@ -1202,6 +1208,474 @@ export function useGetDashboardContent<TData = Awaited<ReturnType<typeof getDash
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
   const queryOptions = getGetDashboardContentQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getListSocialAccountsUrl = () => {
+
+
+
+
+  return `/api/social-accounts`
+}
+
+/**
+ * @summary List the current user's connected social accounts without exposing credentials
+ */
+export const listSocialAccounts = async ( options?: Parameters<typeof customFetch>[1]): Promise<SocialAccountSummary[]> => {
+
+  return customFetch<SocialAccountSummary[]>(getListSocialAccountsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListSocialAccountsQueryKey = () => {
+    return [
+    `/api/social-accounts`
+    ] as const;
+    }
+
+
+export const getListSocialAccountsQueryOptions = <TData = Awaited<ReturnType<typeof listSocialAccounts>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listSocialAccounts>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListSocialAccountsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listSocialAccounts>>> = ({ signal }) => listSocialAccounts({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listSocialAccounts>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListSocialAccountsQueryResult = NonNullable<Awaited<ReturnType<typeof listSocialAccounts>>>
+export type ListSocialAccountsQueryError = ErrorType<void>
+
+
+/**
+ * @summary List the current user's connected social accounts without exposing credentials
+ */
+
+export function useListSocialAccounts<TData = Awaited<ReturnType<typeof listSocialAccounts>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listSocialAccounts>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListSocialAccountsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getStartSocialAccountConnectionUrl = (platform: SocialPlatform,) => {
+
+
+
+
+  return `/api/social-accounts/${platform}/connect`
+}
+
+/**
+ * @summary Start a secure OAuth connection for a supported social platform
+ */
+export const startSocialAccountConnection = async (platform: SocialPlatform, options?: Parameters<typeof customFetch>[1]): Promise<SocialConnectionStart> => {
+
+  return customFetch<SocialConnectionStart>(getStartSocialAccountConnectionUrl(platform),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getStartSocialAccountConnectionMutationKey = () => ['startSocialAccountConnection'] as const;
+
+export const getStartSocialAccountConnectionMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startSocialAccountConnection>>, TError,StartSocialAccountConnectionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof startSocialAccountConnection>>, TError,StartSocialAccountConnectionMutationVariables, TContext> => {
+
+const mutationKey = getStartSocialAccountConnectionMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof startSocialAccountConnection>>, StartSocialAccountConnectionMutationVariables> = (props) => {
+          const {platform} = props ?? {};
+
+          return  startSocialAccountConnection(platform,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type StartSocialAccountConnectionMutationResult = NonNullable<Awaited<ReturnType<typeof startSocialAccountConnection>>>
+
+    export type StartSocialAccountConnectionMutationError = ErrorType<void>
+    export type StartSocialAccountConnectionMutationVariables = {platform: SocialPlatform}
+
+    /**
+ * @summary Start a secure OAuth connection for a supported social platform
+ */
+export const useStartSocialAccountConnection = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startSocialAccountConnection>>, TError,StartSocialAccountConnectionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof startSocialAccountConnection>>,
+        TError,
+        StartSocialAccountConnectionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getStartSocialAccountConnectionMutationOptions(options));
+    }
+
+export const getCompleteSocialAccountConnectionUrl = (platform: SocialPlatform,) => {
+
+
+
+
+  return `/api/social-accounts/oauth/callback/${platform}`
+}
+
+/**
+ * @summary Complete a social account OAuth callback
+ */
+export const completeSocialAccountConnection = async (platform: SocialPlatform, options?: Parameters<typeof customFetch>[1]): Promise<unknown> => {
+
+  return customFetch<unknown>(getCompleteSocialAccountConnectionUrl(platform),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getCompleteSocialAccountConnectionQueryKey = (platform: SocialPlatform,) => {
+    return [
+    `/api/social-accounts/oauth/callback/${platform}`
+    ] as const;
+    }
+
+
+export const getCompleteSocialAccountConnectionQueryOptions = <TData = Awaited<ReturnType<typeof completeSocialAccountConnection>>, TError = ErrorType<void>>(platform: SocialPlatform, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof completeSocialAccountConnection>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getCompleteSocialAccountConnectionQueryKey(platform);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof completeSocialAccountConnection>>> = ({ signal }) => completeSocialAccountConnection(platform, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: platform !== null && platform !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof completeSocialAccountConnection>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type CompleteSocialAccountConnectionQueryResult = NonNullable<Awaited<ReturnType<typeof completeSocialAccountConnection>>>
+export type CompleteSocialAccountConnectionQueryError = ErrorType<void>
+
+
+/**
+ * @summary Complete a social account OAuth callback
+ */
+
+export function useCompleteSocialAccountConnection<TData = Awaited<ReturnType<typeof completeSocialAccountConnection>>, TError = ErrorType<void>>(
+ platform: SocialPlatform, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof completeSocialAccountConnection>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getCompleteSocialAccountConnectionQueryOptions(platform,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getDeleteSocialAccountUrl = (id: string,) => {
+
+
+
+
+  return `/api/social-accounts/${id}`
+}
+
+/**
+ * @summary Disconnect a social account owned by the current user
+ */
+export const deleteSocialAccount = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+
+  return customFetch<void>(getDeleteSocialAccountUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteSocialAccountMutationKey = () => ['deleteSocialAccount'] as const;
+
+export const getDeleteSocialAccountMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteSocialAccount>>, TError,DeleteSocialAccountMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteSocialAccount>>, TError,DeleteSocialAccountMutationVariables, TContext> => {
+
+const mutationKey = getDeleteSocialAccountMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteSocialAccount>>, DeleteSocialAccountMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  deleteSocialAccount(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteSocialAccountMutationResult = NonNullable<Awaited<ReturnType<typeof deleteSocialAccount>>>
+
+    export type DeleteSocialAccountMutationError = ErrorType<void>
+    export type DeleteSocialAccountMutationVariables = {id: string}
+
+    /**
+ * @summary Disconnect a social account owned by the current user
+ */
+export const useDeleteSocialAccount = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteSocialAccount>>, TError,DeleteSocialAccountMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof deleteSocialAccount>>,
+        TError,
+        DeleteSocialAccountMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteSocialAccountMutationOptions(options));
+    }
+
+export const getPublishSocialTestPostUrl = (id: string,) => {
+
+
+
+
+  return `/api/social-accounts/${id}/test`
+}
+
+/**
+ * @summary Publish a selected owned post to one connected social account as a test
+ */
+export const publishSocialTestPost = async (id: string,
+    socialTestPostInput: SocialTestPostInput, options?: Parameters<typeof customFetch>[1]): Promise<SocialTestPostResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<SocialTestPostResult>(getPublishSocialTestPostUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(socialTestPostInput)
+  }
+);}
+
+
+
+
+
+export const getPublishSocialTestPostMutationKey = () => ['publishSocialTestPost'] as const;
+
+export const getPublishSocialTestPostMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof publishSocialTestPost>>, TError,PublishSocialTestPostMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof publishSocialTestPost>>, TError,PublishSocialTestPostMutationVariables, TContext> => {
+
+const mutationKey = getPublishSocialTestPostMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof publishSocialTestPost>>, PublishSocialTestPostMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  publishSocialTestPost(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PublishSocialTestPostMutationResult = NonNullable<Awaited<ReturnType<typeof publishSocialTestPost>>>
+    export type PublishSocialTestPostMutationBody = BodyType<SocialTestPostInput>
+    export type PublishSocialTestPostMutationError = ErrorType<void>
+    export type PublishSocialTestPostMutationVariables = {id: string;data: BodyType<SocialTestPostInput>}
+
+    /**
+ * @summary Publish a selected owned post to one connected social account as a test
+ */
+export const usePublishSocialTestPost = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof publishSocialTestPost>>, TError,PublishSocialTestPostMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof publishSocialTestPost>>,
+        TError,
+        PublishSocialTestPostMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPublishSocialTestPostMutationOptions(options));
+    }
+
+export const getGetPlatformResultsUrl = () => {
+
+
+
+
+  return `/api/analytics/platform-results`
+}
+
+/**
+ * @summary Get recent per-platform publish and test results for the current user
+ */
+export const getPlatformResults = async ( options?: Parameters<typeof customFetch>[1]): Promise<PlatformPublishResult[]> => {
+
+  return customFetch<PlatformPublishResult[]>(getGetPlatformResultsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPlatformResultsQueryKey = () => {
+    return [
+    `/api/analytics/platform-results`
+    ] as const;
+    }
+
+
+export const getGetPlatformResultsQueryOptions = <TData = Awaited<ReturnType<typeof getPlatformResults>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getPlatformResults>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPlatformResultsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPlatformResults>>> = ({ signal }) => getPlatformResults({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPlatformResults>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetPlatformResultsQueryResult = NonNullable<Awaited<ReturnType<typeof getPlatformResults>>>
+export type GetPlatformResultsQueryError = ErrorType<void>
+
+
+/**
+ * @summary Get recent per-platform publish and test results for the current user
+ */
+
+export function useGetPlatformResults<TData = Awaited<ReturnType<typeof getPlatformResults>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getPlatformResults>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetPlatformResultsQueryOptions(options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 

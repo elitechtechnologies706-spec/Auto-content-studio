@@ -13,7 +13,6 @@ import {
   useGetProfile, useHealthCheck, useRequestMediaUploadUrl,
   useUpdatePost, useUpdatePostStatus, useUpdateProfile,
 } from '@workspace/api-client-react';
-import type { ActivityItem, DashboardContent as DashboardContentData, PostItem, UserProfileUpdate } from '@workspace/api-client-react';
 import { Link, Route, Switch, useLocation, Router as WouterRouter } from 'wouter';
 import PhoneInput, { isPossiblePhoneNumber, type Value } from 'react-phone-number-input';
 import flags from 'react-phone-number-input/flags';
@@ -30,6 +29,7 @@ import { MediaEditor } from '@/components/media-editor';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import NotFound from '@/pages/not-found';
+import type { ActivityItem, DashboardContent as DashboardContentData, PlatformPublishResult, PostItem, SocialAccountSummary, UserProfileUpdate } from '@workspace/api-client-react';
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
@@ -98,6 +98,9 @@ function errorMessage(error: unknown, fallback: string) {
   return fallback;
 }
 
+function isFailureMessage(message: string) {
+  return /failed|could not|missing|not configured|expired|rejected|permission|error/i.test(message);
+}
 function Brand() {
   return <span className="brand"><span className="brand-mark"><WandSparkles size={17} strokeWidth={2.6} /></span><span>Auto Content Studio</span></span>;
 }
@@ -535,10 +538,20 @@ function ContentWorkspacePanels({ content }: { content: { data: DashboardContent
 function SettingsContent() {
   const session = useAuthSession();
   const profile = useGetProfile({ query: { queryKey: getGetProfileQueryKey(), enabled: !!session.data?.user, retry: false }, request: cookieRequest });
+  const dashboardContent = useGetDashboardContent({ query: { queryKey: getGetDashboardContentQueryKey(), enabled: !!session.data?.user, retry: false }, request: cookieRequest });
+  const socialAccounts = useListSocialAccounts({ query: { queryKey: getListSocialAccountsQueryKey(), enabled: !!session.data?.user, refetchOnMount: 'always', retry: false }, request: cookieRequest });
+  const platformResults = useGetPlatformResults({ query: { queryKey: getGetPlatformResultsQueryKey(), enabled: !!session.data?.user, refetchOnMount: 'always', retry: false }, request: cookieRequest });
   const update = useUpdateProfile({ request: cookieRequest });
+  const connectSocial = useStartSocialAccountConnection({ request: cookieRequest });
+  const deleteSocial = useDeleteSocialAccount({ request: cookieRequest });
+  const publishTestPost = usePublishSocialTestPost({ request: cookieRequest });
   const queryClient = useQueryClient();
   const [form, setForm] = useState({ businessName: '', whatsappNumber: '', location: '', website1: '', website2: '', logoUrl: '', timezone: 'Africa/Kampala', brandColors: [paletteOptions[0], paletteOptions[1]] as string[], platforms: [] as SocialPlatform[] });
   const [saved, setSaved] = useState('');
+  const [socialMessage, setSocialMessage] = useState('');
+  const [testPostId, setTestPostId] = useState('');
+  const [testAccountId, setTestAccountId] = useState('');
+  const [confirmTest, setConfirmTest] = useState(false);
   const initializedId = useRef<string | null>(null);
 
   useEffect(() => {
@@ -548,6 +561,63 @@ function SettingsContent() {
        setForm({ businessName: data.businessName || '', whatsappNumber: data.whatsappNumber || data.phone || '', location: data.location || '', website1: data.website1 || '', website2: data.website2 || '', logoUrl: data.logoUrl || '', timezone: data.timezone || 'Africa/Kampala', brandColors: data.brandColors?.length ? data.brandColors : [paletteOptions[0], paletteOptions[1]], platforms: data.platforms || [] });
     }
   }, [profile.data]);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const state = params.get('social');
+    if (!state) return;
+    const platform = params.get('platform');
+    setSocialMessage(state === 'connected'
+      ? `${platform ? `${platform.charAt(0).toUpperCase()}${platform.slice(1)} account connected.` : 'Social account connected.'}`
+      : `${platform ? `${platform.charAt(0).toUpperCase()}${platform.slice(1)} connection failed` : 'Social account connection failed'}: ${params.get('reason') || 'Please try again.'}`);
+    window.history.replaceState({}, '', `${window.location.pathname}${window.location.hash}`);
+    void queryClient.invalidateQueries({ queryKey: getListSocialAccountsQueryKey() });
+  }, [queryClient]);
+
+  const refreshSocialData = () => {
+    void queryClient.invalidateQueries({ queryKey: getListSocialAccountsQueryKey() });
+    void queryClient.invalidateQueries({ queryKey: getGetPlatformResultsQueryKey() });
+  };
+  const connectPlatform = (platform: SocialPlatform) => {
+    setSocialMessage('');
+    connectSocial.mutate({ platform }, {
+      onSuccess: ({ authorizationUrl }) => window.location.assign(authorizationUrl),
+      onError: (error) => setSocialMessage(errorMessage(error, 'This platform could not be connected.')),
+    });
+  };
+  const disconnectAccount = (account: SocialAccountSummary) => {
+    setSocialMessage('');
+    deleteSocial.mutate({ id: account.id }, {
+      onSuccess: () => {
+        setSocialMessage(`${account.accountName} was disconnected from this workspace.`);
+        refreshSocialData();
+      },
+      onError: (error) => setSocialMessage(errorMessage(error, 'The account could not be disconnected.')),
+    });
+  };
+  const requestTestPost = (account: SocialAccountSummary) => {
+    if (!testPostId) {
+      setSocialMessage('Choose one of your posts before publishing a test.');
+      return;
+    }
+    setTestAccountId(account.id);
+    setConfirmTest(true);
+  };
+  const confirmPublishTest = () => {
+    if (!testAccountId || !testPostId) return;
+    publishTestPost.mutate({ id: testAccountId, data: { postId: testPostId } }, {
+      onSuccess: (result) => {
+        setSocialMessage(result.success ? result.note : `Publishing failed: ${result.note}`);
+        setConfirmTest(false);
+        setTestAccountId('');
+        refreshSocialData();
+      },
+      onError: (error) => {
+        setSocialMessage(errorMessage(error, 'The test post could not be published.'));
+        setConfirmTest(false);
+      },
+    });
+  };
 
   const setField = (key: keyof typeof form, value: string) => {
     setSaved('');
@@ -613,6 +683,64 @@ function SettingsContent() {
         <article className="identity-card"><span className="identity-icon"><ShieldCheck size={18} /></span><h3>Your sign-in method</h3><p>Your account is connected to your verified phone or email address.</p><div className="phone-static" data-testid="text-account-phone">{profile.data?.phone || profile.data?.email || 'Contact unavailable'}</div></article>
       </aside>
     </div>}
+    {!profile.isLoading && !profile.isError && <section className="settings-card" style={{ marginTop: 18 }}>
+      <div className="panel-head"><div><h2>Connected social accounts</h2><p className="subcopy" style={{ margin: '6px 0 0' }}>Connect accounts to publish scheduled posts. Tokens stay on the server and are encrypted at rest.</p></div></div>
+      {socialMessage && <div className={isFailureMessage(socialMessage) ? 'form-error' : 'save-message'} role="status" data-testid="status-social-accounts">{socialMessage}</div>}
+      {socialAccounts.isLoading ? <div className="setting-help" role="status">Loading connected accounts…</div> : socialAccounts.isError ? <div className="error-state" role="alert"><span>{errorMessage(socialAccounts.error, 'Connected accounts could not be loaded.')}</span><button type="button" onClick={() => socialAccounts.refetch()}>Try again</button></div> : <div style={{ display: 'grid', gap: 10, marginTop: 14 }}>
+        {PLATFORM_OPTIONS.map(({ id, label, Icon }) => {
+          const accounts = (socialAccounts.data || []).filter((account) => account.platform === id);
+          const needsReconnect = accounts.some((account) => account.status !== 'connected');
+          return <article key={id} className="identity-card social-account-row" style={{ display: 'grid', alignItems: 'center', gap: 12 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}><span className="identity-icon" style={{ width: 34, height: 34, margin: 0 }}><Icon size={16} /></span><div><strong style={{ fontSize: 11 }}>{label}</strong><span className="setting-help" style={{ marginTop: 2 }}>{accounts.length ? `${accounts.length} account${accounts.length === 1 ? '' : 's'}` : 'Not connected'}</span></div></div>
+            <div style={{ display: 'grid', gap: 7 }}>
+              {accounts.map((account) => {
+                const expired = account.status === 'expired' || (account.expiresAt && new Date(account.expiresAt).getTime() <= Date.now());
+                const needsPermissions = account.status === 'needs_permissions' || account.missingScopes.length > 0;
+                const needsReconnect = account.status !== 'connected' && !expired && !needsPermissions;
+                const healthy = !expired && !needsPermissions && account.status === 'connected';
+                return <div key={account.id} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 7, fontSize: 10 }}>
+                  <span style={{ color: '#ddd9e0', fontWeight: 650 }}>{account.accountName}</span>
+                  <span className="activity-label" style={{ marginLeft: 0, color: healthy ? '#83d5a2' : '#ff9a8c' }}>{healthy ? 'Connected' : expired ? 'Expired · reconnect' : needsPermissions ? 'Permissions needed' : needsReconnect ? 'Reconnect required' : 'Needs attention'}</span>
+                  {needsPermissions && <span className="setting-help" style={{ width: '100%', marginTop: 0 }}>Missing: {account.missingScopes.join(', ') || 'required publishing access'}</span>}
+                  {account.lastError && <span className="setting-help" style={{ width: '100%', marginTop: 0 }}>{account.lastError}</span>}
+                  <button type="button" className="btn btn-quiet" style={{ minHeight: 28, padding: '5px 7px', fontSize: 9 }} disabled={deleteSocial.isPending} onClick={() => disconnectAccount(account)} aria-label={`Disconnect ${account.accountName}`}><Unlink size={12} /> Disconnect</button>
+                  {healthy && <button type="button" className="btn btn-secondary" style={{ minHeight: 28, padding: '5px 8px', fontSize: 9 }} disabled={publishTestPost.isPending || !dashboardContent.data?.posts.length} onClick={() => requestTestPost(account)}><Send size={12} /> Publish test post</button>}
+                </div>;
+              })}
+              {accounts.length === 0 && <span className="setting-help" style={{ margin: 0 }}>Authorize the account you want this workspace to publish to.</span>}
+            </div>
+            <button type="button" className="btn btn-secondary" disabled={connectSocial.isPending} onClick={() => connectPlatform(id)} data-testid={`button-connect-${id}`}>
+              {connectSocial.isPending ? 'Opening…' : needsReconnect ? 'Reconnect account' : accounts.length ? 'Connect another' : 'Connect account'} <ChevronRight size={13} />
+            </button>
+          </article>;
+        })}
+      </div>}
+      <div className="setting-field" style={{ marginTop: 16, maxWidth: 520 }}>
+        <label htmlFor="social-test-post">Post to publish for the test</label>
+        <select id="social-test-post" className="field" value={testPostId} onChange={(event) => setTestPostId(event.target.value)} disabled={!dashboardContent.data?.posts.length} data-testid="select-social-test-post">
+          <option value="">Choose one of your posts</option>
+          {(dashboardContent.data?.posts || []).map((post) => <option key={post.id} value={post.id}>{post.title} · {post.status.replaceAll('_', ' ')}</option>)}
+        </select>
+        <span className="setting-help">A test publishes the selected post publicly to the chosen account. Instagram and TikTok require the post to include uploaded media.</span>
+      </div>
+      {confirmTest && <div role="alertdialog" aria-modal="true" aria-labelledby="social-test-confirm-title" className="identity-card" style={{ marginTop: 14, borderColor: '#81451e' }}>
+        <h3 id="social-test-confirm-title">Publish this post publicly?</h3>
+        <p>This sends the selected post to the connected social account now. It will not change the post's schedule or status.</p>
+        <div className="settings-actions" style={{ justifyContent: 'flex-start', gap: 8, marginTop: 12, paddingTop: 12 }}>
+          <button type="button" className="btn btn-quiet" onClick={() => setConfirmTest(false)}>Cancel</button>
+          <button type="button" className="btn btn-primary" disabled={publishTestPost.isPending} onClick={confirmPublishTest}>{publishTestPost.isPending ? 'Publishing…' : 'Confirm and publish'}</button>
+        </div>
+      </div>}
+      <div style={{ marginTop: 22 }}>
+        <div className="panel-head"><h2>Platform results</h2><span>Recent publishing activity</span></div>
+        {platformResults.isLoading ? <span className="setting-help">Loading results…</span> : platformResults.isError ? <div className="setting-help" role="alert">Platform results could not be loaded.</div> : !platformResults.data?.length ? <span className="setting-help">No publishing results yet. Results from scheduled posts and test posts will appear here.</span> : <div style={{ display: 'grid', gap: 8 }}>
+          {platformResults.data.slice(0, 12).map((result: PlatformPublishResult) => <article key={result.id} className="phone-static" style={{ display: 'grid', gridTemplateColumns: '95px 1fr', gap: 12, margin: 0, padding: 11 }}>
+            <div><PlatformBadges platforms={result.platform ? [result.platform] : []} size={13} /><span className="activity-label" style={{ marginLeft: 6, color: result.status === 'PUBLISHED' ? '#83d5a2' : '#ff9a8c' }}>{result.status.replaceAll('_', ' ')}</span></div>
+            <div><strong style={{ color: '#ddd9e0', fontSize: 10 }}>{result.title || 'Platform publishing'}</strong><p style={{ margin: '4px 0', color: '#8e8b94', fontSize: 9, lineHeight: 1.5 }}>{result.note || 'No additional details.'}</p><time className="setting-help" dateTime={new Date(result.createdAt).toISOString()} style={{ margin: 0 }}>{relativeTime(result.createdAt)}</time></div>
+          </article>)}
+        </div>}
+      </div>
+    </section>}
   </Workspace>;
 }
 

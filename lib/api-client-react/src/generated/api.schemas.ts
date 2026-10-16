@@ -346,3 +346,53 @@ export interface ActivityItem {
   createdAt: string;
 }
 
+export interface SocialAccountSummary {
+  id: string;
+  platform: SocialPlatform;
+  accountName: string;
+  /** @nullable */
+  accountId: string | null;
+  status: string;
+  /** @nullable */
+  connectedAt: string | null;
+  /** @nullable */
+  expiresAt: string | null;
+  scopes: string[];
+  missingScopes: string[];
+  /** @nullable */
+  lastError: string | null;
+}
+
+export interface SocialConnectionStart {
+  authorizationUrl: string;
+}
+
+export interface SocialTestPostInput {
+  postId: string;
+}
+
+export interface SocialTestPostResult {
+  platform: SocialPlatform;
+  accountName: string;
+  post: PostItem;
+  success: boolean;
+  /** @nullable */
+  externalId: string | null;
+  note: string;
+  /** @nullable */
+  publishedAt: string | null;
+}
+
+export interface PlatformPublishResult {
+  id: string;
+  /** @nullable */
+  platform: string | null;
+  status: string;
+  /** @nullable */
+  note: string | null;
+  source: string;
+  createdAt: string;
+  /** @nullable */
+  title: string | null;
+}
+

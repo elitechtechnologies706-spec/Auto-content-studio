@@ -5,6 +5,7 @@ import profileRouter from "./profile";
 import dashboardRouter from "./dashboard";
 import contentRouter from "./content";
 import storageRouter from "./storage";
+import socialAccountsRouter from "./social-accounts";
 
 const router: IRouter = Router();
 
@@ -13,6 +14,7 @@ router.use(authRouter);
 router.use(profileRouter);
 router.use(dashboardRouter);
 router.use(contentRouter);
+router.use(socialAccountsRouter);
 router.use(storageRouter);
 
 export default router;

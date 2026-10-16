@@ -10,6 +10,8 @@ An Africa-focused content SaaS for small businesses, starting in Kampala, with G
 - `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks and Zod schemas from the OpenAPI spec
 - `pnpm --filter @workspace/db run push` — push schema changes to the configured Supabase Postgres database
 - Required Replit Secrets: `SUPABASE_URL`, `SUPABASE_KEY`, `SUPABASE_DB_URL`, `SESSION_SECRET`
+- Social account publishing also needs provider OAuth secrets: `META_APP_ID` + `META_APP_SECRET`, `TIKTOK_CLIENT_KEY` + `TIKTOK_CLIENT_SECRET`, `LINKEDIN_CLIENT_ID` + `LINKEDIN_CLIENT_SECRET`, and `X_CLIENT_ID` (with `X_CLIENT_SECRET` for confidential clients).
+- Set `SOCIAL_OAUTH_CALLBACK_BASE_URL` to the API origin and `/api` path (for example, `https://autocontentstudio.site/api`) and `SOCIAL_OAUTH_APP_URL` to the web app origin. Register `.../social-accounts/oauth/callback/{platform}` as each provider's callback URL.
 - `SUPABASE_DB_URL` is used for Drizzle. Do not replace Replit's runtime-managed `DATABASE_URL`.
 - The Supabase Session Pooler connection requires TLS; the database client enforces `sslmode=require` using libpq-compatible SSL semantics for Supabase's certificate chain.
 
@@ -34,6 +36,7 @@ An Africa-focused content SaaS for small businesses, starting in Kampala, with G
 
 - Phone OTP, email/password, and Google OAuth are handled by Supabase Auth; the server keeps Supabase access and refresh tokens in signed, HttpOnly cookies. Email signup requires confirmation while Supabase email confirmation is enabled.
 - Supabase provider settings control whether phone OTP and Google sign-in can complete. Google OAuth needs provider credentials and the app callback path `/auth/google/callback` in Supabase's redirect allowlist; the current Supabase project has Google and phone providers disabled.
+- Social provider access/refresh tokens are encrypted with AES-256-GCM using a key derived from `SESSION_SECRET`, never returned by the API, and must only be read by server publishing code. OAuth connections use state-bound, signed, HttpOnly cookies; provider app scopes and publishing products must be enabled before a business can connect.
 - User-owned database operations must derive `user_id` from the verified Supabase session and scope every query by that ID.
 - `SUPABASE_SERVICE_ROLE_KEY` must remain server-only; do not expose it to Vite or browser code.
 - Use Kampala time (`Africa/Kampala`, EAT) for content scheduling and month-based dashboard metrics.

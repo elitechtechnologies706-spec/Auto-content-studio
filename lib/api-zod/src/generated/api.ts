@@ -319,6 +319,115 @@ export const GetDashboardContentResponse = zod.object({
 
 
 /**
+ * @summary List the current user's connected social accounts without exposing credentials
+ */
+export const ListSocialAccountsResponseItem = zod.object({
+  "id": zod.string().uuid(),
+  "platform": zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x']),
+  "accountName": zod.string(),
+  "accountId": zod.string().nullable(),
+  "status": zod.string(),
+  "connectedAt": zod.coerce.date().nullable(),
+  "expiresAt": zod.coerce.date().nullable(),
+  "scopes": zod.array(zod.string()),
+  "missingScopes": zod.array(zod.string()),
+  "lastError": zod.string().nullable()
+})
+export const ListSocialAccountsResponse = zod.array(ListSocialAccountsResponseItem)
+
+
+/**
+ * @summary Start a secure OAuth connection for a supported social platform
+ */
+export const StartSocialAccountConnectionParams = zod.object({
+  "platform": zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x'])
+})
+
+export const StartSocialAccountConnectionResponse = zod.object({
+  "authorizationUrl": zod.string().url()
+})
+
+
+/**
+ * @summary Complete a social account OAuth callback
+ */
+export const CompleteSocialAccountConnectionParams = zod.object({
+  "platform": zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x'])
+})
+
+export const CompleteSocialAccountConnectionResponse = zod.void()
+
+
+/**
+ * @summary Disconnect a social account owned by the current user
+ */
+export const DeleteSocialAccountParams = zod.object({
+  "id": zod.coerce.string().uuid()
+})
+
+export const DeleteSocialAccountResponse = zod.void()
+
+
+/**
+ * @summary Publish a selected owned post to one connected social account as a test
+ */
+export const PublishSocialTestPostParams = zod.object({
+  "id": zod.coerce.string().uuid()
+})
+
+export const PublishSocialTestPostBody = zod.object({
+  "postId": zod.string().uuid()
+})
+
+export const PublishSocialTestPostResponse = zod.object({
+  "platform": zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x']),
+  "accountName": zod.string(),
+  "post": zod.object({
+  "id": zod.string().uuid(),
+  "title": zod.string(),
+  "caption": zod.string().nullable(),
+  "hashtags": zod.array(zod.string()),
+  "platforms": zod.array(zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x'])),
+  "publishedPlatforms": zod.array(zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x'])),
+  "ctaText": zod.string().nullable(),
+  "mediaUrl": zod.string().nullable(),
+  "mediaType": zod.string().nullable(),
+  "thumbnailUrl": zod.string().nullable(),
+  "originalMediaUrl": zod.string().nullable(),
+  "aiAnalysis": zod.string().nullable(),
+  "websiteLink": zod.string().nullable(),
+  "qualityScore": zod.number().int().nullable(),
+  "status": zod.enum(['DRAFT', 'AWAITING_APPROVAL', 'APPROVED', 'SCHEDULED', 'PUBLISHED', 'REJECTED', 'FAILED']),
+  "qualityStatus": zod.enum(['READY', 'HUMAN_REVIEW', 'BLOCKED']),
+  "qualityReport": zod.record(zod.string(), zod.unknown()),
+  "whatsappCtaUrl": zod.string().nullable(),
+  "scheduledAt": zod.coerce.date().nullable(),
+  "generationWarning": zod.string().nullish(),
+  "createdAt": zod.coerce.date()
+}),
+  "success": zod.boolean(),
+  "externalId": zod.string().nullable(),
+  "note": zod.string(),
+  "publishedAt": zod.coerce.date().nullable()
+})
+
+
+/**
+ * @summary Get recent per-platform publish and test results for the current user
+ */
+export const GetPlatformResultsResponseItem = zod.object({
+  "id": zod.string().uuid(),
+  "platform": zod.string().nullable(),
+  "status": zod.string(),
+  "note": zod.string().nullable(),
+  "source": zod.string(),
+  "createdAt": zod.coerce.date(),
+  "title": zod.string().nullable()
+})
+export const GetPlatformResultsResponse = zod.array(GetPlatformResultsResponseItem)
+
+
+/**
  * @summary Generate and save a draft post for the current user's brand
  */
 export const generatePostBodyTopicMin = 3;

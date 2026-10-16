@@ -328,6 +328,7 @@ a { color: inherit; text-decoration: none; }
 .color-chip.selected { outline: 2px solid #ff8a3c; }
 .settings-actions { margin-top: 25px; padding-top: 19px; border-top: 1px solid #302f35; display: flex; justify-content: flex-end; }
 .settings-aside { display: grid; gap: 12px; }
+.social-account-row { grid-template-columns: minmax(150px,1fr) minmax(180px,1.2fr) auto; }
 .identity-card { padding: 18px; border: 1px solid #302f35; background: #19191e; border-radius: 14px; }
 .identity-card .identity-icon { width: 42px; height: 42px; display: grid; place-items: center; border-radius: 13px; background: #2a251f; color: #ffa36b; margin-bottom: 13px; }
 .identity-card h3 { margin: 0 0 7px; font: 700 13px var(--app-font-serif); }
@@ -359,6 +360,7 @@ a { color: inherit; text-decoration: none; }
   .settings-aside { grid-template-columns: 1fr 1fr; }
 }
 @media (max-width: 700px) {
+  .social-account-row { grid-template-columns: 1fr; }
   .topbar { height: 66px; padding: 0 18px; }
   .brand { font-size: 16px; }
   .navlinks { display: none; }
