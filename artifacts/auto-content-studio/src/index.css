@@ -386,7 +386,7 @@ a { color: inherit; text-decoration: none; }
   .mobile-top { height: 61px; padding: 0 17px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #28272c; background: #121214; }
   .mobile-top .brand { font-size: 15px; }
   .mobile-top .profile-avatar { width: 31px; height: 31px; }
-  .mobile-bottom { position: fixed; z-index: 10; bottom: 0; left: 0; right: 0; height: 65px; display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid #2c2b30; background: rgba(18,18,20,.96); backdrop-filter: blur(12px); }
+  .mobile-bottom { position: fixed; z-index: 10; bottom: 0; left: 0; right: 0; height: 65px; display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid #2c2b30; background: rgba(18,18,20,.96); backdrop-filter: blur(12px); }
   .mobile-bottom a { display: flex; flex-direction: column; gap: 4px; justify-content: center; align-items: center; color: #7d7a83; font-size: 9px; font-weight: 700; }
   .mobile-bottom a.active { color: #ff8d45; }
   .workspace { padding: 26px 17px 36px; }

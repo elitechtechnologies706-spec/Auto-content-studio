@@ -1,0 +1,1 @@
+- [Content table mapping](content-table-mapping.md) — reuse existing identity/content tables instead of adding parallel client and post tables.

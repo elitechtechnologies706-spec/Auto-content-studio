@@ -9,6 +9,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import { z } from "zod/v4";
+import { contentPlansTable } from "./content-plans";
 import { usersTable } from "./identity";
 
 export const contentStatusEnum = pgEnum("content_status", [
@@ -17,6 +18,7 @@ export const contentStatusEnum = pgEnum("content_status", [
   "APPROVED",
   "SCHEDULED",
   "PUBLISHED",
+  "REJECTED",
   "FAILED",
 ]);
 
@@ -79,6 +81,15 @@ export const contentPiecesTable = pgTable("content_pieces", {
   contentType: text("content_type").notNull(),
   category: text("category"),
   caption: text("caption"),
+  hashtags: jsonb("hashtags").$type<string[]>().notNull().default([]),
+  qualityReport: jsonb("quality_report")
+    .$type<Record<string, unknown>>()
+    .notNull()
+    .default({}),
+  contentPlanId: uuid("content_plan_id").references(() => contentPlansTable.id, {
+    onDelete: "set null",
+  }),
+  planItemIndex: integer("plan_item_index"),
   mediaAssetIds: jsonb("media_asset_ids").$type<string[]>().notNull().default([]),
   videoUrl: text("video_url"),
   status: contentStatusEnum("status").notNull().default("DRAFT"),

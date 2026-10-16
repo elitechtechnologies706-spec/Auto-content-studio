@@ -94,6 +94,102 @@ export interface UserProfileUpdate {
   timezone?: string;
 }
 
+export interface ProfileSaveResult {
+  profile: UserProfile;
+  planGenerated: boolean;
+  /** @nullable */
+  planMessage: string | null;
+}
+
+export interface GeneratePostInput {
+  /**
+     * @minLength 3
+     * @maxLength 200
+     */
+  topic: string;
+}
+
+export interface PostUpdate {
+  /**
+     * @minLength 1
+     * @maxLength 5000
+     */
+  caption: string;
+}
+
+export type PostStatusUpdateStatus = typeof PostStatusUpdateStatus[keyof typeof PostStatusUpdateStatus];
+
+
+export const PostStatusUpdateStatus = {
+  APPROVED: 'APPROVED',
+  REJECTED: 'REJECTED',
+} as const;
+
+export interface PostStatusUpdate {
+  status: PostStatusUpdateStatus;
+}
+
+export interface ContentPlanItem {
+  day: number;
+  category: string;
+  topic: string;
+  objective: string;
+  callToAction: string;
+}
+
+export interface ContentPlan {
+  id: string;
+  title: string;
+  summary: string;
+  items: ContentPlanItem[];
+  createdAt: string;
+}
+
+export type PostItemStatus = typeof PostItemStatus[keyof typeof PostItemStatus];
+
+
+export const PostItemStatus = {
+  DRAFT: 'DRAFT',
+  AWAITING_APPROVAL: 'AWAITING_APPROVAL',
+  APPROVED: 'APPROVED',
+  SCHEDULED: 'SCHEDULED',
+  PUBLISHED: 'PUBLISHED',
+  REJECTED: 'REJECTED',
+  FAILED: 'FAILED',
+} as const;
+
+export type PostItemQualityStatus = typeof PostItemQualityStatus[keyof typeof PostItemQualityStatus];
+
+
+export const PostItemQualityStatus = {
+  READY: 'READY',
+  HUMAN_REVIEW: 'HUMAN_REVIEW',
+  BLOCKED: 'BLOCKED',
+} as const;
+
+export type PostItemQualityReport = { [key: string]: unknown };
+
+export interface PostItem {
+  id: string;
+  title: string;
+  /** @nullable */
+  caption: string | null;
+  hashtags: string[];
+  status: PostItemStatus;
+  qualityStatus: PostItemQualityStatus;
+  qualityReport: PostItemQualityReport;
+  /** @nullable */
+  whatsappCtaUrl: string | null;
+  /** @nullable */
+  scheduledAt: string | null;
+  createdAt: string;
+}
+
+export interface DashboardContent {
+  plan: ContentPlan | null;
+  posts: PostItem[];
+}
+
 export interface DashboardSummary {
   drafts: number;
   needsReview: number;

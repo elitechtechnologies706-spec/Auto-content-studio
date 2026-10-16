@@ -1,15 +1,18 @@
-import { and, count, eq, gte, inArray } from "drizzle-orm";
+import { and, count, desc, eq, gte, inArray } from "drizzle-orm";
 import { Router, type IRouter } from "express";
 import {
   GetDashboardActivityResponse,
+  GetDashboardContentResponse,
   GetDashboardSummaryResponse,
 } from "@workspace/api-zod";
 import {
   activityLogsTable,
+  contentPlansTable,
   contentPiecesTable,
   db,
   subscriptionsTable,
 } from "@workspace/db";
+import { toPostResponse } from "../lib/content-response";
 import { requireAuthenticatedUser } from "../lib/supabase-auth";
 
 const router: IRouter = Router();
@@ -94,6 +97,33 @@ router.get("/dashboard/activity", async (req, res): Promise<void> => {
     .limit(8);
 
   res.json(GetDashboardActivityResponse.parse(activity.reverse()));
+});
+
+router.get("/dashboard/content", async (req, res): Promise<void> => {
+  const authUser = await requireAuthenticatedUser(req, res);
+  if (!authUser) return;
+
+  const [plan, posts] = await Promise.all([
+    db
+      .select()
+      .from(contentPlansTable)
+      .where(eq(contentPlansTable.userId, authUser.id))
+      .orderBy(desc(contentPlansTable.createdAt))
+      .limit(1),
+    db
+      .select()
+      .from(contentPiecesTable)
+      .where(eq(contentPiecesTable.userId, authUser.id))
+      .orderBy(desc(contentPiecesTable.createdAt))
+      .limit(12),
+  ]);
+
+  res.json(
+    GetDashboardContentResponse.parse({
+      plan: plan[0] ?? null,
+      posts: posts.map(toPostResponse),
+    }),
+  );
 });
 
 export default router;

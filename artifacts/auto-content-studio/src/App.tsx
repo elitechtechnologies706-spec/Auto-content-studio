@@ -3,16 +3,16 @@ import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/reac
 import {
   Activity, ArrowDownRight, ArrowLeft, ArrowRight, ArrowUpRight, CalendarDays,
   Check, CheckCircle2, ChevronRight, CircleHelp, FileText,
-  LayoutDashboard, LogOut, MapPin, MessageCircle, Palette, Settings2,
+  LayoutDashboard, LogOut, MapPin, MessageCircle, Palette, Plus, Settings2,
   ShieldCheck, Sparkles, Store, WandSparkles, type LucideIcon,
 } from 'lucide-react';
 import {
-  getGetAuthSessionQueryKey, getGetDashboardActivityQueryKey, getGetDashboardSummaryQueryKey,
+  getGetAuthSessionQueryKey, getGetDashboardActivityQueryKey, getGetDashboardContentQueryKey, getGetDashboardSummaryQueryKey,
   getGetProfileQueryKey, getHealthCheckQueryKey, useGetAuthSession, useGetDashboardActivity,
-  useGetDashboardSummary, useGetProfile, useHealthCheck, useLogout, useRequestPhoneOtp,
-  useUpdateProfile, useVerifyPhoneOtp,
+  useGeneratePost, useGetDashboardContent, useGetDashboardSummary, useGetProfile, useHealthCheck,
+  useLogout, useRequestPhoneOtp, useUpdatePost, useUpdatePostStatus, useUpdateProfile, useVerifyPhoneOtp,
 } from '@workspace/api-client-react';
-import type { ActivityItem, UserProfileUpdate } from '@workspace/api-client-react';
+import type { ActivityItem, DashboardContent as DashboardContentData, PostItem, UserProfileUpdate } from '@workspace/api-client-react';
 import { Link, Route, Switch, useLocation, Router as WouterRouter } from 'wouter';
 import PhoneInput, { isPossiblePhoneNumber, type Value } from 'react-phone-number-input';
 import flags from 'react-phone-number-input/flags';
@@ -232,6 +232,7 @@ function AppNavigation({ profile }: { profile?: { businessName?: string | null; 
       <div className="nav-section-label">Your workspace</div>
       <nav className="side-links">
         <Link className={linkClass('/dashboard')} href="/dashboard"><LayoutDashboard size={16} /> Overview</Link>
+        <Link className={linkClass('/create')} href="/create"><Plus size={16} /> Create post</Link>
         <Link className={linkClass('/settings')} href="/settings"><Settings2 size={16} /> Business profile</Link>
       </nav>
       <div className="nav-bottom">
@@ -240,7 +241,7 @@ function AppNavigation({ profile }: { profile?: { businessName?: string | null; 
       </div>
     </aside>
     <header className="mobile-top"><Link href="/dashboard"><Brand /></Link><div style={{ display: 'flex', alignItems: 'center', gap: 11 }}><Link href="/settings" aria-label="Business profile"><span className="profile-avatar">{initial}</span></Link><button aria-label="Log out" title={logoutError || 'Log out'} className="signout" onClick={signOut} disabled={logout.isPending} data-testid="button-logout-mobile"><LogOut size={16} /></button></div></header>
-    <nav className="mobile-bottom" aria-label="Workspace navigation"><Link className={location === '/dashboard' ? 'active' : ''} href="/dashboard"><LayoutDashboard size={17} />Overview</Link><Link className={location === '/settings' ? 'active' : ''} href="/settings"><Settings2 size={17} />Profile</Link></nav>
+    <nav className="mobile-bottom" aria-label="Workspace navigation"><Link className={location === '/dashboard' ? 'active' : ''} href="/dashboard"><LayoutDashboard size={17} />Overview</Link><Link className={location === '/create' ? 'active' : ''} href="/create"><Plus size={17} />+ Create</Link><Link className={location === '/settings' ? 'active' : ''} href="/settings"><Settings2 size={17} />Profile</Link></nav>
   </>;
 }
 
@@ -267,6 +268,7 @@ function DashboardContent() {
   const session = useGetAuthSession({ query: { queryKey: getGetAuthSessionQueryKey(), retry: false }, request: cookieRequest });
   const summary = useGetDashboardSummary({ query: { queryKey: getGetDashboardSummaryQueryKey(), enabled: !!session.data?.user, retry: false }, request: cookieRequest });
   const activity = useGetDashboardActivity({ query: { queryKey: getGetDashboardActivityQueryKey(), enabled: !!session.data?.user, retry: false }, request: cookieRequest });
+  const content = useGetDashboardContent({ query: { queryKey: getGetDashboardContentQueryKey(), enabled: !!session.data?.user, retry: false, refetchInterval: 30000 }, request: cookieRequest });
   const profile = useGetProfile({ query: { queryKey: getGetProfileQueryKey(), enabled: !!session.data?.user, retry: false }, request: cookieRequest });
   const [, setLocation] = useLocation();
   const first = profile.data?.businessName?.trim().split(/\s+/)[0];
@@ -291,12 +293,80 @@ function DashboardContent() {
       </section>
       <aside className="profile-progress"><div className="progress-head"><h3>Finish setting up your business</h3><span>{profile.data?.businessName && profile.data?.location ? 'Profile ready' : 'A few details'}</span></div><p>A few details help us keep ideas relevant to your business and your customers.</p><div className="progress-track"><span style={profile.data?.businessName && profile.data?.location ? { width: '100%' } : undefined} /></div><button className="btn btn-secondary btn-wide" onClick={() => setLocation('/settings')} data-testid="button-complete-profile">{profile.data?.businessName && profile.data?.location ? 'Review your profile' : 'Finish your profile'} <ChevronRight size={13} /></button></aside>
     </div>
-    {summary.data && <div style={{ marginTop: 14, color: '#77757e', fontSize: 10 }} data-testid="text-demo-usage">Your starter space: {summary.data.demosUsed} of {summary.data.demoLimit} sample ideas explored.</div>}
+    <ContentWorkspacePanels content={content} />
+    {summary.data && <div style={{ marginTop: 14, color: '#77757e', fontSize: 10 }} data-testid="text-demo-usage">Your starter space: {summary.data.demosUsed} of {summary.data.demoLimit} sample ideas explored · {content.data?.posts.length ?? 0} posts saved.</div>}
   </Workspace>;
 }
 
 function ActivityList({ items }: { items: ActivityItem[] }) {
   return <div className="activity-list">{items.map((item) => <article className="activity-item" key={item.id} data-testid={`activity-${item.id}`}><span className="activity-icon"><Activity size={14} /></span><div className="activity-text"><p>{item.message}{item.action && <span className="activity-label">{item.action}</span>}</p><time dateTime={item.createdAt}>{relativeTime(item.createdAt)}</time></div></article>)}</div>;
+}
+
+function ContentWorkspacePanels({ content }: { content: { data: DashboardContentData | undefined; isLoading: boolean; isError: boolean; error: unknown; refetch: () => unknown } }) {
+  const queryClient = useQueryClient();
+  const updatePost = useUpdatePost({ request: cookieRequest });
+  const updateStatus = useUpdatePostStatus({ request: cookieRequest });
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editCaption, setEditCaption] = useState('');
+  const [actionError, setActionError] = useState('');
+  const invalidate = () => {
+    void queryClient.invalidateQueries({ queryKey: getGetDashboardContentQueryKey() });
+    void queryClient.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey() });
+    void queryClient.invalidateQueries({ queryKey: getGetDashboardActivityQueryKey() });
+  };
+  const changeStatus = (post: PostItem, status: 'APPROVED' | 'REJECTED') => {
+    setActionError('');
+    if (status === 'REJECTED' && !window.confirm('Reject this post? It will stay in your workspace as rejected.')) return;
+    updateStatus.mutate({ id: post.id, data: { status } }, {
+      onSuccess: invalidate,
+      onError: (error) => setActionError(errorMessage(error, 'The post status could not be updated.')),
+    });
+  };
+  const saveEdit = () => {
+    if (!editingId) return;
+    setActionError('');
+    updatePost.mutate({ id: editingId, data: { caption: editCaption } }, {
+      onSuccess: () => { setEditingId(null); setEditCaption(''); invalidate(); },
+      onError: (error) => setActionError(errorMessage(error, 'The caption could not be saved.')),
+    });
+  };
+  const plan = content.data?.plan;
+  const editable = (status: PostItem['status']) => status === 'DRAFT' || status === 'AWAITING_APPROVAL';
+
+  return <>
+    <section className="panel" style={{ marginTop: 15 }}>
+      <div className="panel-head"><h2>Content plan</h2><span>{plan ? relativeTime(plan.createdAt) : 'Brand strategy'}</span></div>
+      {content.isLoading ? <div className="skeleton" style={{ height: 80 }} /> : content.isError ? <div className="error-state"><span>{errorMessage(content.error, 'The content plan could not be loaded.')}</span><button onClick={() => content.refetch()}>Try again</button></div> : plan ? <>
+        <p className="subcopy">{plan.summary}</p>
+        <div className="activity-list">{plan.items.map((item) => <article className="activity-item" key={`${plan.id}-${item.day}`}><span className="activity-icon">{item.day}</span><div className="activity-text"><p><strong>{item.category}</strong> · {item.topic}</p><time>{item.objective} · {item.callToAction}</time></div></article>)}</div>
+      </> : <div className="empty-state"><div><span className="empty-mark"><Sparkles size={16} /></span><strong>No content plan yet.</strong><br />Save your business profile to generate one.</div></div>}
+    </section>
+    <section className="panel" style={{ marginTop: 15 }}>
+      <div className="panel-head"><h2>Your posts</h2><Link href="/create" className="text-link"><Plus size={12} /> Create</Link></div>
+      {actionError && <div className="form-error" role="alert">{actionError}</div>}
+      {(updatePost.isPending || updateStatus.isPending) && <div className="setting-help" role="status">Saving your change…</div>}
+      {content.isLoading ? <div className="activity-list"><div className="skeleton" style={{ height: 58, marginBottom: 10 }} /><div className="skeleton" style={{ height: 58 }} /></div> : content.isError ? <div className="error-state"><span>{errorMessage(content.error, 'Your posts could not be loaded.')}</span><button onClick={() => content.refetch()}>Try again</button></div> : content.data?.posts.length ? <div className="activity-list">{content.data.posts.map((post) => {
+        const isEditing = editingId === post.id;
+        const canReview = editable(post.status);
+        const notes = post.qualityReport.notes;
+        return <article className="activity-item" key={post.id} data-testid={`post-${post.id}`}>
+          <span className="activity-icon"><FileText size={14} /></span>
+          <div className="activity-text">
+            <p><strong>{post.title}</strong> <span className="activity-label">{post.status.replaceAll('_', ' ')}</span></p>
+            {isEditing ? <textarea className="field" aria-label={`Edit caption for ${post.title}`} value={editCaption} onChange={(event) => setEditCaption(event.target.value)} rows={5} style={{ height: 'auto', minHeight: 105, padding: 12, margin: '5px 0', fontSize: 11, lineHeight: 1.5 }} /> : <p>{post.caption || 'No caption saved.'}</p>}
+            <time>Quality: {post.qualityStatus.replaceAll('_', ' ')} · {relativeTime(post.createdAt)}</time>
+            {Array.isArray(notes) && notes.length > 0 && <div className="setting-help">{notes.filter((note): note is string => typeof note === 'string').join(' · ')}</div>}
+            {post.whatsappCtaUrl && <div className="setting-help"><a href={post.whatsappCtaUrl} target="_blank" rel="noreferrer">WhatsApp call to action</a></div>}
+            {isEditing ? <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 9 }}><button className="btn btn-primary" type="button" disabled={updatePost.isPending || !editCaption.trim()} onClick={saveEdit}>Save edit <Check size={13} /></button><button className="btn btn-secondary" type="button" onClick={() => { setEditingId(null); setEditCaption(''); }}>Cancel</button></div> : canReview && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 9 }}>
+              <button className="btn btn-primary" type="button" disabled={updateStatus.isPending || post.qualityStatus === 'BLOCKED'} onClick={() => changeStatus(post, 'APPROVED')}>Approve <Check size={13} /></button>
+              <button className="btn btn-secondary" type="button" onClick={() => { setEditingId(post.id); setEditCaption(post.caption || ''); }}>Edit</button>
+              <button className="btn btn-quiet" type="button" onClick={() => changeStatus(post, 'REJECTED')}>Reject</button>
+            </div>}
+          </div>
+        </article>;
+      })}</div> : <div className="empty-state"><div><span className="empty-mark"><FileText size={16} /></span><strong>No posts yet.</strong><br />Create a draft to see it here for review.</div></div>}
+    </section>
+  </>;
 }
 
 function SettingsContent() {
@@ -337,8 +407,9 @@ function SettingsContent() {
     };
     update.mutate({ data: body }, {
       onSuccess: (data) => {
-        queryClient.setQueryData(getGetProfileQueryKey(), data);
-        setSaved('Your business details are saved.');
+        queryClient.setQueryData(getGetProfileQueryKey(), data.profile);
+        void queryClient.invalidateQueries({ queryKey: getGetDashboardContentQueryKey() });
+        setSaved(data.planMessage || 'Your business details are saved.');
       },
     });
   };
@@ -367,6 +438,48 @@ function SettingsContent() {
   </Workspace>;
 }
 
+function CreatePostContent() {
+  const generate = useGeneratePost({ request: cookieRequest });
+  const queryClient = useQueryClient();
+  const [topic, setTopic] = useState('');
+  const [post, setPost] = useState<PostItem | null>(null);
+  const [error, setError] = useState('');
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    setError('');
+    setPost(null);
+    generate.mutate({ data: { topic: topic.trim() } }, {
+      onSuccess: (result) => {
+        setPost(result);
+        void queryClient.invalidateQueries({ queryKey: getGetDashboardContentQueryKey() });
+        void queryClient.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey() });
+        void queryClient.invalidateQueries({ queryKey: getGetDashboardActivityQueryKey() });
+      },
+      onError: (reason) => setError(errorMessage(reason, 'The draft could not be generated.')),
+    });
+  };
+
+  return <Workspace>
+    <div className="page-heading"><div><h1>Create a post</h1><p>Start with a topic. Your draft stays private until you approve it.</p></div></div>
+    <div className="settings-layout">
+      <form className="settings-card" onSubmit={submit}>
+        <h2>What should we write about?</h2>
+        <p className="subcopy">The caption will use your saved business profile and Brand Brain. Prices and business facts are never filled in unless you provided them.</p>
+        {error && <div className="form-error" role="alert">{error}</div>}
+        <div className="settings-fields">
+          <div className="setting-field full"><label htmlFor="post-topic">Post topic</label><textarea className="field" id="post-topic" value={topic} onChange={(event) => setTopic(event.target.value)} placeholder="e.g. A helpful tip for customers choosing a local coffee blend" rows={4} maxLength={200} required style={{ height: 'auto', minHeight: 105, padding: 13, lineHeight: 1.5 }} data-testid="input-post-topic" /><span className="setting-help">{topic.length}/200 characters</span></div>
+        </div>
+        <div className="settings-actions"><button className="btn btn-primary" type="submit" disabled={generate.isPending || topic.trim().length < 3} data-testid="button-generate-post">{generate.isPending ? 'Generating draft…' : 'Generate draft'} <WandSparkles size={14} /></button></div>
+      </form>
+      <aside className="settings-aside">
+        <article className="identity-card"><span className="identity-icon"><ShieldCheck size={18} /></span><h3>You stay in control</h3><p>Generated posts are saved as drafts. Review the caption, quality notes, and WhatsApp link on your dashboard before approving.</p></article>
+        {post && <article className="identity-card" data-testid="generated-post-preview"><span className="identity-icon"><CheckCircle2 size={18} /></span><h3>Draft ready · {post.qualityStatus.replaceAll('_', ' ')}</h3><p>{post.caption}</p>{post.hashtags.length > 0 && <p>{post.hashtags.join(' ')}</p>}<Link className="text-link" href="/dashboard">Review on dashboard <ArrowRight size={13} /></Link></article>}
+      </aside>
+    </div>
+  </Workspace>;
+}
+
 function AppRouter() {
   const [location] = useLocation();
   return <ErrorBoundary resetKey={location}><Switch>
@@ -375,6 +488,7 @@ function AppRouter() {
     <Route path="/login"><AuthPage mode="login" /></Route>
     <Route path="/auth/google/callback"><GoogleOAuthCallback /></Route>
     <Route path="/dashboard" component={DashboardContent} />
+    <Route path="/create" component={CreatePostContent} />
     <Route path="/settings" component={SettingsContent} />
     <Route component={NotFound} />
   </Switch></ErrorBoundary>;

@@ -1,0 +1,229 @@
+import { and, asc, eq, lte } from "drizzle-orm";
+import {
+  activityLogsTable,
+  analyticsTable,
+  contentPiecesTable,
+  db,
+  publishJobsTable,
+} from "@workspace/db";
+import { generateNextPlanPost } from "./content-generation";
+import { logger } from "./logger";
+
+const KAMPALA_TIME_ZONE = "Africa/Kampala";
+const DAILY_SLOTS = [9, 13, 18] as const;
+const TICK_MS = 60_000;
+
+function kampalaDateParts(date: Date) {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: KAMPALA_TIME_ZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(date);
+  const get = (type: string) => Number(parts.find((part) => part.type === type)?.value);
+  return { year: get("year"), month: get("month"), day: get("day") };
+}
+
+export function nextKampalaSlot(after: Date): Date {
+  const start = kampalaDateParts(after);
+  for (let dayOffset = 0; dayOffset < 370; dayOffset += 1) {
+    const day = new Date(Date.UTC(start.year, start.month - 1, start.day + dayOffset));
+    const year = day.getUTCFullYear();
+    const month = day.getUTCMonth();
+    const date = day.getUTCDate();
+    for (const hour of DAILY_SLOTS) {
+      // Kampala stays on EAT (UTC+3); convert the local wall-clock slot to UTC.
+      const candidate = new Date(Date.UTC(year, month, date, hour - 3, 0, 0, 0));
+      if (candidate.getTime() > after.getTime()) return candidate;
+    }
+  }
+  throw new Error("No Kampala scheduling slot was found.");
+}
+
+async function nextAvailableSlot(userId: string, after: Date): Promise<Date> {
+  let cursor = after;
+  for (let attempt = 0; attempt < 370 * DAILY_SLOTS.length; attempt += 1) {
+    const candidate = nextKampalaSlot(cursor);
+    const [existing] = await db
+      .select({ id: contentPiecesTable.id })
+      .from(contentPiecesTable)
+      .where(
+        and(
+          eq(contentPiecesTable.userId, userId),
+          eq(contentPiecesTable.status, "SCHEDULED"),
+          eq(contentPiecesTable.scheduledAt, candidate),
+        ),
+      )
+      .limit(1);
+    if (!existing) return candidate;
+    cursor = candidate;
+  }
+  throw new Error(`No open scheduling slot is available for user ${userId}.`);
+}
+
+async function scheduleApprovedPosts(): Promise<void> {
+  const approved = await db
+    .select()
+    .from(contentPiecesTable)
+    .where(eq(contentPiecesTable.status, "APPROVED"))
+    .orderBy(asc(contentPiecesTable.createdAt))
+    .limit(50);
+
+  for (const post of approved) {
+    const scheduledAt = await nextAvailableSlot(post.userId, new Date());
+    await db.transaction(async (tx) => {
+      const [scheduled] = await tx
+        .update(contentPiecesTable)
+        .set({ status: "SCHEDULED", scheduledAt })
+        .where(
+          and(
+            eq(contentPiecesTable.id, post.id),
+            eq(contentPiecesTable.userId, post.userId),
+            eq(contentPiecesTable.status, "APPROVED"),
+          ),
+        )
+        .returning();
+      if (!scheduled) return;
+
+      await tx.insert(publishJobsTable).values({
+        userId: post.userId,
+        contentPieceId: post.id,
+        status: "queued",
+        scheduledAt,
+      });
+      await tx.insert(activityLogsTable).values({
+        userId: post.userId,
+        action: "post_scheduled",
+        message: `“${post.title}” is scheduled for ${scheduledAt.toISOString()}.`,
+      });
+    });
+  }
+}
+
+async function publishDueJobs(): Promise<void> {
+  const dueJobs = await db
+    .select()
+    .from(publishJobsTable)
+    .where(
+      and(
+        eq(publishJobsTable.status, "queued"),
+        lte(publishJobsTable.scheduledAt, new Date()),
+      ),
+    )
+    .orderBy(asc(publishJobsTable.scheduledAt))
+    .limit(100);
+
+  for (const job of dueJobs) {
+    try {
+      const publishedPost = await db.transaction(async (tx) => {
+        const [claimed] = await tx
+          .update(publishJobsTable)
+          .set({ status: "processing" })
+          .where(
+            and(
+              eq(publishJobsTable.id, job.id),
+              eq(publishJobsTable.status, "queued"),
+            ),
+          )
+          .returning();
+        if (!claimed) return null;
+
+        const publishedAt = new Date();
+        const [post] = await tx
+          .update(contentPiecesTable)
+          .set({ status: "PUBLISHED", publishedAt })
+          .where(
+            and(
+              eq(contentPiecesTable.id, job.contentPieceId),
+              eq(contentPiecesTable.userId, job.userId),
+              eq(contentPiecesTable.status, "SCHEDULED"),
+            ),
+          )
+          .returning();
+        if (!post) throw new Error("Scheduled post no longer exists.");
+
+        await tx
+          .update(publishJobsTable)
+          .set({ status: "published", publishedAt })
+          .where(eq(publishJobsTable.id, job.id));
+        await tx.insert(analyticsTable).values({
+          userId: job.userId,
+          contentPieceId: post.id,
+          reach: 0,
+          views: 0,
+          likes: 0,
+          comments: 0,
+          whatsappClicks: 0,
+          performanceLabel: "UNRATED",
+          source: "placeholder",
+        });
+        await tx.insert(activityLogsTable).values({
+          userId: job.userId,
+          action: "post_published_placeholder",
+          message: `“${post.title}” was marked as published by the placeholder publisher.`,
+        });
+        return post;
+      });
+
+      if (publishedPost) {
+        try {
+          await generateNextPlanPost(job.userId);
+        } catch (error) {
+          logger.warn(
+            { err: error, userId: job.userId },
+            "Published post, but the next planned draft could not be generated",
+          );
+        }
+      }
+    } catch (error) {
+      logger.error({ err: error, publishJobId: job.id }, "Placeholder publish failed");
+      await db.transaction(async (tx) => {
+        await tx
+          .update(publishJobsTable)
+          .set({
+            status: "failed",
+            errorMessage: "Placeholder publisher failed; no external network was contacted.",
+          })
+          .where(eq(publishJobsTable.id, job.id));
+        await tx
+          .update(contentPiecesTable)
+          .set({ status: "FAILED" })
+          .where(
+            and(
+              eq(contentPiecesTable.id, job.contentPieceId),
+              eq(contentPiecesTable.userId, job.userId),
+              eq(contentPiecesTable.status, "SCHEDULED"),
+            ),
+          );
+        await tx.insert(activityLogsTable).values({
+          userId: job.userId,
+          action: "post_publish_failed",
+          message: "A scheduled post could not be marked as published.",
+        });
+      });
+    }
+  }
+}
+
+let running = false;
+let timer: NodeJS.Timeout | undefined;
+
+export function startContentScheduler(): void {
+  if (timer) return;
+  const tick = async () => {
+    if (running) return;
+    running = true;
+    try {
+      await scheduleApprovedPosts();
+      await publishDueJobs();
+    } catch (error) {
+      logger.error({ err: error }, "Content scheduler tick failed");
+    } finally {
+      running = false;
+    }
+  };
+
+  void tick();
+  timer = setInterval(() => void tick(), TICK_MS);
+  timer.unref();
+}

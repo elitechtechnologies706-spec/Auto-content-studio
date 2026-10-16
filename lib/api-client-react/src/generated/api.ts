@@ -21,15 +21,21 @@ import type {
 
 import type {
   ActivityItem,
+  DashboardContent,
   DashboardSummary,
   EmailPasswordCredentials,
   EmailSignupResult,
+  GeneratePostInput,
   GoogleAuthCompleteBody,
   HealthStatus,
   LogoutResult,
   OtpRequestResult,
   PhoneOtpRequest,
   PhoneOtpVerify,
+  PostItem,
+  PostStatusUpdate,
+  PostUpdate,
+  ProfileSaveResult,
   SessionResult,
   UserProfile,
   UserProfileUpdate
@@ -896,7 +902,7 @@ export const getUpdateProfileUrl = () => {
 /**
  * @summary Update the current user's business profile
  */
-export const updateProfile = async (userProfileUpdate: UserProfileUpdate, options?: Parameters<typeof customFetch>[1]): Promise<UserProfile> => {
+export const updateProfile = async (userProfileUpdate: UserProfileUpdate, options?: Parameters<typeof customFetch>[1]): Promise<ProfileSaveResult> => {
 
     const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
     if (!h) return {};
@@ -912,7 +918,7 @@ export const updateProfile = async (userProfileUpdate: UserProfileUpdate, option
     }
     return headers;
   };
-return customFetch<UserProfile>(getUpdateProfileUrl(),
+return customFetch<ProfileSaveResult>(getUpdateProfileUrl(),
   {
     ...options,
     method: 'PATCH',
@@ -1126,4 +1132,347 @@ export function useGetDashboardActivity<TData = Awaited<ReturnType<typeof getDas
 
 
 
+
+export const getGetDashboardContentUrl = () => {
+
+
+
+
+  return `/api/dashboard/content`
+}
+
+/**
+ * @summary Get the latest content plan and the current user's posts
+ */
+export const getDashboardContent = async ( options?: Parameters<typeof customFetch>[1]): Promise<DashboardContent> => {
+
+  return customFetch<DashboardContent>(getGetDashboardContentUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetDashboardContentQueryKey = () => {
+    return [
+    `/api/dashboard/content`
+    ] as const;
+    }
+
+
+export const getGetDashboardContentQueryOptions = <TData = Awaited<ReturnType<typeof getDashboardContent>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getDashboardContent>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetDashboardContentQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getDashboardContent>>> = ({ signal }) => getDashboardContent({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getDashboardContent>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetDashboardContentQueryResult = NonNullable<Awaited<ReturnType<typeof getDashboardContent>>>
+export type GetDashboardContentQueryError = ErrorType<void>
+
+
+/**
+ * @summary Get the latest content plan and the current user's posts
+ */
+
+export function useGetDashboardContent<TData = Awaited<ReturnType<typeof getDashboardContent>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getDashboardContent>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetDashboardContentQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGeneratePostUrl = () => {
+
+
+
+
+  return `/api/posts/generate`
+}
+
+/**
+ * @summary Generate and save a draft post for the current user's brand
+ */
+export const generatePost = async (generatePostInput: GeneratePostInput, options?: Parameters<typeof customFetch>[1]): Promise<PostItem> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<PostItem>(getGeneratePostUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(generatePostInput)
+  }
+);}
+
+
+
+
+
+export const getGeneratePostMutationKey = () => ['generatePost'] as const;
+
+export const getGeneratePostMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof generatePost>>, TError,GeneratePostMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof generatePost>>, TError,GeneratePostMutationVariables, TContext> => {
+
+const mutationKey = getGeneratePostMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof generatePost>>, GeneratePostMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  generatePost(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type GeneratePostMutationResult = NonNullable<Awaited<ReturnType<typeof generatePost>>>
+    export type GeneratePostMutationBody = BodyType<GeneratePostInput>
+    export type GeneratePostMutationError = ErrorType<void>
+    export type GeneratePostMutationVariables = {data: BodyType<GeneratePostInput>}
+
+    /**
+ * @summary Generate and save a draft post for the current user's brand
+ */
+export const useGeneratePost = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof generatePost>>, TError,GeneratePostMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof generatePost>>,
+        TError,
+        GeneratePostMutationVariables,
+        TContext
+      > => {
+      return useMutation(getGeneratePostMutationOptions(options));
+    }
+
+export const getUpdatePostUrl = (id: string,) => {
+
+
+
+
+  return `/api/posts/${id}`
+}
+
+/**
+ * @summary Edit a draft post caption
+ */
+export const updatePost = async (id: string,
+    postUpdate: PostUpdate, options?: Parameters<typeof customFetch>[1]): Promise<PostItem> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<PostItem>(getUpdatePostUrl(id),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(postUpdate)
+  }
+);}
+
+
+
+
+
+export const getUpdatePostMutationKey = () => ['updatePost'] as const;
+
+export const getUpdatePostMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updatePost>>, TError,UpdatePostMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updatePost>>, TError,UpdatePostMutationVariables, TContext> => {
+
+const mutationKey = getUpdatePostMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updatePost>>, UpdatePostMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  updatePost(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdatePostMutationResult = NonNullable<Awaited<ReturnType<typeof updatePost>>>
+    export type UpdatePostMutationBody = BodyType<PostUpdate>
+    export type UpdatePostMutationError = ErrorType<void>
+    export type UpdatePostMutationVariables = {id: string;data: BodyType<PostUpdate>}
+
+    /**
+ * @summary Edit a draft post caption
+ */
+export const useUpdatePost = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updatePost>>, TError,UpdatePostMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updatePost>>,
+        TError,
+        UpdatePostMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdatePostMutationOptions(options));
+    }
+
+export const getUpdatePostStatusUrl = (id: string,) => {
+
+
+
+
+  return `/api/posts/${id}/status`
+}
+
+/**
+ * @summary Approve or reject a post
+ */
+export const updatePostStatus = async (id: string,
+    postStatusUpdate: PostStatusUpdate, options?: Parameters<typeof customFetch>[1]): Promise<PostItem> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<PostItem>(getUpdatePostStatusUrl(id),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(postStatusUpdate)
+  }
+);}
+
+
+
+
+
+export const getUpdatePostStatusMutationKey = () => ['updatePostStatus'] as const;
+
+export const getUpdatePostStatusMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updatePostStatus>>, TError,UpdatePostStatusMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updatePostStatus>>, TError,UpdatePostStatusMutationVariables, TContext> => {
+
+const mutationKey = getUpdatePostStatusMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updatePostStatus>>, UpdatePostStatusMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  updatePostStatus(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdatePostStatusMutationResult = NonNullable<Awaited<ReturnType<typeof updatePostStatus>>>
+    export type UpdatePostStatusMutationBody = BodyType<PostStatusUpdate>
+    export type UpdatePostStatusMutationError = ErrorType<void>
+    export type UpdatePostStatusMutationVariables = {id: string;data: BodyType<PostStatusUpdate>}
+
+    /**
+ * @summary Approve or reject a post
+ */
+export const useUpdatePostStatus = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updatePostStatus>>, TError,UpdatePostStatusMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updatePostStatus>>,
+        TError,
+        UpdatePostStatusMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdatePostStatusMutationOptions(options));
+    }
 

@@ -192,11 +192,11 @@ paths:
               $ref: "#/components/schemas/UserProfileUpdate"
       responses:
         "200":
-          description: Updated profile
+          description: Updated profile and content-plan generation result
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/UserProfile"
+                $ref: "#/components/schemas/ProfileSaveResult"
         "401":
           description: Authentication required
   /dashboard/summary:
@@ -229,6 +229,102 @@ paths:
                   $ref: "#/components/schemas/ActivityItem"
         "401":
           description: Authentication required
+  /dashboard/content:
+    get:
+      operationId: getDashboardContent
+      tags: [dashboard]
+      summary: Get the latest content plan and the current user's posts
+      responses:
+        "200":
+          description: Content plan and recent posts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DashboardContent"
+        "401":
+          description: Authentication required
+  /posts/generate:
+    post:
+      operationId: generatePost
+      tags: [content]
+      summary: Generate and save a draft post for the current user's brand
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GeneratePostInput"
+      responses:
+        "201":
+          description: Generated post saved as a draft
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PostItem"
+        "400":
+          description: Topic or brand profile is invalid
+        "401":
+          description: Authentication required
+        "503":
+          description: OpenAI generation is not configured
+  /posts/{id}:
+    patch:
+      operationId: updatePost
+      tags: [content]
+      summary: Edit a draft post caption
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PostUpdate"
+      responses:
+        "200":
+          description: Updated post
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PostItem"
+        "401":
+          description: Authentication required
+        "404":
+          description: Post not found
+  /posts/{id}/status:
+    patch:
+      operationId: updatePostStatus
+      tags: [content]
+      summary: Approve or reject a post
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PostStatusUpdate"
+      responses:
+        "200":
+          description: Updated post status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PostItem"
+        "401":
+          description: Authentication required
+        "404":
+          description: Post not found
 components:
   schemas:
     HealthStatus:
@@ -349,6 +445,115 @@ components:
             type: string
         timezone:
           type: string
+    ProfileSaveResult:
+      type: object
+      properties:
+        profile:
+          $ref: "#/components/schemas/UserProfile"
+        planGenerated:
+          type: boolean
+        planMessage:
+          type: ["string", "null"]
+      required: [profile, planGenerated, planMessage]
+    GeneratePostInput:
+      type: object
+      properties:
+        topic:
+          type: string
+          minLength: 3
+          maxLength: 200
+      required: [topic]
+    PostUpdate:
+      type: object
+      properties:
+        caption:
+          type: string
+          minLength: 1
+          maxLength: 5000
+      required: [caption]
+    PostStatusUpdate:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [APPROVED, REJECTED]
+      required: [status]
+    ContentPlanItem:
+      type: object
+      properties:
+        day:
+          type: integer
+        category:
+          type: string
+        topic:
+          type: string
+        objective:
+          type: string
+        callToAction:
+          type: string
+      required: [day, category, topic, objective, callToAction]
+    ContentPlan:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        summary:
+          type: string
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ContentPlanItem"
+        createdAt:
+          type: string
+          format: date-time
+      required: [id, title, summary, items, createdAt]
+    PostItem:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        caption:
+          type: ["string", "null"]
+        hashtags:
+          type: array
+          items:
+            type: string
+        status:
+          type: string
+          enum: [DRAFT, AWAITING_APPROVAL, APPROVED, SCHEDULED, PUBLISHED, REJECTED, FAILED]
+        qualityStatus:
+          type: string
+          enum: [READY, HUMAN_REVIEW, BLOCKED]
+        qualityReport:
+          type: object
+          additionalProperties: true
+        whatsappCtaUrl:
+          type: ["string", "null"]
+        scheduledAt:
+          type: ["string", "null"]
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+      required: [id, title, caption, hashtags, status, qualityStatus, qualityReport, whatsappCtaUrl, scheduledAt, createdAt]
+    DashboardContent:
+      type: object
+      properties:
+        plan:
+          allOf:
+            - $ref: "#/components/schemas/ContentPlan"
+          nullable: true
+        posts:
+          type: array
+          items:
+            $ref: "#/components/schemas/PostItem"
+      required: [plan, posts]
     DashboardSummary:
       type: object
       properties:

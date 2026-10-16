@@ -206,6 +206,7 @@ export const UpdateProfileBody = zod.object({
 })
 
 export const UpdateProfileResponse = zod.object({
+  "profile": zod.object({
   "id": zod.string().uuid(),
   "phone": zod.string().nullable(),
   "email": zod.string().nullable(),
@@ -216,6 +217,9 @@ export const UpdateProfileResponse = zod.object({
   "brandColors": zod.array(zod.string()),
   "timezone": zod.string(),
   "createdAt": zod.coerce.date()
+}),
+  "planGenerated": zod.boolean(),
+  "planMessage": zod.string().nullable()
 })
 
 
@@ -242,5 +246,117 @@ export const GetDashboardActivityResponseItem = zod.object({
   "createdAt": zod.coerce.date()
 })
 export const GetDashboardActivityResponse = zod.array(GetDashboardActivityResponseItem)
+
+
+/**
+ * @summary Get the latest content plan and the current user's posts
+ */
+export const GetDashboardContentResponse = zod.object({
+  "plan": zod.object({
+  "id": zod.string().uuid(),
+  "title": zod.string(),
+  "summary": zod.string(),
+  "items": zod.array(zod.object({
+  "day": zod.number().int(),
+  "category": zod.string(),
+  "topic": zod.string(),
+  "objective": zod.string(),
+  "callToAction": zod.string()
+})),
+  "createdAt": zod.coerce.date()
+}).nullable(),
+  "posts": zod.array(zod.object({
+  "id": zod.string().uuid(),
+  "title": zod.string(),
+  "caption": zod.string().nullable(),
+  "hashtags": zod.array(zod.string()),
+  "status": zod.enum(['DRAFT', 'AWAITING_APPROVAL', 'APPROVED', 'SCHEDULED', 'PUBLISHED', 'REJECTED', 'FAILED']),
+  "qualityStatus": zod.enum(['READY', 'HUMAN_REVIEW', 'BLOCKED']),
+  "qualityReport": zod.record(zod.string(), zod.unknown()),
+  "whatsappCtaUrl": zod.string().nullable(),
+  "scheduledAt": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date()
+}))
+})
+
+
+/**
+ * @summary Generate and save a draft post for the current user's brand
+ */
+export const generatePostBodyTopicMin = 3;
+export const generatePostBodyTopicMax = 200;
+
+
+
+export const GeneratePostBody = zod.object({
+  "topic": zod.string().min(generatePostBodyTopicMin).max(generatePostBodyTopicMax)
+})
+
+export const GeneratePostResponse = zod.object({
+  "id": zod.string().uuid(),
+  "title": zod.string(),
+  "caption": zod.string().nullable(),
+  "hashtags": zod.array(zod.string()),
+  "status": zod.enum(['DRAFT', 'AWAITING_APPROVAL', 'APPROVED', 'SCHEDULED', 'PUBLISHED', 'REJECTED', 'FAILED']),
+  "qualityStatus": zod.enum(['READY', 'HUMAN_REVIEW', 'BLOCKED']),
+  "qualityReport": zod.record(zod.string(), zod.unknown()),
+  "whatsappCtaUrl": zod.string().nullable(),
+  "scheduledAt": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Edit a draft post caption
+ */
+export const UpdatePostParams = zod.object({
+  "id": zod.coerce.string().uuid()
+})
+
+export const updatePostBodyCaptionMax = 5000;
+
+
+
+export const UpdatePostBody = zod.object({
+  "caption": zod.string().min(1).max(updatePostBodyCaptionMax)
+})
+
+export const UpdatePostResponse = zod.object({
+  "id": zod.string().uuid(),
+  "title": zod.string(),
+  "caption": zod.string().nullable(),
+  "hashtags": zod.array(zod.string()),
+  "status": zod.enum(['DRAFT', 'AWAITING_APPROVAL', 'APPROVED', 'SCHEDULED', 'PUBLISHED', 'REJECTED', 'FAILED']),
+  "qualityStatus": zod.enum(['READY', 'HUMAN_REVIEW', 'BLOCKED']),
+  "qualityReport": zod.record(zod.string(), zod.unknown()),
+  "whatsappCtaUrl": zod.string().nullable(),
+  "scheduledAt": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Approve or reject a post
+ */
+export const UpdatePostStatusParams = zod.object({
+  "id": zod.coerce.string().uuid()
+})
+
+export const UpdatePostStatusBody = zod.object({
+  "status": zod.enum(['APPROVED', 'REJECTED'])
+})
+
+export const UpdatePostStatusResponse = zod.object({
+  "id": zod.string().uuid(),
+  "title": zod.string(),
+  "caption": zod.string().nullable(),
+  "hashtags": zod.array(zod.string()),
+  "status": zod.enum(['DRAFT', 'AWAITING_APPROVAL', 'APPROVED', 'SCHEDULED', 'PUBLISHED', 'REJECTED', 'FAILED']),
+  "qualityStatus": zod.enum(['READY', 'HUMAN_REVIEW', 'BLOCKED']),
+  "qualityReport": zod.record(zod.string(), zod.unknown()),
+  "whatsappCtaUrl": zod.string().nullable(),
+  "scheduledAt": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date()
+})
 
 

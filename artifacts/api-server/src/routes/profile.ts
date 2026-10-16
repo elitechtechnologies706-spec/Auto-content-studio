@@ -5,7 +5,13 @@ import {
   UpdateProfileBody,
   UpdateProfileResponse,
 } from "@workspace/api-zod";
-import { activityLogsTable, db, usersTable } from "@workspace/db";
+import {
+  activityLogsTable,
+  brandProfilesTable,
+  db,
+  usersTable,
+} from "@workspace/db";
+import { generateBrandPlan } from "../lib/content-generation";
 import { requireAuthenticatedUser } from "../lib/supabase-auth";
 
 const router: IRouter = Router();
@@ -37,22 +43,89 @@ router.patch("/profile", async (req, res): Promise<void> => {
     return;
   }
 
-  const [user] = await db
-    .update(usersTable)
-    .set({ ...parsed.data, updatedAt: new Date() })
-    .where(eq(usersTable.id, authUser.id))
-    .returning();
+  const user = await db.transaction(async (tx) => {
+    const [updatedUser] = await tx
+      .update(usersTable)
+      .set({ ...parsed.data, updatedAt: new Date() })
+      .where(eq(usersTable.id, authUser.id))
+      .returning();
+    if (!updatedUser) return null;
+
+    await tx
+      .insert(brandProfilesTable)
+      .values({
+        userId: authUser.id,
+        locationDetails: updatedUser.location,
+      })
+      .onConflictDoUpdate({
+        target: brandProfilesTable.userId,
+        set: {
+          locationDetails: updatedUser.location,
+          updatedAt: new Date(),
+        },
+      });
+    await tx.insert(activityLogsTable).values({
+      userId: authUser.id,
+      action: "profile_updated",
+      message: "Business profile updated.",
+    });
+    return updatedUser;
+  });
   if (!user) {
     res.status(404).json({ error: "Profile not found." });
     return;
   }
 
-  await db.insert(activityLogsTable).values({
-    userId: authUser.id,
-    action: "profile_updated",
-    message: "Business profile updated.",
-  });
-  res.json(UpdateProfileResponse.parse(user));
+  let planGenerated = false;
+  let planMessage: string | null = null;
+  if (!user.businessName?.trim()) {
+    planMessage = "Profile saved. Add a business name to generate a content plan.";
+  } else {
+    try {
+      const [currentBrand] = await db
+        .select({
+          industry: brandProfilesTable.industry,
+          tone: brandProfilesTable.tone,
+          audience: brandProfilesTable.audience,
+          businessDescription: brandProfilesTable.businessDescription,
+          locationDetails: brandProfilesTable.locationDetails,
+        })
+        .from(brandProfilesTable)
+        .where(eq(brandProfilesTable.userId, authUser.id))
+        .limit(1);
+      const generated = await generateBrandPlan({
+        userId: authUser.id,
+        businessName: user.businessName,
+        whatsappNumber: user.whatsappNumber,
+        location: user.location,
+        logoUrl: user.logoUrl,
+        brandColors: user.brandColors,
+        currentBrand: currentBrand ?? null,
+      });
+      if (generated.configured) {
+        planGenerated = true;
+        planMessage = "Business profile and content plan saved.";
+      } else {
+        planMessage =
+          "Profile saved. OpenAI is not configured, so no content plan was generated.";
+      }
+    } catch (error) {
+      req.log.warn(
+        { err: error, userId: authUser.id },
+        "Profile saved, but content-plan generation failed",
+      );
+      planMessage =
+        "Profile saved, but the content plan could not be generated. Try saving again later.";
+    }
+  }
+
+  res.json(
+    UpdateProfileResponse.parse({
+      profile: user,
+      planGenerated,
+      planMessage,
+    }),
+  );
 });
 
 export default router;

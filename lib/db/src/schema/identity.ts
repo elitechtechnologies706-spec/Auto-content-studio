@@ -13,6 +13,14 @@ import {
 } from "drizzle-orm/pg-core";
 import { z } from "zod/v4";
 
+export type BrandBrainDocument = {
+  summary: string;
+  voice: string;
+  audience: string;
+  contentPillars: string[];
+  guardrails: string[];
+};
+
 export const subscriptionPlanEnum = pgEnum("subscription_plan", [
   "STARTER",
   "GROWTH",
@@ -77,6 +85,16 @@ export const brandProfilesTable = pgTable(
     audience: text("audience"),
     businessDescription: text("business_description"),
     locationDetails: text("location_details"),
+    brandBrain: jsonb("brand_brain")
+      .$type<BrandBrainDocument>()
+      .notNull()
+      .default({
+        summary: "",
+        voice: "",
+        audience: "",
+        contentPillars: [],
+        guardrails: [],
+      }),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
