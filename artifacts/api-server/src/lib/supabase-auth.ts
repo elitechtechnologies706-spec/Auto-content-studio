@@ -29,7 +29,13 @@ interface SupabaseConfig {
 function config(): SupabaseConfig | null {
   const url = process.env.SUPABASE_URL?.replace(/\/+$/, "");
   const key = process.env.SUPABASE_KEY;
-  return url && key ? { url, key } : null;
+  if (!url || !key) return null;
+  try {
+    if (new URL(url).protocol !== "https:") return null;
+  } catch {
+    return null;
+  }
+  return { url, key };
 }
 
 function cookieOptions(maxAge = COOKIE_MAX_AGE) {

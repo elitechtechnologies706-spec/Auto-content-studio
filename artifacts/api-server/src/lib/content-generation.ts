@@ -44,7 +44,7 @@ const generatedPostSchema = z.object({
   caption: z.string().min(1).max(3000).nullable().optional(),
   hashtags: z.preprocess(
     (value) => Array.isArray(value) ? value : [],
-    z.array(z.string().min(1).max(50)).max(10),
+    z.array(z.string().min(1).max(50)).min(8).max(12),
   ),
   cta: z.string().min(1).max(250).nullable().optional(),
   quality: z.object({
@@ -110,7 +110,7 @@ export function hashtagsForTopic(tags: string[], topic: string): string[] {
     .split(/[^\p{L}\p{N}]+/u)
     .filter((word) => word.length >= 3)
     .map((word) => `#${word}`);
-  return normalizeHashtags([...tags, ...topicTags, ...FALLBACK_HASHTAGS]).slice(0, 10);
+  return normalizeHashtags([...tags, ...topicTags, ...FALLBACK_HASHTAGS]).slice(0, 12);
 }
 
 function fallbackHashtags(topic: string): string[] {
@@ -125,7 +125,10 @@ function fallbackHashtags(topic: string): string[] {
     "#LocalBusiness",
     "#SmallBusiness",
     "#Community",
-  ]).slice(0, 10);
+    "#SupportLocal",
+    "#CustomerCare",
+    "#MadeInUganda",
+  ]).slice(0, 12);
 }
 
 function hashtagsFromVision(tags: string[], description: string, topic: string): string[] {
@@ -134,8 +137,8 @@ function hashtagsFromVision(tags: string[], description: string, topic: string):
     .filter((word) => word.length >= 3)
     .map((word) => `#${word}`);
   const normalized = normalizeHashtags([...tags, ...visualWords]);
-  if (normalized.length >= 5) return normalized.slice(0, 10);
-  return normalizeHashtags([...normalized, ...fallbackHashtags(topic)]).slice(0, 10);
+  if (normalized.length >= 8) return normalized.slice(0, 12);
+  return normalizeHashtags([...normalized, ...fallbackHashtags(topic)]).slice(0, 12);
 }
 
 function topicPlaceholder(topic: string): string {
@@ -297,8 +300,9 @@ export async function generatePost(input: {
         `Brand = ${input.brandBrain?.summary || input.brandProfile?.businessDescription || "Use only the saved business profile and supplied media."}.`,
         "Write one engaging caption in first person as the business owner, 120–180 characters before the links.",
         "Use the visible media description as the source for the caption and hashtags; hashtags must describe what is actually visible, not merely repeat the topic.",
+        "For cultural tourism brands, keep the voice welcoming, authentic, respectful, and rooted in the saved location; otherwise follow the business's saved brand voice.",
         "Include the saved location and a clear call to action. Do not invent people, actions, locations, offers, prices, products, or business facts.",
-        "Return 5 to 10 separate relevant hashtags, plus a short call to action.",
+        "Return 8 to 12 separate relevant hashtags based on the visible media, plus a short call to action.",
         "Review grammar and fit with the saved brand voice.",
         "Set quality status to BLOCKED only for a clear policy or factual-risk issue; use HUMAN_REVIEW if grammar or brand fit is uncertain; otherwise READY.",
         "In quality, grammar and brandTone must each be exactly PASS or REVIEW. notes must be an array of short strings.",

@@ -82,6 +82,7 @@ export function MediaEditor({ src, mediaType, durationSeconds, onCancel, onSave 
   const [crop, setCrop] = useState<CropMode>("portrait");
   const [filter, setFilter] = useState<FilterMode>("none");
   const [overlayText, setOverlayText] = useState("");
+  const [muteAudio, setMuteAudio] = useState(false);
   const [trimStart, setTrimStart] = useState(0);
   const [trimEnd, setTrimEnd] = useState(durationSeconds ?? 0);
   const [saving, setSaving] = useState(false);
@@ -135,7 +136,7 @@ export function MediaEditor({ src, mediaType, durationSeconds, onCancel, onSave 
     const canvasStream = canvas.captureStream(30);
     const videoWithStream = video as HTMLVideoElement & { captureStream?: () => MediaStream };
     const sourceStream = typeof videoWithStream.captureStream === "function" ? videoWithStream.captureStream() : null;
-    sourceStream?.getAudioTracks().forEach((track) => canvasStream.addTrack(track));
+    if (!muteAudio) sourceStream?.getAudioTracks().forEach((track) => canvasStream.addTrack(track));
     const mimeType = [
       "video/webm;codecs=vp9,opus",
       "video/webm;codecs=vp8,opus",
@@ -195,12 +196,16 @@ export function MediaEditor({ src, mediaType, durationSeconds, onCancel, onSave 
     <section className="settings-card" style={{ width: "min(620px, 100%)", maxHeight: "calc(100vh - 32px)", overflowY: "auto" }}>
       <div className="panel-head"><h2 id="media-editor-title">Edit media</h2><button className="btn btn-quiet" type="button" onClick={onCancel} data-testid="button-close-media-editor">Close</button></div>
       <p className="subcopy">Edits are made in your browser. Your original upload stays unchanged unless the edited file finishes saving.</p>
-      {isVideo ? <div className="setting-field full">
+       {isVideo ? <div className="setting-field full">
         <label>Trim video · {durationSeconds ? `${durationSeconds.toFixed(1)} seconds` : "duration detected in browser"}</label>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
           <div><label htmlFor="video-trim-start">Start (seconds)</label><input id="video-trim-start" className="field" type="number" min={0} step={0.1} value={trimStart} onChange={(event) => setTrimStart(Number(event.target.value))} data-testid="input-video-trim-start" /></div>
           <div><label htmlFor="video-trim-end">End (seconds)</label><input id="video-trim-end" className="field" type="number" min={0.2} step={0.1} value={trimEnd} onChange={(event) => setTrimEnd(Number(event.target.value))} data-testid="input-video-trim-end" /></div>
         </div>
+         <label style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10, color: "#dad8dc" }}>
+           <input type="checkbox" checked={muteAudio} onChange={(event) => setMuteAudio(event.target.checked)} style={{ accentColor: "#FF6B00" }} data-testid="checkbox-mute-video-audio" />
+           Mute original video audio
+         </label>
       </div> : null}
       <div style={{ margin: "14px 0", maxHeight: 260, overflow: "hidden", borderRadius: 10, background: "#111" }}>
         {isVideo ? <video src={src} controls playsInline style={{ width: "100%", maxHeight: 260, objectFit: "contain" }} /> : <img src={src} alt="Original media preview" style={{ width: "100%", maxHeight: 260, objectFit: "contain" }} />}

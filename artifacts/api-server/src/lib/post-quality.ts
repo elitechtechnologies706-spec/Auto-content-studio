@@ -6,7 +6,7 @@ export function evaluatePostQuality(
   brandTone: ReviewFlag,
 ) {
   const captionLengthPass = caption.trim().length >= 20 && caption.trim().length <= 2200;
-  const hashtagCountPass = hashtags.length >= 5 && hashtags.length <= 10;
+  const hashtagCountPass = hashtags.length >= 8 && hashtags.length <= 12;
   const brandTonePass = brandTone === "PASS";
   const score =
     (captionLengthPass ? 30 : 0) +
@@ -14,7 +14,7 @@ export function evaluatePostQuality(
     (brandTonePass ? 40 : 0);
   const notes: string[] = [];
   if (!captionLengthPass) notes.push("Caption should be between 20 and 2,200 characters.");
-  if (!hashtagCountPass) notes.push("Use 5 to 10 unique hashtags.");
+  if (!hashtagCountPass) notes.push("Use 8 to 12 unique hashtags.");
   if (!brandTonePass) notes.push("Review the caption against the saved brand tone.");
 
   return {
