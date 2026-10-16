@@ -56,26 +56,36 @@ router.post("/posts/generate", async (req, res): Promise<void> => {
   try {
     const result = await generatePost({
       userId: authUser.id,
-      brandBrain: brand?.brandBrain ?? {
-        summary: "",
-        voice: "",
-        audience: "",
-        contentPillars: [],
-        guardrails: [],
-      },
+      brandBrain: brand?.brandBrain ?? null,
+      brandProfile: brand
+        ? {
+            industry: brand.industry,
+            tone: brand.tone,
+            audience: brand.audience,
+            businessDescription: brand.businessDescription,
+            locationDetails: brand.locationDetails,
+          }
+        : null,
       businessName: user.businessName,
       location: user.location,
       whatsappNumber: user.whatsappNumber,
       topic: input.data.topic.trim(),
     });
-    if (!result.configured) {
-      res.status(503).json({ error: "OpenAI generation is not configured." });
-      return;
+    if (result.generationWarning) {
+      req.log.error(
+        { userId: authUser.id, generationError: result.generationWarning },
+        "OpenAI generation failed; saved a topic-based draft",
+      );
     }
-    res.status(201).json(GeneratePostResponse.parse(toPostResponse(result.data)));
+    res.status(201).json(
+      GeneratePostResponse.parse({
+        ...toPostResponse(result.post),
+        generationWarning: result.generationWarning,
+      }),
+    );
   } catch (error) {
-    req.log.error({ err: error, userId: authUser.id }, "Post generation failed");
-    res.status(502).json({ error: "The post could not be generated. No draft was saved." });
+    req.log.error({ err: error, userId: authUser.id }, "Post draft could not be saved");
+    res.status(500).json({ error: "The draft could not be saved. Please try again." });
   }
 });
 

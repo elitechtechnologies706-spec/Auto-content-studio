@@ -275,6 +275,7 @@ export const GetDashboardContentResponse = zod.object({
   "qualityReport": zod.record(zod.string(), zod.unknown()),
   "whatsappCtaUrl": zod.string().nullable(),
   "scheduledAt": zod.coerce.date().nullable(),
+  "generationWarning": zod.string().nullish(),
   "createdAt": zod.coerce.date()
 }))
 })
@@ -302,6 +303,7 @@ export const GeneratePostResponse = zod.object({
   "qualityReport": zod.record(zod.string(), zod.unknown()),
   "whatsappCtaUrl": zod.string().nullable(),
   "scheduledAt": zod.coerce.date().nullable(),
+  "generationWarning": zod.string().nullish(),
   "createdAt": zod.coerce.date()
 })
 
@@ -331,6 +333,7 @@ export const UpdatePostResponse = zod.object({
   "qualityReport": zod.record(zod.string(), zod.unknown()),
   "whatsappCtaUrl": zod.string().nullable(),
   "scheduledAt": zod.coerce.date().nullable(),
+  "generationWarning": zod.string().nullish(),
   "createdAt": zod.coerce.date()
 })
 
@@ -356,6 +359,7 @@ export const UpdatePostStatusResponse = zod.object({
   "qualityReport": zod.record(zod.string(), zod.unknown()),
   "whatsappCtaUrl": zod.string().nullable(),
   "scheduledAt": zod.coerce.date().nullable(),
+  "generationWarning": zod.string().nullish(),
   "createdAt": zod.coerce.date()
 })
 

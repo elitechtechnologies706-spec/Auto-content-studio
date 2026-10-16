@@ -155,7 +155,14 @@ export async function generateBrandPlan(input: {
 
 export async function generatePost(input: {
   userId: string;
-  brandBrain: BrandBrainDocument;
+  brandBrain: BrandBrainDocument | null;
+  brandProfile: {
+    industry: string | null;
+    tone: string | null;
+    audience: string | null;
+    businessDescription: string | null;
+    locationDetails: string | null;
+  } | null;
   businessName: string | null;
   location: string | null;
   whatsappNumber: string | null;
@@ -163,41 +170,87 @@ export async function generatePost(input: {
   categoryHint?: string;
   contentPlanId?: string;
   planItemIndex?: number;
-}): Promise<AiResult<typeof contentPiecesTable.$inferSelect>> {
-  const generatedResult = await generateStructured(
-    [
-      "Write one clear, natural social caption for a small African business.",
-      "Use only details in the supplied brand profile and topic. Do not invent prices, offers, products, certifications, locations, testimonials, or measurable results.",
-      "Return separate hashtags. Review your own output for grammar and fit with the supplied brand voice.",
-      "Set quality status to BLOCKED only for a clear policy or factual-risk issue; use HUMAN_REVIEW if grammar or brand fit is uncertain; otherwise READY.",
-      "Return valid JSON with category, caption, hashtags, and quality {grammar, brandTone, status, notes}.",
-    ].join(" "),
-    JSON.stringify({
-      brandBrain: input.brandBrain,
-      businessName: input.businessName,
-      location: input.location,
-      topic: input.topic,
-      categoryHint: input.categoryHint ?? null,
-      whatsappAvailable: Boolean(input.whatsappNumber),
-    }),
-    (value) => generatedPostSchema.parse(value),
+}): Promise<{
+  post: typeof contentPiecesTable.$inferSelect;
+  generationWarning: string | null;
+}> {
+  const hasBrandBrain = Boolean(
+    input.brandBrain &&
+      Object.values(input.brandBrain).some((value) =>
+        typeof value === "string" ? value.trim().length > 0 : value.length > 0,
+      ),
   );
+  const profileFacts = {
+    businessName: input.businessName,
+    industry: input.brandProfile?.industry ?? null,
+    tone: input.brandProfile?.tone ?? null,
+    audience: input.brandProfile?.audience ?? null,
+    businessDescription: input.brandProfile?.businessDescription ?? null,
+    location: input.brandProfile?.locationDetails ?? input.location,
+  };
 
-  if (!generatedResult.configured) return generatedResult;
-  const generated: GeneratedPost = generatedResult.data;
-  const hashtags = normalizeHashtags(generated.hashtags);
+  let generated: GeneratedPost | null = null;
+  let generationWarning: string | null = null;
+  try {
+    const generatedResult = await generateStructured(
+      [
+        "Write one clear, natural social caption for a small African business.",
+        "Use only supplied business facts and the topic. Do not invent prices, offers, products, certifications, locations, testimonials, or measurable results.",
+        hasBrandBrain
+          ? "Use the supplied Brand Brain together with the saved profile facts."
+          : "The Brand Brain is empty. Use only the saved profile facts and topic; do not infer a brand voice, audience, or other missing facts.",
+        "Return separate hashtags. Review your own output for grammar and fit with the supplied brand voice.",
+        "Set quality status to BLOCKED only for a clear policy or factual-risk issue; use HUMAN_REVIEW if grammar or brand fit is uncertain; otherwise READY.",
+        "In quality, grammar and brandTone must each be exactly PASS or REVIEW. notes must be an array of short strings.",
+        "Return valid JSON with category, caption, hashtags, and quality {grammar, brandTone, status, notes}.",
+      ].join(" "),
+      JSON.stringify({
+        ...(hasBrandBrain ? { brandBrain: input.brandBrain } : {}),
+        profile: profileFacts,
+        topic: input.topic,
+        categoryHint: input.categoryHint ?? null,
+        whatsappAvailable: Boolean(input.whatsappNumber),
+      }),
+      (value) => generatedPostSchema.parse(value),
+    );
+
+    if (generatedResult.configured) {
+      generated = generatedResult.data;
+    } else {
+      generationWarning = "OpenAI is not configured.";
+      console.error("[generatePost] OpenAI is not configured; saving a topic-based draft.");
+    }
+  } catch (error) {
+    console.error("[generatePost] OpenAI generation failed; saving a topic-based draft.", error);
+    generationWarning =
+      error instanceof z.ZodError
+        ? error.issues
+            .map((issue) => `${issue.path.join(".") || "response"}: ${issue.message}`)
+            .join("; ")
+            .slice(0, 1200)
+        : (error instanceof Error ? error.message : String(error)).slice(0, 1200);
+  }
+
+  const hashtags = normalizeHashtags(generated?.hashtags ?? []);
   const ctaUrl = whatsappUrl(input.whatsappNumber);
+  const baseCaption = generated?.caption.trim() || input.topic.trim();
   const caption = ctaUrl
-    ? `${generated.caption.trim()}\n\nChat with us on WhatsApp: ${ctaUrl}`
-    : generated.caption.trim();
+    ? `${baseCaption}\n\nChat with us on WhatsApp: ${ctaUrl}`
+    : baseCaption;
   const qualityStatus =
-    generated.quality.status === "BLOCKED"
-      ? "BLOCKED"
-      : generated.quality.status === "HUMAN_REVIEW" ||
-          generated.quality.grammar === "REVIEW" ||
-          generated.quality.brandTone === "REVIEW"
-        ? "HUMAN_REVIEW"
-        : "READY";
+    !generated
+      ? "HUMAN_REVIEW"
+      : generated.quality.status === "BLOCKED"
+        ? "BLOCKED"
+        : generated.quality.status === "HUMAN_REVIEW" ||
+            generated.quality.grammar === "REVIEW" ||
+            generated.quality.brandTone === "REVIEW"
+          ? "HUMAN_REVIEW"
+          : "READY";
+  const qualityNotes = generated?.quality.notes ?? [
+    "AI generation failed; the requested topic was saved as the caption placeholder.",
+    `Generation error: ${generationWarning ?? "OpenAI is not configured."}`,
+  ];
 
   const post = await db.transaction(async (tx) => {
     const [savedPost] = await tx
@@ -208,15 +261,15 @@ export async function generatePost(input: {
         planItemIndex: input.planItemIndex ?? null,
         title: input.topic.trim(),
         contentType: "POST",
-        category: generated.category || input.categoryHint || null,
+        category: generated?.category || input.categoryHint || null,
         caption,
         hashtags,
         qualityStatus,
         qualityReport: {
-          grammar: generated.quality.grammar,
-          brandTone: generated.quality.brandTone,
+          grammar: generated?.quality.grammar ?? "REVIEW",
+          brandTone: generated?.quality.brandTone ?? "REVIEW",
           status: qualityStatus,
-          notes: generated.quality.notes,
+          notes: qualityNotes,
         },
         whatsappCtaUrl: ctaUrl,
         status: "DRAFT",
@@ -232,7 +285,7 @@ export async function generatePost(input: {
     return savedPost;
   });
 
-  return { configured: true, data: post };
+  return { post, generationWarning };
 }
 
 export async function generateNextPlanPost(userId: string): Promise<boolean> {
@@ -274,13 +327,16 @@ export async function generateNextPlanPost(userId: string): Promise<boolean> {
 
     const generated = await generatePost({
       userId,
-      brandBrain: brand?.brandBrain ?? {
-        summary: "",
-        voice: "",
-        audience: "",
-        contentPillars: [],
-        guardrails: [],
-      },
+      brandBrain: brand?.brandBrain ?? null,
+      brandProfile: brand
+        ? {
+            industry: brand.industry,
+            tone: brand.tone,
+            audience: brand.audience,
+            businessDescription: brand.businessDescription,
+            locationDetails: brand.locationDetails,
+          }
+        : null,
       businessName: user.businessName,
       location: user.location,
       whatsappNumber: user.whatsappNumber,
@@ -289,7 +345,7 @@ export async function generateNextPlanPost(userId: string): Promise<boolean> {
       contentPlanId: plan.id,
       planItemIndex: index,
     });
-    return generated.configured;
+    return true;
   }
   return false;
 }

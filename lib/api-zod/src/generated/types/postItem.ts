@@ -22,5 +22,7 @@ export interface PostItem {
   whatsappCtaUrl: string | null;
   /** @nullable */
   scheduledAt: Date | null;
+  /** @nullable */
+  generationWarning?: string | null;
   createdAt: Date;
 }

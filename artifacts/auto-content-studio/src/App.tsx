@@ -452,6 +452,9 @@ function CreatePostContent() {
     generate.mutate({ data: { topic: topic.trim() } }, {
       onSuccess: (result) => {
         setPost(result);
+        setError(result.generationWarning
+          ? `Draft saved with your topic as the caption placeholder. AI error: ${result.generationWarning}`
+          : '');
         void queryClient.invalidateQueries({ queryKey: getGetDashboardContentQueryKey() });
         void queryClient.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey() });
         void queryClient.invalidateQueries({ queryKey: getGetDashboardActivityQueryKey() });

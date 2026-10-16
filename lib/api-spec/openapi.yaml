@@ -265,8 +265,6 @@ paths:
           description: Topic or brand profile is invalid
         "401":
           description: Authentication required
-        "503":
-          description: OpenAI generation is not configured
   /posts/{id}:
     patch:
       operationId: updatePost
@@ -538,6 +536,8 @@ components:
         scheduledAt:
           type: ["string", "null"]
           format: date-time
+        generationWarning:
+          type: ["string", "null"]
         createdAt:
           type: string
           format: date-time
