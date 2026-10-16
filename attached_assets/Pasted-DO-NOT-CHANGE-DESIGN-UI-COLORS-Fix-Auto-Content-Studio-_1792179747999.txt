@@ -1,0 +1,44 @@
+DO NOT CHANGE DESIGN/UI/COLORS. Fix Auto Content Studio for Akol Francis (akolfrancis85@gmail.com) - Deploy to Netlify + Domain autocontentstudio.site.
+
+1. FIX NETLIFY BUILD (PORT ERROR):
+Open artifacts/auto-content-studio/vite.config.ts
+DELETE: if (!process.env.PORT) throw new Error("PORT...")
+REPLACE with: const PORT = Number(process.env.PORT) || 5173
+Use only for server: { port: PORT, host: true }
+Add.env fallback, never throw on build.
+
+2. FIX NETLIFY CONFIG - Create netlify.toml in ROOT:
+[build]
+  base = "artifacts/auto-content-studio"
+  command = "PORT=5173 pnpm --filter @workspace/auto-content-studio... run build"
+  publish = "dist"
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Strict-Transport-Security = "max-age=31536000; includeSubDomains"
+
+3. FIX LOGIN "Failed to fetch" + "Not Secure":
+- Supabase client must use: import.meta.env.VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY only. NO localhost, NO Replit URL, NO http:// hardcoded.
+- In Supabase Dashboard > Auth > URL Config: Site URL = https://autocontentstudio.site, Redirect URLs = https://autocontentstudio.site/**
+- Create.env.example with VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY
+- On login error, show real URL attempted, not just "Failed to fetch"
+
+4. ADD PASSWORD VIEW TOGGLE:
+In Email + Password form, add eye button inside right of Password input. Default type=password (Eye icon), click -> type=text (EyeOff). Same orange theme, must work on mobile tap.
+
+5. ADD FULL CREATE FLOW FOR AKOL FRANCIS (from earlier fixes):
+- Media upload: generate thumbnail, show duration/size, save real storage media_url (NOT blob), show Edit (Trim/Crop/Text/Filter/Mute) immediately
+- Vision: 1 frame -> OpenAI Vision -> describe people/action/clothes/setting/mood + clients.brand_brain + voice + Kampala -> caption in Akol voice (cultural tourism, welcoming, authentic) + 8-12 hashtags from image, not topic. Save to posts.ai_analysis
+- WhatsApp: convert 0773924299 -> 256773924299 for ALL clients, wa.me link clickable in Preview, Dashboard, Caption
+- Approve: Platform picker IG/FB/TikTok/LinkedIn/X pre-checked from clients.platforms -> assign next 09:00/13:00/18:00 Africa/Kampala -> SCHEDULED
+- Draft guarantee + Retry button if AI fails. Always save DRAFT. Cron publishes one-by-one, logs PUBLISHED_SIMULATED until real tokens.
+
+6. VERIFY:
+Build locally: PORT=5173 pnpm --filter @workspace/auto-content-studio... run build must SUCCEED.
+Push to GitHub main. Tell me commit hash.
+
+THEN in Netlify I will: Add env vars VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY, PORT=5173 + Verify DNS for autocontentstudio.site (A @ -> 75.2.60.5, CNAME www -> netlify.app) + Force HTTPS ON + Clear Cache Deploy.
