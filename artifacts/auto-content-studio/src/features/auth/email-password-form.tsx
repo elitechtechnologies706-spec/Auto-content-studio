@@ -6,7 +6,7 @@ import {
   useSignInWithEmail,
   useSignUpWithEmail,
 } from "@workspace/api-client-react";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Eye, EyeOff } from "lucide-react";
 
 const cookieRequest = { credentials: "include" as RequestCredentials };
 
@@ -32,6 +32,7 @@ export function EmailPasswordForm({
   const signIn = useSignInWithEmail({ request: cookieRequest });
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [formError, setFormError] = useState("");
   const [confirmationRequired, setConfirmationRequired] = useState(false);
   const loginMode = mode === "login";
@@ -125,19 +126,31 @@ export function EmailPasswordForm({
         <label className="form-label password-label" htmlFor="password">
           Password
         </label>
-        <input
-          id="password"
-          className="field"
-          type="password"
-          autoComplete={loginMode ? "current-password" : "new-password"}
-          placeholder={loginMode ? "Enter your password" : "Choose a password"}
-          value={password}
-          onChange={(event) => setPassword(event.target.value)}
-          required
-          minLength={8}
-          maxLength={128}
-          data-testid="input-password"
-        />
+        <div className="password-input-wrap">
+          <input
+            id="password"
+            className="field"
+            type={showPassword ? "text" : "password"}
+            autoComplete={loginMode ? "current-password" : "new-password"}
+            placeholder={loginMode ? "Enter your password" : "Choose a password"}
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+            required
+            minLength={8}
+            maxLength={128}
+            data-testid="input-password"
+          />
+          <button
+            className="password-visibility-toggle"
+            type="button"
+            aria-label={showPassword ? "Hide password" : "Show password"}
+            aria-pressed={showPassword}
+            onClick={() => setShowPassword((visible) => !visible)}
+            data-testid="button-toggle-password"
+          >
+            {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+          </button>
+        </div>
         {!loginMode && (
           <p className="field-help password-help">
             Use at least 8 characters. Your password is managed securely by

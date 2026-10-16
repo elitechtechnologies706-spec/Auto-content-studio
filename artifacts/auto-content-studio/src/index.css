@@ -213,6 +213,11 @@ a { color: inherit; text-decoration: none; }
 .form-label { display: block; color: #dad8dc; font-size: 11px; font-weight: 700; margin-bottom: 8px; }
 .password-label { margin-top: 17px; }
 .password-help { margin-bottom: 16px; }
+.password-input-wrap { position: relative; }
+.password-input-wrap .field { padding-right: 54px; }
+.password-visibility-toggle { position: absolute; top: 3px; right: 4px; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: #a09da6; cursor: pointer; touch-action: manipulation; }
+.password-visibility-toggle:hover { color: #ff6b00; }
+.password-visibility-toggle:focus-visible { outline: 2px solid #ff6b00; outline-offset: -3px; }
 .field { width: 100%; height: 51px; border: 1px solid #35343b; border-radius: 11px; background: #19191e; color: #f2f0f2; padding: 0 15px; outline: none; transition: border-color .18s, box-shadow .18s; }
 .field:focus { border-color: #ff6b00; box-shadow: 0 0 0 3px rgba(255,107,0,.1); }
 .field::placeholder { color: #696770; }
