@@ -1,0 +1,9 @@
+[build]
+  base = "artifacts/auto-content-studio"
+  command = "PORT=5173 pnpm --filter @workspace/auto-content-studio... run build"
+  publish = "dist/public"
+
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
