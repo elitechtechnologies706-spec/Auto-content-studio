@@ -1,4 +1,5 @@
 import type { Request, Response } from "express";
+import { upsertWorkspaceUser } from "./workspace-user";
 
 const ACCESS_COOKIE = "acs_access";
 const REFRESH_COOKIE = "acs_refresh";
@@ -126,6 +127,23 @@ export async function requireAuthenticatedUser(
   if (!settings) {
     response.status(503).json({ error: "Authentication is not configured." });
     return null;
+  }
+
+  const authorization = request.get("authorization");
+  const bearerToken = authorization?.match(/^Bearer\s+(\S+)$/i)?.[1];
+  if (bearerToken) {
+    const user = await fetchSupabaseUser(settings, bearerToken);
+    if (!user) {
+      response.status(401).json({ error: "Authentication required." });
+      return null;
+    }
+    const authenticatedUser = {
+      id: user.id,
+      phone: user.phone ?? null,
+      email: user.email ?? null,
+    };
+    await upsertWorkspaceUser(authenticatedUser.id, authenticatedUser);
+    return authenticatedUser;
   }
 
   const cookies = request.signedCookies as Record<string, unknown> | undefined;

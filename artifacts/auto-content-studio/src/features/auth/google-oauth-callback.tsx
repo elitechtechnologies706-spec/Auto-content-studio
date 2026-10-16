@@ -1,49 +1,33 @@
-import { useEffect, useRef, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { Link, useLocation } from "wouter";
-import {
-  getGetAuthSessionQueryKey,
-  useCompleteGoogleSignIn,
-} from "@workspace/api-client-react";
 import { ArrowRight, WandSparkles } from "lucide-react";
-
-const cookieRequest = { credentials: "include" as RequestCredentials };
+import { useAuthSession } from "@/lib/auth-session";
 
 export function GoogleOAuthCallback() {
   const [, setLocation] = useLocation();
-  const queryClient = useQueryClient();
-  const completeSignIn = useCompleteGoogleSignIn({ request: cookieRequest });
-  const started = useRef(false);
+  const session = useAuthSession();
   const [error, setError] = useState("");
 
   useEffect(() => {
-    if (started.current) return;
-    started.current = true;
+    if (session.isLoading) return;
 
     const params = new URLSearchParams(window.location.search);
-    const code = params.get("code");
-    const providerError = params.get("error");
-    window.history.replaceState(null, document.title, window.location.pathname);
-
-    if (providerError || !code) {
+    const providerError = params.get("error") || params.get("error_description");
+    if (providerError) {
       setError("Google sign-in was cancelled or could not be completed.");
       return;
     }
 
-    completeSignIn.mutate(
-      { data: { code } },
-      {
-        onSuccess: async () => {
-          await queryClient.invalidateQueries({
-            queryKey: getGetAuthSessionQueryKey(),
-          });
-          setLocation("/dashboard");
-        },
-        onError: () =>
-          setError("Google sign-in failed or expired. Please try again."),
-      },
-    );
-  }, [completeSignIn.mutate, queryClient, setLocation]);
+    if (session.data?.user) {
+      window.history.replaceState(null, document.title, window.location.pathname);
+      setLocation("/dashboard");
+      return;
+    }
+
+    if (session.isError || !params.has("code")) {
+      setError("Google sign-in failed or expired. Please try again.");
+    }
+  }, [session.data, session.isError, session.isLoading, setLocation]);
 
   return (
     <main className="oauth-state">

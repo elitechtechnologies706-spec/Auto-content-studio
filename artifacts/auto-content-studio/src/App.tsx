@@ -7,11 +7,11 @@ import {
   ShieldCheck, Sparkles, Store, WandSparkles, type LucideIcon,
 } from 'lucide-react';
 import {
-  getGetAuthSessionQueryKey, getGetDashboardActivityQueryKey, getGetDashboardContentQueryKey, getGetDashboardSummaryQueryKey,
-  getGetProfileQueryKey, getHealthCheckQueryKey, useGetAuthSession, useGetDashboardActivity,
+  getGetDashboardActivityQueryKey, getGetDashboardContentQueryKey, getGetDashboardSummaryQueryKey,
+  getGetProfileQueryKey, getHealthCheckQueryKey, useGetDashboardActivity,
   useCompleteMediaUpload, useGeneratePost, useGetDashboardContent, useGetDashboardSummary,
   useGetProfile, useHealthCheck, useRequestMediaUploadUrl,
-  useLogout, useRequestPhoneOtp, useUpdatePost, useUpdatePostStatus, useUpdateProfile, useVerifyPhoneOtp,
+  useUpdatePost, useUpdatePostStatus, useUpdateProfile,
 } from '@workspace/api-client-react';
 import type { ActivityItem, DashboardContent as DashboardContentData, PostItem, UserProfileUpdate } from '@workspace/api-client-react';
 import { Link, Route, Switch, useLocation, Router as WouterRouter } from 'wouter';
@@ -23,6 +23,8 @@ import { FaFacebookF, FaInstagram, FaLinkedinIn, FaTiktok, FaXTwitter } from 're
 import type { IconType } from 'react-icons';
 import { EmailPasswordForm } from '@/features/auth/email-password-form';
 import { GoogleOAuthCallback } from '@/features/auth/google-oauth-callback';
+import { AUTH_SESSION_QUERY_KEY, useAuthSession } from '@/lib/auth-session';
+import { requireSupabase } from '@/lib/supabase';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { MediaEditor } from '@/components/media-editor';
 import { Toaster } from '@/components/ui/toaster';
@@ -33,7 +35,6 @@ const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
 });
 const cookieRequest = { credentials: 'include' as RequestCredentials };
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL?.replace(/\/+$/, '') ?? '';
 const paletteOptions = ['#FF6B00', '#7C5CFF', '#F3B84B', '#55B58B', '#E77386'];
 type SocialPlatform = NonNullable<UserProfileUpdate['platforms']>[number];
 const PLATFORM_OPTIONS: { id: SocialPlatform; label: string; Icon: IconType }[] = [
@@ -164,9 +165,7 @@ function Landing() {
 
 function AuthPage({ mode }: { mode: 'signup' | 'login' }) {
   const [, setLocation] = useLocation();
-  const session = useGetAuthSession({ query: { queryKey: getGetAuthSessionQueryKey(), retry: false }, request: cookieRequest });
-  const requestOtp = useRequestPhoneOtp({ request: cookieRequest });
-  const verifyOtp = useVerifyPhoneOtp({ request: cookieRequest });
+  const session = useAuthSession();
   const queryClient = useQueryClient();
   const [phoneInput, setPhoneInput] = useState<Value | undefined>();
   const [phone, setPhone] = useState('');
@@ -174,6 +173,9 @@ function AuthPage({ mode }: { mode: 'signup' | 'login' }) {
   const [stage, setStage] = useState<'phone' | 'otp'>('phone');
   const [method, setMethod] = useState<'phone' | 'email'>('phone');
   const [formError, setFormError] = useState('');
+  const [phonePending, setPhonePending] = useState(false);
+  const [verifyPending, setVerifyPending] = useState(false);
+  const [googlePending, setGooglePending] = useState(false);
   const loginMode = mode === 'login';
   const authErrorCode = new URLSearchParams(window.location.search).get('authError');
   const authError = authErrorCode === 'google_not_configured'
@@ -188,7 +190,7 @@ function AuthPage({ mode }: { mode: 'signup' | 'login' }) {
     if (session.data?.user) setLocation('/dashboard');
   }, [session.data, setLocation]);
 
-  const onPhoneSubmit = (event: FormEvent) => {
+  const onPhoneSubmit = async (event: FormEvent) => {
     event.preventDefault();
     setFormError('');
     const fullPhone = phoneInput?.trim();
@@ -197,23 +199,67 @@ function AuthPage({ mode }: { mode: 'signup' | 'login' }) {
       return;
     }
     setPhone(fullPhone);
-    requestOtp.mutate({ data: { phone: fullPhone } }, {
-      onSuccess: () => { setStage('otp'); setToken(''); },
-      onError: (error) => setFormError(errorMessage(error, 'We couldn’t send your code. Please try again.')),
-    });
+    setPhonePending(true);
+    try {
+      const { error } = await requireSupabase().auth.signInWithOtp({ phone: fullPhone });
+      if (error) throw error;
+      setStage('otp');
+      setToken('');
+    } catch (error) {
+      setFormError(errorMessage(error, 'We couldn’t send your code. Please try again.'));
+    } finally {
+      setPhonePending(false);
+    }
   };
 
-  const onOtpSubmit = (event: FormEvent) => {
+  const onOtpSubmit = async (event: FormEvent) => {
     event.preventDefault();
     setFormError('');
     if (token.trim().length < 4) { setFormError('Enter the verification code we sent to your phone.'); return; }
-    verifyOtp.mutate({ data: { phone, token: token.trim() } }, {
-      onSuccess: async () => {
-        await queryClient.invalidateQueries({ queryKey: getGetAuthSessionQueryKey() });
-        setLocation('/dashboard');
-      },
-      onError: (error) => setFormError(errorMessage(error, 'That code could not be verified. Check it and try again.')),
-    });
+    setVerifyPending(true);
+    try {
+      const { data, error } = await requireSupabase().auth.verifyOtp({
+        phone,
+        token: token.trim(),
+        type: 'sms',
+      });
+      if (error) throw error;
+      if (!data.session) throw new Error('The code was verified, but no session was returned.');
+      queryClient.setQueryData(AUTH_SESSION_QUERY_KEY, data.session);
+      setLocation('/dashboard');
+    } catch (error) {
+      setFormError(errorMessage(error, 'That code could not be verified. Check it and try again.'));
+    } finally {
+      setVerifyPending(false);
+    }
+  };
+
+  const onGoogleSignIn = async () => {
+    setFormError('');
+    setGooglePending(true);
+    try {
+      const { error } = await requireSupabase().auth.signInWithOAuth({
+        provider: 'google',
+        options: { redirectTo: `${window.location.origin}/auth/google/callback` },
+      });
+      if (error) throw error;
+    } catch (error) {
+      setFormError(errorMessage(error, 'Google sign-in could not be started.'));
+      setGooglePending(false);
+    }
+  };
+
+  const resendPhoneOtp = async () => {
+    setFormError('');
+    setPhonePending(true);
+    try {
+      const { error } = await requireSupabase().auth.signInWithOtp({ phone });
+      if (error) throw error;
+    } catch (error) {
+      setFormError(errorMessage(error, 'We couldn’t send your code. Please try again.'));
+    } finally {
+      setPhonePending(false);
+    }
   };
 
   return (
@@ -223,7 +269,7 @@ function AuthPage({ mode }: { mode: 'signup' | 'login' }) {
         <div className="auth-panel">
           {authError && <div className="form-error" role="alert">{authError}</div>}
           {stage === 'phone' && <>
-            <a className="btn btn-google btn-wide" href={`${API_BASE_URL}/api/auth/google/start`} data-testid="button-google-signin"><FcGoogle size={19} /> Continue with Google</a>
+            <button className="btn btn-google btn-wide" type="button" onClick={onGoogleSignIn} disabled={googlePending} data-testid="button-google-signin"><FcGoogle size={19} /> {googlePending ? 'Connecting to Google…' : 'Continue with Google'}</button>
             <div className="auth-divider"><span>or use another method</span></div>
             <div className="auth-method-tabs" role="tablist" aria-label="Choose a sign-in method">
               <button className={`auth-method-tab${method === 'phone' ? ' active' : ''}`} type="button" role="tab" aria-selected={method === 'phone'} onClick={() => { setMethod('phone'); setFormError(''); }}>Phone OTP</button>
@@ -239,9 +285,9 @@ function AuthPage({ mode }: { mode: 'signup' | 'login' }) {
               <label className="form-label" htmlFor="otp-code">Verification code</label>
               <input id="otp-code" className="field" type="text" inputMode="numeric" autoComplete="one-time-code" placeholder="Enter your code" value={token} onChange={(event) => setToken(event.target.value.replace(/[^\d]/g, '').slice(0, 12))} data-testid="input-otp-code" />
               <p className="field-help">The code is for your account only. Don’t share it with anyone.</p>
-              <button className="btn btn-primary btn-wide" disabled={verifyOtp.isPending} type="submit" data-testid="button-verify-code">{verifyOtp.isPending ? 'Verifying…' : 'Verify and continue'} <ArrowRight size={14} /></button>
+              <button className="btn btn-primary btn-wide" disabled={verifyPending} type="submit" data-testid="button-verify-code">{verifyPending ? 'Verifying…' : 'Verify and continue'} <ArrowRight size={14} /></button>
             </form>
-            <div className="auth-switch">No code yet? <button type="button" className="text-link" style={{ background: 'none', border: 0, cursor: 'pointer', padding: 0 }} disabled={requestOtp.isPending} onClick={() => requestOtp.mutate({ data: { phone } }, { onError: (error) => setFormError(errorMessage(error, 'We couldn’t send your code. Please try again.')) })} data-testid="button-resend-code">{requestOtp.isPending ? 'Requesting…' : 'Send another code'}</button></div>
+            <div className="auth-switch">No code yet? <button type="button" className="text-link" style={{ background: 'none', border: 0, cursor: 'pointer', padding: 0 }} disabled={phonePending} onClick={resendPhoneOtp} data-testid="button-resend-code">{phonePending ? 'Requesting…' : 'Send another code'}</button></div>
           </> : method === 'email' ? <EmailPasswordForm mode={mode} /> : <>
             <h2>{loginMode ? 'Welcome back' : 'Start with your number'}</h2>
             <p>{loginMode ? 'We’ll send a one-time code to make sure it’s you.' : 'No passwords to remember. We’ll send a one-time code to your phone.'}</p>
@@ -250,7 +296,7 @@ function AuthPage({ mode }: { mode: 'signup' | 'login' }) {
               <label className="form-label" htmlFor="phone">Phone number</label>
               <div className="phone-input"><PhoneInput id="phone" defaultCountry="UG" international countryCallingCodeEditable={false} flags={flags} value={phoneInput} onChange={setPhoneInput} autoComplete="tel" placeholder="Enter phone number" data-testid="input-phone" /></div>
               <p className="field-help">Select your country code and enter your number. Standard SMS rates may apply.</p>
-              <button className="btn btn-primary btn-wide" disabled={requestOtp.isPending} type="submit" data-testid="button-send-code">{requestOtp.isPending ? 'Sending your code…' : 'Send verification code'} <ArrowRight size={14} /></button>
+              <button className="btn btn-primary btn-wide" disabled={phonePending} type="submit" data-testid="button-send-code">{phonePending ? 'Sending your code…' : 'Send verification code'} <ArrowRight size={14} /></button>
             </form>
           </>}
           <div className="auth-switch">{loginMode ? 'New to Auto Content Studio? ' : 'Already have an account? '}<Link className="text-link" href={loginMode ? '/signup' : '/login'}>{loginMode ? 'Create an account' : 'Log in'}</Link></div>
@@ -273,15 +319,22 @@ function AppNavigation({ profile }: { profile?: { businessName?: string | null; 
   const [location] = useLocation();
   const queryClient = useQueryClient();
   const [, setLocation] = useLocation();
-  const logout = useLogout({ request: cookieRequest });
   const [logoutError, setLogoutError] = useState('');
+  const [logoutPending, setLogoutPending] = useState(false);
   const initial = profile?.businessName?.trim().slice(0, 1).toUpperCase() || 'M';
-  const signOut = () => {
+  const signOut = async () => {
     setLogoutError('');
-    logout.mutate(undefined, {
-      onSuccess: () => { queryClient.clear(); setLocation('/'); },
-      onError: (error) => setLogoutError(errorMessage(error, 'Could not log out. Please try again.')),
-    });
+    setLogoutPending(true);
+    try {
+      const { error } = await requireSupabase().auth.signOut();
+      if (error) throw error;
+      queryClient.clear();
+      setLocation('/');
+    } catch (error) {
+      setLogoutError(errorMessage(error, 'Could not log out. Please try again.'));
+    } finally {
+      setLogoutPending(false);
+    }
   };
   const linkClass = (path: string) => `side-link${location === path ? ' active' : ''}`;
   return <>
@@ -295,16 +348,16 @@ function AppNavigation({ profile }: { profile?: { businessName?: string | null; 
       </nav>
       <div className="nav-bottom">
         <div className="nav-section-label">Here to help</div>
-        <div className="profile-chip"><span className="profile-avatar">{initial}</span><div className="profile-copy"><strong>{profile?.businessName || 'Your business'}</strong><span>{logoutError || profile?.phone || profile?.email || 'Business account'}</span></div><button aria-label="Log out" title={logoutError || 'Log out'} className="signout" onClick={signOut} disabled={logout.isPending} data-testid="button-logout"><LogOut size={14} /></button></div>
+        <div className="profile-chip"><span className="profile-avatar">{initial}</span><div className="profile-copy"><strong>{profile?.businessName || 'Your business'}</strong><span>{logoutError || profile?.phone || profile?.email || 'Business account'}</span></div><button aria-label="Log out" title={logoutError || 'Log out'} className="signout" onClick={signOut} disabled={logoutPending} data-testid="button-logout"><LogOut size={14} /></button></div>
       </div>
     </aside>
-    <header className="mobile-top"><Link href="/dashboard"><Brand /></Link><div style={{ display: 'flex', alignItems: 'center', gap: 11 }}><Link href="/settings" aria-label="Business profile"><span className="profile-avatar">{initial}</span></Link><button aria-label="Log out" title={logoutError || 'Log out'} className="signout" onClick={signOut} disabled={logout.isPending} data-testid="button-logout-mobile"><LogOut size={16} /></button></div></header>
+    <header className="mobile-top"><Link href="/dashboard"><Brand /></Link><div style={{ display: 'flex', alignItems: 'center', gap: 11 }}><Link href="/settings" aria-label="Business profile"><span className="profile-avatar">{initial}</span></Link><button aria-label="Log out" title={logoutError || 'Log out'} className="signout" onClick={signOut} disabled={logoutPending} data-testid="button-logout-mobile"><LogOut size={16} /></button></div></header>
     <nav className="mobile-bottom" aria-label="Workspace navigation"><Link className={location === '/dashboard' ? 'active' : ''} href="/dashboard"><LayoutDashboard size={17} />Overview</Link><Link className={location === '/create' ? 'active' : ''} href="/create"><Plus size={17} />+ Create</Link><Link className={location === '/settings' ? 'active' : ''} href="/settings"><Settings2 size={17} />Profile</Link></nav>
   </>;
 }
 
 function Workspace({ children }: { children: ReactNode }) {
-  const session = useGetAuthSession({ query: { queryKey: getGetAuthSessionQueryKey(), retry: false }, request: cookieRequest });
+  const session = useAuthSession();
   const profile = useGetProfile({ query: { queryKey: getGetProfileQueryKey(), enabled: !!session.data?.user, retry: false }, request: cookieRequest });
   if (session.isLoading) return <LoadingScreen />;
   if (!session.data?.user) return <AuthRequired />;
@@ -323,7 +376,7 @@ function relativeTime(value: string) {
 }
 
 function DashboardContent() {
-  const session = useGetAuthSession({ query: { queryKey: getGetAuthSessionQueryKey(), retry: false }, request: cookieRequest });
+  const session = useAuthSession();
   const summary = useGetDashboardSummary({ query: { queryKey: getGetDashboardSummaryQueryKey(), enabled: !!session.data?.user, retry: false }, request: cookieRequest });
   const activity = useGetDashboardActivity({ query: { queryKey: getGetDashboardActivityQueryKey(), enabled: !!session.data?.user, retry: false }, request: cookieRequest });
   const content = useGetDashboardContent({ query: { queryKey: getGetDashboardContentQueryKey(), enabled: !!session.data?.user, retry: false, refetchInterval: 30000 }, request: cookieRequest });
@@ -480,7 +533,7 @@ function ContentWorkspacePanels({ content }: { content: { data: DashboardContent
 }
 
 function SettingsContent() {
-  const session = useGetAuthSession({ query: { queryKey: getGetAuthSessionQueryKey(), retry: false }, request: cookieRequest });
+  const session = useAuthSession();
   const profile = useGetProfile({ query: { queryKey: getGetProfileQueryKey(), enabled: !!session.data?.user, retry: false }, request: cookieRequest });
   const update = useUpdateProfile({ request: cookieRequest });
   const queryClient = useQueryClient();

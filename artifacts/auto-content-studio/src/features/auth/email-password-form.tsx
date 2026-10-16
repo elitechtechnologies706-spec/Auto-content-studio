@@ -1,22 +1,14 @@
 import { useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useLocation } from "wouter";
-import {
-  getGetAuthSessionQueryKey,
-  useSignInWithEmail,
-  useSignUpWithEmail,
-} from "@workspace/api-client-react";
 import { ArrowRight, Eye, EyeOff } from "lucide-react";
-
-const cookieRequest = { credentials: "include" as RequestCredentials };
+import { AUTH_SESSION_QUERY_KEY } from "@/lib/auth-session";
+import { requireSupabase } from "@/lib/supabase";
 
 function getErrorMessage(error: unknown, fallback: string): string {
   if (error && typeof error === "object") {
-    const value = error as {
-      message?: string;
-      data?: { message?: string; error?: string };
-    };
-    return value.data?.message || value.data?.error || value.message || fallback;
+    const value = error as { message?: string };
+    return value.message || fallback;
   }
   return fallback;
 }
@@ -28,65 +20,60 @@ export function EmailPasswordForm({
 }) {
   const [, setLocation] = useLocation();
   const queryClient = useQueryClient();
-  const signUp = useSignUpWithEmail({ request: cookieRequest });
-  const signIn = useSignInWithEmail({ request: cookieRequest });
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [formError, setFormError] = useState("");
   const [confirmationRequired, setConfirmationRequired] = useState(false);
+  const [pending, setPending] = useState(false);
   const loginMode = mode === "login";
 
-  const onSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setFormError("");
     setConfirmationRequired(false);
-    const credentials = { email: email.trim().toLowerCase(), password };
+    setPending(true);
+    try {
+      const client = requireSupabase();
+      const credentials = { email: email.trim().toLowerCase(), password };
 
-    if (loginMode) {
-      signIn.mutate(
-        { data: credentials },
-        {
-          onSuccess: async () => {
-            await queryClient.invalidateQueries({
-              queryKey: getGetAuthSessionQueryKey(),
-            });
-            setLocation("/dashboard");
-          },
-          onError: (error) =>
-            setFormError(
-              getErrorMessage(error, "Email or password is incorrect."),
-            ),
+      if (loginMode) {
+        const { data, error } =
+          await client.auth.signInWithPassword(credentials);
+        if (error) throw error;
+        queryClient.setQueryData(AUTH_SESSION_QUERY_KEY, data.session);
+        setLocation("/dashboard");
+        return;
+      }
+
+      const { data, error } = await client.auth.signUp({
+        ...credentials,
+        options: {
+          emailRedirectTo: `${window.location.origin}/login`,
         },
+      });
+      if (error) throw error;
+
+      if (data.session) {
+        queryClient.setQueryData(AUTH_SESSION_QUERY_KEY, data.session);
+        setLocation("/dashboard");
+        return;
+      }
+
+      setConfirmationRequired(true);
+    } catch (error) {
+      setFormError(
+        getErrorMessage(
+          error,
+          loginMode
+            ? "Email or password is incorrect."
+            : "Could not create the account. Try again.",
+        ),
       );
-      return;
+    } finally {
+      setPending(false);
     }
-
-    signUp.mutate(
-      { data: credentials },
-      {
-        onSuccess: async (result) => {
-          if (result.authenticated) {
-            await queryClient.invalidateQueries({
-              queryKey: getGetAuthSessionQueryKey(),
-            });
-            setLocation("/dashboard");
-            return;
-          }
-          setConfirmationRequired(result.confirmationRequired);
-          if (!result.confirmationRequired) {
-            setFormError("Could not complete sign-up. Please try again.");
-          }
-        },
-        onError: (error) =>
-          setFormError(
-            getErrorMessage(error, "Could not create the account. Try again."),
-          ),
-      },
-    );
   };
-
-  const pending = loginMode ? signIn.isPending : signUp.isPending;
 
   return (
     <>
