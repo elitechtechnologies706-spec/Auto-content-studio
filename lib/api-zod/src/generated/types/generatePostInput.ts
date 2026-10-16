@@ -12,4 +12,14 @@ export interface GeneratePostInput {
      * @maxLength 200
      */
   topic: string;
+  /**
+     * @maxLength 12000
+     * @nullable
+     */
+  mediaUrl?: string | null;
+  /**
+     * @maxLength 100
+     * @nullable
+     */
+  mediaType?: string | null;
 }

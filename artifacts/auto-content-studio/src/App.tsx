@@ -3,13 +3,14 @@ import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/reac
 import {
   Activity, ArrowDownRight, ArrowLeft, ArrowRight, ArrowUpRight, CalendarDays,
   Check, CheckCircle2, ChevronRight, CircleHelp, FileText,
-  LayoutDashboard, LogOut, MapPin, MessageCircle, Palette, Plus, Settings2,
+  ImagePlus, LayoutDashboard, LogOut, MapPin, MessageCircle, Palette, Plus, Settings2,
   ShieldCheck, Sparkles, Store, WandSparkles, type LucideIcon,
 } from 'lucide-react';
 import {
   getGetAuthSessionQueryKey, getGetDashboardActivityQueryKey, getGetDashboardContentQueryKey, getGetDashboardSummaryQueryKey,
   getGetProfileQueryKey, getHealthCheckQueryKey, useGetAuthSession, useGetDashboardActivity,
-  useGeneratePost, useGetDashboardContent, useGetDashboardSummary, useGetProfile, useHealthCheck,
+  useCompleteMediaUpload, useGeneratePost, useGetDashboardContent, useGetDashboardSummary,
+  useGetProfile, useHealthCheck, useRequestMediaUploadUrl,
   useLogout, useRequestPhoneOtp, useUpdatePost, useUpdatePostStatus, useUpdateProfile, useVerifyPhoneOtp,
 } from '@workspace/api-client-react';
 import type { ActivityItem, DashboardContent as DashboardContentData, PostItem, UserProfileUpdate } from '@workspace/api-client-react';
@@ -308,6 +309,8 @@ function ContentWorkspacePanels({ content }: { content: { data: DashboardContent
   const updateStatus = useUpdatePostStatus({ request: cookieRequest });
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editCaption, setEditCaption] = useState('');
+  const [editHashtags, setEditHashtags] = useState('');
+  const [editCtaText, setEditCtaText] = useState('');
   const [actionError, setActionError] = useState('');
   const invalidate = () => {
     void queryClient.invalidateQueries({ queryKey: getGetDashboardContentQueryKey() });
@@ -325,8 +328,9 @@ function ContentWorkspacePanels({ content }: { content: { data: DashboardContent
   const saveEdit = () => {
     if (!editingId) return;
     setActionError('');
-    updatePost.mutate({ id: editingId, data: { caption: editCaption } }, {
-      onSuccess: () => { setEditingId(null); setEditCaption(''); invalidate(); },
+    const hashtags = editHashtags.split(/[,\n\s]+/).map((tag) => tag.trim()).filter(Boolean);
+    updatePost.mutate({ id: editingId, data: { caption: editCaption, hashtags, ctaText: editCtaText } }, {
+      onSuccess: () => { setEditingId(null); setEditCaption(''); setEditHashtags(''); setEditCtaText(''); invalidate(); },
       onError: (error) => setActionError(errorMessage(error, 'The caption could not be saved.')),
     });
   };
@@ -353,13 +357,28 @@ function ContentWorkspacePanels({ content }: { content: { data: DashboardContent
           <span className="activity-icon"><FileText size={14} /></span>
           <div className="activity-text">
             <p><strong>{post.title}</strong> <span className="activity-label">{post.status.replaceAll('_', ' ')}</span></p>
-            {isEditing ? <textarea className="field" aria-label={`Edit caption for ${post.title}`} value={editCaption} onChange={(event) => setEditCaption(event.target.value)} rows={5} style={{ height: 'auto', minHeight: 105, padding: 12, margin: '5px 0', fontSize: 11, lineHeight: 1.5 }} /> : <p>{post.caption || 'No caption saved.'}</p>}
-            <time>Quality: {post.qualityStatus.replaceAll('_', ' ')} · {relativeTime(post.createdAt)}</time>
+            {post.mediaUrl && (post.mediaType?.startsWith('video/')
+              ? <video src={post.mediaUrl} controls playsInline style={{ display: 'block', width: '100%', maxWidth: 280, aspectRatio: '4 / 5', objectFit: 'cover', borderRadius: 9, margin: '8px 0' }} />
+              : <img src={post.mediaUrl} alt={`Media for ${post.title}`} loading="lazy" style={{ display: 'block', width: '100%', maxWidth: 280, aspectRatio: '4 / 5', objectFit: 'cover', borderRadius: 9, margin: '8px 0' }} />)}
+            {isEditing ? <>
+              <label className="setting-help" htmlFor={`edit-caption-${post.id}`}>Caption</label>
+              <textarea id={`edit-caption-${post.id}`} className="field" aria-label={`Edit caption for ${post.title}`} value={editCaption} onChange={(event) => setEditCaption(event.target.value)} rows={5} style={{ height: 'auto', minHeight: 105, padding: 12, margin: '5px 0', fontSize: 11, lineHeight: 1.5 }} />
+              <label className="setting-help" htmlFor={`edit-hashtags-${post.id}`}>Hashtags · 5–10</label>
+              <textarea id={`edit-hashtags-${post.id}`} className="field" value={editHashtags} onChange={(event) => setEditHashtags(event.target.value)} rows={2} style={{ height: 'auto', minHeight: 54, padding: 12, margin: '5px 0', fontSize: 11 }} />
+              <label className="setting-help" htmlFor={`edit-cta-${post.id}`}>Call to action</label>
+              <input id={`edit-cta-${post.id}`} className="field" value={editCtaText} onChange={(event) => setEditCtaText(event.target.value)} maxLength={250} />
+            </> : <>
+              <p>{post.caption || 'No caption saved.'}</p>
+              {post.hashtags.length > 0 && <p className="setting-help" style={{ color: '#b8a8ff' }}>{post.hashtags.join(' ')}</p>}
+              {post.ctaText && <p className="setting-help">{post.whatsappCtaUrl ? <a href={post.whatsappCtaUrl} target="_blank" rel="noreferrer">{post.ctaText}</a> : post.ctaText}</p>}
+            </>}
+            <time>Quality: {post.qualityStatus.replaceAll('_', ' ')} · {post.qualityScore ?? 0}/100 · {relativeTime(post.createdAt)}</time>
+            {post.status === 'SCHEDULED' && post.scheduledAt && <time>Scheduled for {new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Kampala' }).format(new Date(post.scheduledAt))} EAT.</time>}
             {Array.isArray(notes) && notes.length > 0 && <div className="setting-help">{notes.filter((note): note is string => typeof note === 'string').join(' · ')}</div>}
             {post.whatsappCtaUrl && <div className="setting-help"><a href={post.whatsappCtaUrl} target="_blank" rel="noreferrer">WhatsApp call to action</a></div>}
-            {isEditing ? <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 9 }}><button className="btn btn-primary" type="button" disabled={updatePost.isPending || !editCaption.trim()} onClick={saveEdit}>Save edit <Check size={13} /></button><button className="btn btn-secondary" type="button" onClick={() => { setEditingId(null); setEditCaption(''); }}>Cancel</button></div> : canReview && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 9 }}>
+            {isEditing ? <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 9 }}><button className="btn btn-primary" type="button" disabled={updatePost.isPending || !editCaption.trim() || editHashtags.split(/[,\n\s]+/).filter(Boolean).length < 5 || editHashtags.split(/[,\n\s]+/).filter(Boolean).length > 10 || !editCtaText.trim()} onClick={saveEdit}>Save edit <Check size={13} /></button><button className="btn btn-secondary" type="button" onClick={() => { setEditingId(null); setEditCaption(''); setEditHashtags(''); setEditCtaText(''); }}>Cancel</button></div> : canReview && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 9 }}>
               <button className="btn btn-primary" type="button" disabled={updateStatus.isPending || post.qualityStatus === 'BLOCKED'} onClick={() => changeStatus(post, 'APPROVED')}>Approve <Check size={13} /></button>
-              <button className="btn btn-secondary" type="button" onClick={() => { setEditingId(post.id); setEditCaption(post.caption || ''); }}>Edit</button>
+               <button className="btn btn-secondary" type="button" onClick={() => { setEditingId(post.id); setEditCaption(post.caption || ''); setEditHashtags(post.hashtags.join(' ')); setEditCtaText(post.ctaText || ''); }}>Edit</button>
               <button className="btn btn-quiet" type="button" onClick={() => changeStatus(post, 'REJECTED')}>Reject</button>
             </div>}
           </div>
@@ -440,28 +459,121 @@ function SettingsContent() {
 
 function CreatePostContent() {
   const generate = useGeneratePost({ request: cookieRequest });
+  const requestUpload = useRequestMediaUploadUrl({ request: cookieRequest });
+  const completeUpload = useCompleteMediaUpload({ request: cookieRequest });
+  const updatePost = useUpdatePost({ request: cookieRequest });
+  const updateStatus = useUpdatePostStatus({ request: cookieRequest });
+  const profile = useGetProfile({ query: { queryKey: getGetProfileQueryKey(), retry: false }, request: cookieRequest });
   const queryClient = useQueryClient();
+  const fileInput = useRef<HTMLInputElement>(null);
   const [topic, setTopic] = useState('');
   const [post, setPost] = useState<PostItem | null>(null);
   const [error, setError] = useState('');
+  const [uploadMessage, setUploadMessage] = useState('');
+  const [uploading, setUploading] = useState(false);
+  const [mediaUrl, setMediaUrl] = useState<string | null>(null);
+  const [mediaType, setMediaType] = useState<string | null>(null);
+  const [captionDraft, setCaptionDraft] = useState('');
+  const [hashtagsDraft, setHashtagsDraft] = useState('');
+  const [ctaDraft, setCtaDraft] = useState('');
+
+  const invalidate = () => {
+    void queryClient.invalidateQueries({ queryKey: getGetDashboardContentQueryKey() });
+    void queryClient.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey() });
+    void queryClient.invalidateQueries({ queryKey: getGetDashboardActivityQueryKey() });
+  };
+
+  const uploadMedia = async (file: File) => {
+    setError('');
+    setUploadMessage('');
+    setPost(null);
+    const allowed = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'video/mp4', 'video/webm']);
+    if (!allowed.has(file.type)) {
+      setUploadMessage('Choose a JPG, PNG, WebP, GIF, MP4, or WebM file.');
+      return;
+    }
+    const maxBytes = file.type.startsWith('video/') ? 30 * 1024 * 1024 : 12 * 1024 * 1024;
+    if (file.size > maxBytes) {
+      setUploadMessage(file.type.startsWith('video/') ? 'Videos must be 30 MB or smaller.' : 'Images must be 12 MB or smaller.');
+      return;
+    }
+
+    setUploading(true);
+    try {
+      const signed = await requestUpload.mutateAsync({
+        data: { name: file.name, size: file.size, contentType: file.type },
+      });
+      const uploaded = await fetch(signed.uploadURL, {
+        method: 'PUT',
+        headers: { 'Content-Type': file.type },
+        body: file,
+      });
+      if (!uploaded.ok) throw new Error(`Storage upload failed (${uploaded.status}).`);
+      const completed = await completeUpload.mutateAsync({ data: { objectPath: signed.objectPath } });
+      setMediaUrl(completed.mediaUrl);
+      setMediaType(completed.mediaType);
+      setUploadMessage(`${file.name} uploaded.`);
+    } catch (uploadError) {
+      setUploadMessage(errorMessage(uploadError, 'The media could not be uploaded.'));
+    } finally {
+      setUploading(false);
+    }
+  };
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
     setError('');
     setPost(null);
-    generate.mutate({ data: { topic: topic.trim() } }, {
+    generate.mutate({ data: { topic: topic.trim(), mediaUrl, mediaType } }, {
       onSuccess: (result) => {
         setPost(result);
+        setCaptionDraft(result.caption || '');
+        setHashtagsDraft(result.hashtags.join(' '));
+        setCtaDraft(result.ctaText || '');
         setError(result.generationWarning
           ? `Draft saved with your topic as the caption placeholder. AI error: ${result.generationWarning}`
           : '');
-        void queryClient.invalidateQueries({ queryKey: getGetDashboardContentQueryKey() });
-        void queryClient.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey() });
-        void queryClient.invalidateQueries({ queryKey: getGetDashboardActivityQueryKey() });
+        invalidate();
       },
-      onError: (reason) => setError(errorMessage(reason, 'The draft could not be generated.')),
+      onError: (reason) => setError(errorMessage(reason, 'The draft could not be saved.')),
     });
   };
+
+  const savePreview = () => {
+    if (!post) return;
+    const hashtags = hashtagsDraft.split(/[,\n\s]+/).map((tag) => tag.trim()).filter(Boolean);
+    updatePost.mutate({
+      id: post.id,
+      data: { caption: captionDraft.trim(), hashtags, ctaText: ctaDraft.trim() },
+    }, {
+      onSuccess: (updated) => {
+        setPost(updated);
+        setCaptionDraft(updated.caption || '');
+        setHashtagsDraft(updated.hashtags.join(' '));
+        setCtaDraft(updated.ctaText || '');
+        setError('');
+        invalidate();
+      },
+      onError: (reason) => setError(errorMessage(reason, 'The preview edits could not be saved.')),
+    });
+  };
+
+  const changePostStatus = (status: 'APPROVED' | 'REJECTED') => {
+    if (!post) return;
+    if (status === 'REJECTED' && !window.confirm('Reject this post? It will stay in your workspace as rejected.')) return;
+    updateStatus.mutate({ id: post.id, data: { status } }, {
+      onSuccess: (updated) => {
+        setPost(updated);
+        setError('');
+        invalidate();
+      },
+      onError: (reason) => setError(errorMessage(reason, 'The post status could not be updated.')),
+    });
+  };
+
+  const previewCaption = post ? captionDraft : '';
+  const previewTags = hashtagsDraft.split(/[,\n\s]+/).map((tag) => tag.trim()).filter(Boolean);
+  const canReview = post?.status === 'DRAFT' || post?.status === 'AWAITING_APPROVAL';
 
   return <Workspace>
     <div className="page-heading"><div><h1>Create a post</h1><p>Start with a topic. Your draft stays private until you approve it.</p></div></div>
@@ -472,12 +584,60 @@ function CreatePostContent() {
         {error && <div className="form-error" role="alert">{error}</div>}
         <div className="settings-fields">
           <div className="setting-field full"><label htmlFor="post-topic">Post topic</label><textarea className="field" id="post-topic" value={topic} onChange={(event) => setTopic(event.target.value)} placeholder="e.g. A helpful tip for customers choosing a local coffee blend" rows={4} maxLength={200} required style={{ height: 'auto', minHeight: 105, padding: 13, lineHeight: 1.5 }} data-testid="input-post-topic" /><span className="setting-help">{topic.length}/200 characters</span></div>
+          <div className="setting-field full">
+            <label>Photo or video · optional</label>
+            <input
+              ref={fileInput}
+              type="file"
+              accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm"
+              hidden
+              onChange={(event) => {
+                const file = event.currentTarget.files?.[0];
+                if (file) void uploadMedia(file);
+                event.currentTarget.value = '';
+              }}
+              data-testid="input-post-media"
+            />
+            <button className="btn btn-secondary" type="button" disabled={uploading} onClick={() => fileInput.current?.click()} data-testid="button-upload-media">
+              <ImagePlus size={14} /> {uploading ? 'Uploading media…' : mediaUrl ? 'Replace media' : 'Upload image or video'}
+            </button>
+            <span className="setting-help">{uploadMessage || (mediaUrl ? 'Your upload is private to this account.' : 'No upload? A topic-based image will be used.')}</span>
+          </div>
         </div>
         <div className="settings-actions"><button className="btn btn-primary" type="submit" disabled={generate.isPending || topic.trim().length < 3} data-testid="button-generate-post">{generate.isPending ? 'Generating draft…' : 'Generate draft'} <WandSparkles size={14} /></button></div>
       </form>
       <aside className="settings-aside">
         <article className="identity-card"><span className="identity-icon"><ShieldCheck size={18} /></span><h3>You stay in control</h3><p>Generated posts are saved as drafts. Review the caption, quality notes, and WhatsApp link on your dashboard before approving.</p></article>
-        {post && <article className="identity-card" data-testid="generated-post-preview"><span className="identity-icon"><CheckCircle2 size={18} /></span><h3>Draft ready · {post.qualityStatus.replaceAll('_', ' ')}</h3><p>{post.caption}</p>{post.hashtags.length > 0 && <p>{post.hashtags.join(' ')}</p>}<Link className="text-link" href="/dashboard">Review on dashboard <ArrowRight size={13} /></Link></article>}
+        {post && <article className="identity-card" data-testid="generated-post-preview">
+          <div className="panel-head"><h3>Instagram preview</h3><span>{post.qualityScore ?? 0}/100</span></div>
+          <div style={{ border: '1px solid #34323a', borderRadius: 12, overflow: 'hidden', marginTop: 10 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 9, padding: '10px 12px' }}>
+              <span className="identity-icon" style={{ width: 28, height: 28, margin: 0 }}><Store size={14} /></span>
+              <div><strong style={{ fontSize: 11 }}>{profile.data?.businessName || 'Your business'}</strong><div className="setting-help">{profile.data?.location || 'Local business'}</div></div>
+              <span className="activity-label" style={{ marginLeft: 'auto' }}>{post.status.replaceAll('_', ' ')}</span>
+            </div>
+            {post.mediaType?.startsWith('video/') ? <video src={post.mediaUrl || undefined} controls playsInline style={{ display: 'block', width: '100%', aspectRatio: '4 / 5', objectFit: 'cover', background: '#111' }} /> : <img src={post.mediaUrl || undefined} alt={`Post image for ${post.title}`} style={{ display: 'block', width: '100%', aspectRatio: '4 / 5', objectFit: 'cover', background: '#17161b' }} />}
+            <div style={{ padding: '10px 12px' }}>
+              <div aria-hidden="true" style={{ fontSize: 19, letterSpacing: 8, marginBottom: 7 }}>♡ ◯ ↗</div>
+              <p style={{ margin: '0 0 6px', whiteSpace: 'pre-wrap', fontSize: 12 }}><strong>{profile.data?.businessName || 'Your business'}</strong> {previewCaption}</p>
+              <p style={{ margin: '0 0 8px', color: '#b8a8ff', fontSize: 11 }}>{previewTags.join(' ')}</p>
+              {post.whatsappCtaUrl ? <a href={post.whatsappCtaUrl} target="_blank" rel="noreferrer" className="text-link">{ctaDraft}</a> : <span className="text-link">{ctaDraft}</span>}
+            </div>
+          </div>
+          {post.status === 'SCHEDULED' && post.scheduledAt && <p className="setting-help" role="status">Scheduled for {new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Kampala' }).format(new Date(post.scheduledAt))} EAT.</p>}
+          <div className="settings-fields" style={{ marginTop: 12 }}>
+            <div className="setting-field full"><label htmlFor="preview-caption">Caption</label><textarea className="field" id="preview-caption" value={captionDraft} onChange={(event) => setCaptionDraft(event.target.value)} rows={5} maxLength={2200} style={{ height: 'auto', minHeight: 105, padding: 12, lineHeight: 1.5 }} /></div>
+            <div className="setting-field full"><label htmlFor="preview-hashtags">Hashtags · 5–10</label><textarea className="field" id="preview-hashtags" value={hashtagsDraft} onChange={(event) => setHashtagsDraft(event.target.value)} rows={2} style={{ height: 'auto', minHeight: 56, padding: 12, lineHeight: 1.5 }} /></div>
+            <div className="setting-field full"><label htmlFor="preview-cta">Call to action</label><input className="field" id="preview-cta" value={ctaDraft} onChange={(event) => setCtaDraft(event.target.value)} maxLength={250} /></div>
+          </div>
+          {Array.isArray(post.qualityReport.notes) && post.qualityReport.notes.length > 0 && <div className="setting-help">{post.qualityReport.notes.filter((note): note is string => typeof note === 'string').join(' · ')}</div>}
+          <div className="settings-actions" style={{ flexWrap: 'wrap' }}>
+            <button className="btn btn-secondary" type="button" disabled={!canReview || updatePost.isPending || previewTags.length < 5 || previewTags.length > 10 || !captionDraft.trim() || !ctaDraft.trim()} onClick={savePreview} data-testid="button-save-preview">Save edits <Check size={13} /></button>
+            <button className="btn btn-primary" type="button" disabled={!canReview || updateStatus.isPending || updatePost.isPending || post.qualityStatus === 'BLOCKED'} onClick={() => changePostStatus('APPROVED')} data-testid="button-approve-preview">Approve <Check size={13} /></button>
+            <button className="btn btn-quiet" type="button" disabled={!canReview || updateStatus.isPending} onClick={() => changePostStatus('REJECTED')} data-testid="button-reject-preview">Reject</button>
+          </div>
+          <Link className="text-link" href="/dashboard">Review on dashboard <ArrowRight size={13} /></Link>
+        </article>}
       </aside>
     </div>
   </Workspace>;

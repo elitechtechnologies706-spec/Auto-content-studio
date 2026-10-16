@@ -18,7 +18,10 @@ import {
   usersTable,
 } from "@workspace/db";
 import { toPostResponse } from "../lib/content-response";
-import { generatePost } from "../lib/content-generation";
+import { generatePost, hashtagsForTopic } from "../lib/content-generation";
+import { evaluatePostQuality } from "../lib/post-quality";
+import { getOwnedMediaFile } from "../lib/app-storage";
+import { scheduleApprovedPost } from "../lib/content-scheduler";
 import { requireAuthenticatedUser } from "../lib/supabase-auth";
 
 const router: IRouter = Router();
@@ -54,6 +57,24 @@ router.post("/posts/generate", async (req, res): Promise<void> => {
     .limit(1);
 
   try {
+    const mediaUrl = input.data.mediaUrl?.trim() || null;
+    let mediaType = input.data.mediaType?.trim() || null;
+    if (mediaUrl) {
+      const userMediaPrefix = `/api/storage/objects/uploads/${authUser.id}/`;
+      if (!mediaUrl.startsWith(userMediaPrefix)) {
+        res.status(403).json({ error: "You cannot use another user's media." });
+        return;
+      }
+      const mediaPath = mediaUrl.slice("/api/storage".length);
+      try {
+        const media = await getOwnedMediaFile(authUser.id, mediaPath);
+        mediaType = media.contentType;
+      } catch (error) {
+        req.log.warn({ err: error, userId: authUser.id }, "Post media is invalid or unavailable");
+        res.status(400).json({ error: "Upload the image or video again before generating." });
+        return;
+      }
+    }
     const result = await generatePost({
       userId: authUser.id,
       brandBrain: brand?.brandBrain ?? null,
@@ -70,6 +91,8 @@ router.post("/posts/generate", async (req, res): Promise<void> => {
       location: user.location,
       whatsappNumber: user.whatsappNumber,
       topic: input.data.topic.trim(),
+      mediaUrl,
+      mediaType,
     });
     if (result.generationWarning) {
       req.log.error(
@@ -105,6 +128,10 @@ router.patch("/posts/:id", async (req, res): Promise<void> => {
       userId: contentPiecesTable.userId,
       status: contentPiecesTable.status,
       qualityReport: contentPiecesTable.qualityReport,
+      caption: contentPiecesTable.caption,
+      hashtags: contentPiecesTable.hashtags,
+      ctaText: contentPiecesTable.ctaText,
+      title: contentPiecesTable.title,
     })
     .from(contentPiecesTable)
     .where(eq(contentPiecesTable.id, params.data.id))
@@ -121,22 +148,37 @@ router.patch("/posts/:id", async (req, res): Promise<void> => {
     res.status(409).json({ error: "Only draft or awaiting-review posts can be edited." });
     return;
   }
+  if (
+    body.data.caption === undefined &&
+    body.data.hashtags === undefined &&
+    body.data.ctaText === undefined
+  ) {
+    res.status(400).json({ error: "Change the caption, hashtags, or call to action before saving." });
+    return;
+  }
+
+  const caption = body.data.caption?.trim() ?? owner.caption ?? "";
+  const hashtags = hashtagsForTopic(body.data.hashtags ?? owner.hashtags, owner.title);
+  const ctaText = body.data.ctaText?.trim() ?? owner.ctaText ?? "";
+  const quality = evaluatePostQuality(caption, hashtags, "REVIEW");
 
   const [post] = await db
     .update(contentPiecesTable)
     .set({
-      caption: body.data.caption.trim(),
+      caption,
+      hashtags,
+      ctaText,
       status: "DRAFT",
       qualityStatus: "HUMAN_REVIEW",
+      qualityScore: quality.score,
       qualityReport: {
-        ...owner.qualityReport,
         status: "HUMAN_REVIEW",
         grammar: "REVIEW",
         brandTone: "REVIEW",
+        score: quality.score,
+        checks: quality.checks,
         notes: [
-          ...(Array.isArray(owner.qualityReport.notes)
-            ? owner.qualityReport.notes.filter((note): note is string => typeof note === "string")
-            : []),
+          ...quality.notes,
           "Caption edited by the user; the generated quality check needs review.",
         ],
       },
@@ -215,6 +257,17 @@ router.patch("/posts/:id/status", async (req, res): Promise<void> => {
     res.status(409).json({ error: "This post changed while you were reviewing it." });
     return;
   }
+  let responsePost = post;
+  if (body.data.status === "APPROVED") {
+    try {
+      responsePost =
+        (await scheduleApprovedPost(post.id, authUser.id)) ?? post;
+    } catch (error) {
+      req.log.error({ err: error, userId: authUser.id, postId: post.id }, "Could not schedule approved post");
+      res.status(500).json({ error: "The post was approved but could not be scheduled yet." });
+      return;
+    }
+  }
   await db.insert(activityLogsTable).values({
     userId: authUser.id,
     action: body.data.status === "APPROVED" ? "post_approved" : "post_rejected",
@@ -223,7 +276,7 @@ router.patch("/posts/:id/status", async (req, res): Promise<void> => {
         ? `“${owner.title}” was approved and will be scheduled automatically.`
         : `“${owner.title}” was rejected.`,
   });
-  res.json(UpdatePostStatusResponse.parse(toPostResponse(post)));
+  res.json(UpdatePostStatusResponse.parse(toPostResponse(responsePost)));
 });
 
 export default router;

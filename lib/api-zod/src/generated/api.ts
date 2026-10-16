@@ -270,6 +270,10 @@ export const GetDashboardContentResponse = zod.object({
   "title": zod.string(),
   "caption": zod.string().nullable(),
   "hashtags": zod.array(zod.string()),
+  "ctaText": zod.string().nullable(),
+  "mediaUrl": zod.string().nullable(),
+  "mediaType": zod.string().nullable(),
+  "qualityScore": zod.number().int().nullable(),
   "status": zod.enum(['DRAFT', 'AWAITING_APPROVAL', 'APPROVED', 'SCHEDULED', 'PUBLISHED', 'REJECTED', 'FAILED']),
   "qualityStatus": zod.enum(['READY', 'HUMAN_REVIEW', 'BLOCKED']),
   "qualityReport": zod.record(zod.string(), zod.unknown()),
@@ -287,10 +291,16 @@ export const GetDashboardContentResponse = zod.object({
 export const generatePostBodyTopicMin = 3;
 export const generatePostBodyTopicMax = 200;
 
+export const generatePostBodyMediaUrlMax = 12000;
+
+export const generatePostBodyMediaTypeMax = 100;
+
 
 
 export const GeneratePostBody = zod.object({
-  "topic": zod.string().min(generatePostBodyTopicMin).max(generatePostBodyTopicMax)
+  "topic": zod.string().min(generatePostBodyTopicMin).max(generatePostBodyTopicMax),
+  "mediaUrl": zod.string().max(generatePostBodyMediaUrlMax).nullish(),
+  "mediaType": zod.string().max(generatePostBodyMediaTypeMax).nullish()
 })
 
 export const GeneratePostResponse = zod.object({
@@ -298,6 +308,10 @@ export const GeneratePostResponse = zod.object({
   "title": zod.string(),
   "caption": zod.string().nullable(),
   "hashtags": zod.array(zod.string()),
+  "ctaText": zod.string().nullable(),
+  "mediaUrl": zod.string().nullable(),
+  "mediaType": zod.string().nullable(),
+  "qualityScore": zod.number().int().nullable(),
   "status": zod.enum(['DRAFT', 'AWAITING_APPROVAL', 'APPROVED', 'SCHEDULED', 'PUBLISHED', 'REJECTED', 'FAILED']),
   "qualityStatus": zod.enum(['READY', 'HUMAN_REVIEW', 'BLOCKED']),
   "qualityReport": zod.record(zod.string(), zod.unknown()),
@@ -309,6 +323,56 @@ export const GeneratePostResponse = zod.object({
 
 
 /**
+ * @summary Request a private media upload URL
+ */
+export const requestMediaUploadUrlBodyNameMax = 240;
+
+
+export const requestMediaUploadUrlBodyContentTypeMax = 100;
+
+
+
+export const RequestMediaUploadUrlBody = zod.object({
+  "name": zod.string().min(1).max(requestMediaUploadUrlBodyNameMax),
+  "size": zod.number().int().min(1),
+  "contentType": zod.string().min(1).max(requestMediaUploadUrlBodyContentTypeMax)
+})
+
+export const RequestMediaUploadUrlResponse = zod.object({
+  "uploadURL": zod.string().url(),
+  "objectPath": zod.string()
+})
+
+
+/**
+ * @summary Verify a completed private media upload
+ */
+export const completeMediaUploadBodyObjectPathMax = 500;
+
+
+
+export const CompleteMediaUploadBody = zod.object({
+  "objectPath": zod.string().min(1).max(completeMediaUploadBodyObjectPathMax)
+})
+
+export const CompleteMediaUploadResponse = zod.object({
+  "mediaUrl": zod.string(),
+  "mediaType": zod.string()
+})
+
+
+/**
+ * @summary Serve an authenticated user's private media
+ */
+export const GetPrivateMediaParams = zod.object({
+  "ownerId": zod.coerce.string(),
+  "objectId": zod.coerce.string()
+})
+
+export const GetPrivateMediaResponse = zod.unknown()
+
+
+/**
  * @summary Edit a draft post caption
  */
 export const UpdatePostParams = zod.object({
@@ -317,10 +381,21 @@ export const UpdatePostParams = zod.object({
 
 export const updatePostBodyCaptionMax = 5000;
 
+export const updatePostBodyHashtagsItemMin = 2;
+export const updatePostBodyHashtagsItemMax = 50;
+
+export const updatePostBodyHashtagsMin = 5;
+export const updatePostBodyHashtagsMax = 10;
+
+export const updatePostBodyCtaTextMin = 2;
+export const updatePostBodyCtaTextMax = 250;
+
 
 
 export const UpdatePostBody = zod.object({
-  "caption": zod.string().min(1).max(updatePostBodyCaptionMax)
+  "caption": zod.string().min(1).max(updatePostBodyCaptionMax).optional(),
+  "hashtags": zod.array(zod.string().min(updatePostBodyHashtagsItemMin).max(updatePostBodyHashtagsItemMax)).min(updatePostBodyHashtagsMin).max(updatePostBodyHashtagsMax).optional(),
+  "ctaText": zod.string().min(updatePostBodyCtaTextMin).max(updatePostBodyCtaTextMax).optional()
 })
 
 export const UpdatePostResponse = zod.object({
@@ -328,6 +403,10 @@ export const UpdatePostResponse = zod.object({
   "title": zod.string(),
   "caption": zod.string().nullable(),
   "hashtags": zod.array(zod.string()),
+  "ctaText": zod.string().nullable(),
+  "mediaUrl": zod.string().nullable(),
+  "mediaType": zod.string().nullable(),
+  "qualityScore": zod.number().int().nullable(),
   "status": zod.enum(['DRAFT', 'AWAITING_APPROVAL', 'APPROVED', 'SCHEDULED', 'PUBLISHED', 'REJECTED', 'FAILED']),
   "qualityStatus": zod.enum(['READY', 'HUMAN_REVIEW', 'BLOCKED']),
   "qualityReport": zod.record(zod.string(), zod.unknown()),
@@ -354,6 +433,10 @@ export const UpdatePostStatusResponse = zod.object({
   "title": zod.string(),
   "caption": zod.string().nullable(),
   "hashtags": zod.array(zod.string()),
+  "ctaText": zod.string().nullable(),
+  "mediaUrl": zod.string().nullable(),
+  "mediaType": zod.string().nullable(),
+  "qualityScore": zod.number().int().nullable(),
   "status": zod.enum(['DRAFT', 'AWAITING_APPROVAL', 'APPROVED', 'SCHEDULED', 'PUBLISHED', 'REJECTED', 'FAILED']),
   "qualityStatus": zod.enum(['READY', 'HUMAN_REVIEW', 'BLOCKED']),
   "qualityReport": zod.record(zod.string(), zod.unknown()),

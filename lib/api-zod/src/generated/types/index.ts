@@ -7,6 +7,8 @@
  */
 
 export * from './activityItem';
+export * from './completeUploadRequest';
+export * from './completeUploadResponse';
 export * from './contentPlan';
 export * from './contentPlanItem';
 export * from './dashboardContent';
@@ -29,5 +31,7 @@ export * from './postStatusUpdateStatus';
 export * from './postUpdate';
 export * from './profileSaveResult';
 export * from './sessionResult';
+export * from './uploadUrlRequest';
+export * from './uploadUrlResponse';
 export * from './userProfile';
 export * from './userProfileUpdate';

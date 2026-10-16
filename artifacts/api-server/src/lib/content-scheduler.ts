@@ -5,6 +5,7 @@ import {
   contentPiecesTable,
   db,
   publishJobsTable,
+  type ContentPiece,
 } from "@workspace/db";
 import { generateNextPlanPost } from "./content-generation";
 import { logger } from "./logger";
@@ -61,6 +62,49 @@ async function nextAvailableSlot(userId: string, after: Date): Promise<Date> {
   throw new Error(`No open scheduling slot is available for user ${userId}.`);
 }
 
+export async function scheduleApprovedPost(
+  postId: string,
+  userId: string,
+): Promise<ContentPiece | null> {
+  const [current] = await db
+    .select()
+    .from(contentPiecesTable)
+    .where(and(eq(contentPiecesTable.id, postId), eq(contentPiecesTable.userId, userId)))
+    .limit(1);
+  if (!current) return null;
+  if (current.status === "SCHEDULED") return current;
+  if (current.status !== "APPROVED") return null;
+
+  const scheduledAt = await nextAvailableSlot(userId, new Date());
+  return db.transaction(async (tx) => {
+    const [scheduled] = await tx
+      .update(contentPiecesTable)
+      .set({ status: "SCHEDULED", scheduledAt })
+      .where(
+        and(
+          eq(contentPiecesTable.id, postId),
+          eq(contentPiecesTable.userId, userId),
+          eq(contentPiecesTable.status, "APPROVED"),
+        ),
+      )
+      .returning();
+    if (!scheduled) return null;
+
+    await tx.insert(publishJobsTable).values({
+      userId,
+      contentPieceId: postId,
+      status: "queued",
+      scheduledAt,
+    });
+    await tx.insert(activityLogsTable).values({
+      userId,
+      action: "post_scheduled",
+      message: `“${scheduled.title}” is scheduled for ${scheduledAt.toISOString()}.`,
+    });
+    return scheduled;
+  });
+}
+
 async function scheduleApprovedPosts(): Promise<void> {
   const approved = await db
     .select()
@@ -70,33 +114,7 @@ async function scheduleApprovedPosts(): Promise<void> {
     .limit(50);
 
   for (const post of approved) {
-    const scheduledAt = await nextAvailableSlot(post.userId, new Date());
-    await db.transaction(async (tx) => {
-      const [scheduled] = await tx
-        .update(contentPiecesTable)
-        .set({ status: "SCHEDULED", scheduledAt })
-        .where(
-          and(
-            eq(contentPiecesTable.id, post.id),
-            eq(contentPiecesTable.userId, post.userId),
-            eq(contentPiecesTable.status, "APPROVED"),
-          ),
-        )
-        .returning();
-      if (!scheduled) return;
-
-      await tx.insert(publishJobsTable).values({
-        userId: post.userId,
-        contentPieceId: post.id,
-        status: "queued",
-        scheduledAt,
-      });
-      await tx.insert(activityLogsTable).values({
-        userId: post.userId,
-        action: "post_scheduled",
-        message: `“${post.title}” is scheduled for ${scheduledAt.toISOString()}.`,
-      });
-    });
+    await scheduleApprovedPost(post.id, post.userId);
   }
 }
 

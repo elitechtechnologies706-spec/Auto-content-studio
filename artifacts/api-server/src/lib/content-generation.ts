@@ -11,6 +11,7 @@ import {
   type ContentPlanItem,
 } from "@workspace/db";
 import { generateStructured, type AiResult } from "./ai-provider";
+import { evaluatePostQuality } from "./post-quality";
 
 const brandBrainSchema = z.object({
   summary: z.string().min(1).max(500),
@@ -38,14 +39,31 @@ const planSchema = z.object({
 });
 
 const generatedPostSchema = z.object({
-  category: z.string().min(1).max(60),
-  caption: z.string().min(1).max(3000),
-  hashtags: z.array(z.string().min(1).max(50)).max(12),
+  category: z.string().min(1).max(60).nullable().optional(),
+  caption: z.string().min(1).max(3000).nullable().optional(),
+  hashtags: z.preprocess(
+    (value) => Array.isArray(value) ? value : [],
+    z.array(z.string().min(1).max(50)).max(12),
+  ),
+  cta: z.string().min(1).max(250).nullable().optional(),
   quality: z.object({
-    grammar: z.enum(["PASS", "REVIEW"]),
-    brandTone: z.enum(["PASS", "REVIEW"]),
-    status: z.enum(["READY", "HUMAN_REVIEW", "BLOCKED"]),
-    notes: z.array(z.string().max(240)).max(8),
+    grammar: z.preprocess(
+      (value) => typeof value === "string" && value.trim().toUpperCase().startsWith("PASS") ? "PASS" : "REVIEW",
+      z.enum(["PASS", "REVIEW"]),
+    ),
+    brandTone: z.preprocess(
+      (value) => typeof value === "string" && value.trim().toUpperCase().startsWith("PASS") ? "PASS" : "REVIEW",
+      z.enum(["PASS", "REVIEW"]),
+    ),
+    status: z.preprocess(
+      (value) => typeof value === "string" && value.trim().toUpperCase() === "BLOCKED" ? "BLOCKED"
+        : typeof value === "string" && value.trim().toUpperCase() === "READY" ? "READY" : "HUMAN_REVIEW",
+      z.enum(["READY", "HUMAN_REVIEW", "BLOCKED"]),
+    ),
+    notes: z.preprocess(
+      (value) => typeof value === "string" ? [value] : Array.isArray(value) ? value : [],
+      z.array(z.string().max(240)).max(8),
+    ),
   }),
 });
 
@@ -68,6 +86,34 @@ function normalizeHashtags(tags: string[]): string[] {
         .filter((tag) => tag.length > 1),
     ),
   ];
+}
+
+const FALLBACK_HASHTAGS = [
+  "#SmallBusiness",
+  "#LocalBusiness",
+  "#BusinessTips",
+  "#Community",
+  "#CustomerCare",
+];
+
+export function hashtagsForTopic(tags: string[], topic: string): string[] {
+  const topicTags = topic
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter((word) => word.length >= 3)
+    .map((word) => `#${word}`);
+  return normalizeHashtags([...tags, ...topicTags, ...FALLBACK_HASHTAGS]).slice(0, 10);
+}
+
+function topicPlaceholder(topic: string): string {
+  const safeTopic = topic
+    .slice(0, 100)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&apos;");
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350" viewBox="0 0 1080 1350"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#1E1E24"/><stop offset="1" stop-color="#302044"/></linearGradient></defs><rect width="1080" height="1350" fill="url(#g)"/><circle cx="890" cy="180" r="250" fill="#7C5CFF" opacity=".2"/><circle cx="140" cy="1180" r="300" fill="#FF6B00" opacity=".18"/><text x="86" y="560" fill="#FF6B00" font-family="Arial,sans-serif" font-size="38" font-weight="700">TODAY'S POST IDEA</text><text x="86" y="650" fill="#fff" font-family="Arial,sans-serif" font-size="52" font-weight="700">${safeTopic}</text><text x="86" y="1260" fill="#c9c5d0" font-family="Arial,sans-serif" font-size="28">Auto Content Studio</text></svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
 }
 
 export async function generateBrandPlan(input: {
@@ -167,6 +213,8 @@ export async function generatePost(input: {
   location: string | null;
   whatsappNumber: string | null;
   topic: string;
+  mediaUrl?: string | null;
+  mediaType?: string | null;
   categoryHint?: string;
   contentPlanId?: string;
   planItemIndex?: number;
@@ -199,16 +247,18 @@ export async function generatePost(input: {
         hasBrandBrain
           ? "Use the supplied Brand Brain together with the saved profile facts."
           : "The Brand Brain is empty. Use only the saved profile facts and topic; do not infer a brand voice, audience, or other missing facts.",
-        "Return separate hashtags. Review your own output for grammar and fit with the supplied brand voice.",
+        "Return 5 to 10 separate, relevant hashtags. Return a short call to action. If a WhatsApp number is supplied, use that exact number and do not invent another.",
+        "Review your own output for grammar and fit with the supplied brand voice.",
         "Set quality status to BLOCKED only for a clear policy or factual-risk issue; use HUMAN_REVIEW if grammar or brand fit is uncertain; otherwise READY.",
         "In quality, grammar and brandTone must each be exactly PASS or REVIEW. notes must be an array of short strings.",
-        "Return valid JSON with category, caption, hashtags, and quality {grammar, brandTone, status, notes}.",
+        "Return valid JSON with category, caption, hashtags, cta, and quality {grammar, brandTone, status, notes}.",
       ].join(" "),
       JSON.stringify({
         ...(hasBrandBrain ? { brandBrain: input.brandBrain } : {}),
         profile: profileFacts,
         topic: input.topic,
         categoryHint: input.categoryHint ?? null,
+        whatsappNumber: input.whatsappNumber,
         whatsappAvailable: Boolean(input.whatsappNumber),
       }),
       (value) => generatedPostSchema.parse(value),
@@ -231,26 +281,44 @@ export async function generatePost(input: {
         : (error instanceof Error ? error.message : String(error)).slice(0, 1200);
   }
 
-  const hashtags = normalizeHashtags(generated?.hashtags ?? []);
+  const hashtags = hashtagsForTopic(generated?.hashtags ?? [], input.topic);
   const ctaUrl = whatsappUrl(input.whatsappNumber);
-  const baseCaption = generated?.caption.trim() || input.topic.trim();
+  const generatedCta = generated?.cta?.trim();
+  const phone = input.whatsappNumber?.trim();
+  const ctaText = phone
+    ? generatedCta?.includes(phone)
+      ? generatedCta
+      : `WhatsApp us on ${phone} about ${input.topic.trim()}.`
+    : generatedCta || `DM us for more information about ${input.topic.trim()}.`;
+  const mediaUrl = input.mediaUrl?.trim() || topicPlaceholder(input.topic);
+  const mediaType = input.mediaType?.trim() || "image/svg+xml";
+  const baseCaption = generated?.caption?.trim() || input.topic.trim();
   const caption = ctaUrl
     ? `${baseCaption}\n\nChat with us on WhatsApp: ${ctaUrl}`
     : baseCaption;
+  const qualityChecks = evaluatePostQuality(
+    caption,
+    hashtags,
+    generated?.quality.brandTone ?? "REVIEW",
+  );
   const qualityStatus =
     !generated
       ? "HUMAN_REVIEW"
       : generated.quality.status === "BLOCKED"
         ? "BLOCKED"
-        : generated.quality.status === "HUMAN_REVIEW" ||
+        : !generated.caption?.trim() ||
+            generated.quality.status === "HUMAN_REVIEW" ||
             generated.quality.grammar === "REVIEW" ||
-            generated.quality.brandTone === "REVIEW"
+            qualityChecks.notes.length > 0
           ? "HUMAN_REVIEW"
           : "READY";
-  const qualityNotes = generated?.quality.notes ?? [
-    "AI generation failed; the requested topic was saved as the caption placeholder.",
-    `Generation error: ${generationWarning ?? "OpenAI is not configured."}`,
-  ];
+  const qualityNotes = [
+    ...(generated?.quality.notes ?? [
+      "AI generation failed; the requested topic was saved as the caption placeholder.",
+      `Generation error: ${generationWarning ?? "OpenAI is not configured."}`,
+    ]),
+    ...qualityChecks.notes,
+  ].slice(0, 8);
 
   const post = await db.transaction(async (tx) => {
     const [savedPost] = await tx
@@ -264,11 +332,17 @@ export async function generatePost(input: {
         category: generated?.category || input.categoryHint || null,
         caption,
         hashtags,
+        ctaText,
+        mediaUrl,
+        mediaType,
+        qualityScore: qualityChecks.score,
         qualityStatus,
         qualityReport: {
           grammar: generated?.quality.grammar ?? "REVIEW",
           brandTone: generated?.quality.brandTone ?? "REVIEW",
           status: qualityStatus,
+          score: qualityChecks.score,
+          checks: qualityChecks.checks,
           notes: qualityNotes,
         },
         whatsappCtaUrl: ctaUrl,

@@ -16,6 +16,8 @@ tags:
     description: Current user's business profile
   - name: dashboard
     description: User-scoped dashboard data
+  - name: storage
+    description: Private user media uploads and serving
 paths:
   /healthz:
     get:
@@ -265,6 +267,80 @@ paths:
           description: Topic or brand profile is invalid
         "401":
           description: Authentication required
+  /storage/uploads/request-url:
+    post:
+      operationId: requestMediaUploadUrl
+      tags: [storage]
+      summary: Request a private media upload URL
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UploadUrlRequest"
+      responses:
+        "200":
+          description: Presigned upload URL
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UploadUrlResponse"
+        "400":
+          description: Invalid file metadata
+        "401":
+          description: Authentication required
+  /storage/uploads/complete:
+    post:
+      operationId: completeMediaUpload
+      tags: [storage]
+      summary: Verify a completed private media upload
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CompleteUploadRequest"
+      responses:
+        "200":
+          description: Private media URL
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CompleteUploadResponse"
+        "400":
+          description: Invalid or incomplete upload
+        "401":
+          description: Authentication required
+  /storage/objects/uploads/{ownerId}/{objectId}:
+    get:
+      operationId: getPrivateMedia
+      tags: [storage]
+      summary: Serve an authenticated user's private media
+      parameters:
+        - name: ownerId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: objectId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Private media stream
+          content:
+            "*/*":
+              schema:
+                type: string
+                format: binary
+        "401":
+          description: Authentication required
+        "403":
+          description: Media belongs to another user
+        "404":
+          description: Media not found
   /posts/{id}:
     patch:
       operationId: updatePost
@@ -460,6 +536,12 @@ components:
           type: string
           minLength: 3
           maxLength: 200
+        mediaUrl:
+          type: ["string", "null"]
+          maxLength: 12000
+        mediaType:
+          type: ["string", "null"]
+          maxLength: 100
       required: [topic]
     PostUpdate:
       type: object
@@ -468,7 +550,58 @@ components:
           type: string
           minLength: 1
           maxLength: 5000
-      required: [caption]
+        hashtags:
+          type: array
+          minItems: 5
+          maxItems: 10
+          items:
+            type: string
+            minLength: 2
+            maxLength: 50
+        ctaText:
+          type: string
+          minLength: 2
+          maxLength: 250
+    UploadUrlRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 240
+        size:
+          type: integer
+          minimum: 1
+        contentType:
+          type: string
+          minLength: 1
+          maxLength: 100
+      required: [name, size, contentType]
+    UploadUrlResponse:
+      type: object
+      properties:
+        uploadURL:
+          type: string
+          format: uri
+        objectPath:
+          type: string
+      required: [uploadURL, objectPath]
+    CompleteUploadRequest:
+      type: object
+      properties:
+        objectPath:
+          type: string
+          minLength: 1
+          maxLength: 500
+      required: [objectPath]
+    CompleteUploadResponse:
+      type: object
+      properties:
+        mediaUrl:
+          type: string
+        mediaType:
+          type: string
+      required: [mediaUrl, mediaType]
     PostStatusUpdate:
       type: object
       properties:
@@ -522,6 +655,14 @@ components:
           type: array
           items:
             type: string
+        ctaText:
+          type: ["string", "null"]
+        mediaUrl:
+          type: ["string", "null"]
+        mediaType:
+          type: ["string", "null"]
+        qualityScore:
+          type: ["integer", "null"]
         status:
           type: string
           enum: [DRAFT, AWAITING_APPROVAL, APPROVED, SCHEDULED, PUBLISHED, REJECTED, FAILED]
@@ -541,7 +682,7 @@ components:
         createdAt:
           type: string
           format: date-time
-      required: [id, title, caption, hashtags, status, qualityStatus, qualityReport, whatsappCtaUrl, scheduledAt, createdAt]
+      required: [id, title, caption, hashtags, ctaText, mediaUrl, mediaType, qualityScore, status, qualityStatus, qualityReport, whatsappCtaUrl, scheduledAt, createdAt]
     DashboardContent:
       type: object
       properties:

@@ -107,6 +107,16 @@ export interface GeneratePostInput {
      * @maxLength 200
      */
   topic: string;
+  /**
+     * @maxLength 12000
+     * @nullable
+     */
+  mediaUrl?: string | null;
+  /**
+     * @maxLength 100
+     * @nullable
+     */
+  mediaType?: string | null;
 }
 
 export interface PostUpdate {
@@ -114,7 +124,52 @@ export interface PostUpdate {
      * @minLength 1
      * @maxLength 5000
      */
-  caption: string;
+  caption?: string;
+  /**
+     * @minItems 5
+     * @maxItems 10
+     * @items.minLength 2
+     * @items.maxLength 50
+     */
+  hashtags?: string[];
+  /**
+     * @minLength 2
+     * @maxLength 250
+     */
+  ctaText?: string;
+}
+
+export interface UploadUrlRequest {
+  /**
+     * @minLength 1
+     * @maxLength 240
+     */
+  name: string;
+  /** @minimum 1 */
+  size: number;
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  contentType: string;
+}
+
+export interface UploadUrlResponse {
+  uploadURL: string;
+  objectPath: string;
+}
+
+export interface CompleteUploadRequest {
+  /**
+     * @minLength 1
+     * @maxLength 500
+     */
+  objectPath: string;
+}
+
+export interface CompleteUploadResponse {
+  mediaUrl: string;
+  mediaType: string;
 }
 
 export type PostStatusUpdateStatus = typeof PostStatusUpdateStatus[keyof typeof PostStatusUpdateStatus];
@@ -175,6 +230,14 @@ export interface PostItem {
   /** @nullable */
   caption: string | null;
   hashtags: string[];
+  /** @nullable */
+  ctaText: string | null;
+  /** @nullable */
+  mediaUrl: string | null;
+  /** @nullable */
+  mediaType: string | null;
+  /** @nullable */
+  qualityScore: number | null;
   status: PostItemStatus;
   qualityStatus: PostItemQualityStatus;
   qualityReport: PostItemQualityReport;

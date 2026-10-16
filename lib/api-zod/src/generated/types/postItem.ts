@@ -15,6 +15,14 @@ export interface PostItem {
   /** @nullable */
   caption: string | null;
   hashtags: string[];
+  /** @nullable */
+  ctaText: string | null;
+  /** @nullable */
+  mediaUrl: string | null;
+  /** @nullable */
+  mediaType: string | null;
+  /** @nullable */
+  qualityScore: number | null;
   status: PostItemStatus;
   qualityStatus: PostItemQualityStatus;
   qualityReport: PostItemQualityReport;

@@ -11,5 +11,17 @@ export interface PostUpdate {
      * @minLength 1
      * @maxLength 5000
      */
-  caption: string;
+  caption?: string;
+  /**
+     * @minItems 5
+     * @maxItems 10
+     * @items.minLength 2
+     * @items.maxLength 50
+     */
+  hashtags?: string[];
+  /**
+     * @minLength 2
+     * @maxLength 250
+     */
+  ctaText?: string;
 }
