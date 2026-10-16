@@ -16,6 +16,14 @@ import { requireAuthenticatedUser } from "../lib/supabase-auth";
 
 const router: IRouter = Router();
 
+function readBrandVoice(brand: { brandBrain: unknown; tone: string | null } | undefined): string | null {
+  if (brand?.brandBrain && typeof brand.brandBrain === "object" && !Array.isArray(brand.brandBrain)) {
+    const voice = (brand.brandBrain as Record<string, unknown>).voice;
+    if (typeof voice === "string" && voice.trim()) return voice.trim();
+  }
+  return brand?.tone ?? null;
+}
+
 router.get("/profile", async (req, res): Promise<void> => {
   const authUser = await requireAuthenticatedUser(req, res);
   if (!authUser) return;
@@ -30,7 +38,12 @@ router.get("/profile", async (req, res): Promise<void> => {
     return;
   }
 
-  res.json(GetProfileResponse.parse(user));
+  const [brand] = await db
+    .select({ brandBrain: brandProfilesTable.brandBrain, tone: brandProfilesTable.tone })
+    .from(brandProfilesTable)
+    .where(eq(brandProfilesTable.userId, authUser.id))
+    .limit(1);
+  res.json(GetProfileResponse.parse({ ...user, brandVoice: readBrandVoice(brand) }));
 });
 
 router.patch("/profile", async (req, res): Promise<void> => {
@@ -119,9 +132,14 @@ router.patch("/profile", async (req, res): Promise<void> => {
     }
   }
 
+  const [savedBrand] = await db
+    .select({ brandBrain: brandProfilesTable.brandBrain, tone: brandProfilesTable.tone })
+    .from(brandProfilesTable)
+    .where(eq(brandProfilesTable.userId, authUser.id))
+    .limit(1);
   res.json(
     UpdateProfileResponse.parse({
-      profile: user,
+      profile: { ...user, brandVoice: readBrandVoice(savedBrand) },
       planGenerated,
       planMessage,
     }),

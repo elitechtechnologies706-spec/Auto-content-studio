@@ -15,10 +15,16 @@ import {
   brandProfilesTable,
   contentPiecesTable,
   db,
+  mediaAssetsTable,
   usersTable,
 } from "@workspace/db";
 import { toPostResponse } from "../lib/content-response";
-import { generatePost, hashtagsForTopic } from "../lib/content-generation";
+import { generatePost, hashtagsForTopic, whatsappUrl } from "../lib/content-generation";
+import { analyzeImage } from "../lib/ai-provider";
+import {
+  createVisionImageFromPrivateMedia,
+  createVisionImageFromPrivateThumbnail,
+} from "../lib/media-processing";
 import { evaluatePostQuality } from "../lib/post-quality";
 import { getOwnedMediaFile } from "../lib/app-storage";
 import { scheduleApprovedPost } from "../lib/content-scheduler";
@@ -58,14 +64,40 @@ router.post("/posts/generate", async (req, res): Promise<void> => {
     .limit(1);
 
   try {
-    const mediaUrl = input.data.mediaUrl?.trim() || null;
+    const userMediaPrefix = `/api/storage/objects/uploads/${authUser.id}/`;
+    const mediaCandidate = input.data.mediaUrl?.trim() || null;
+    const mediaUrl = mediaCandidate?.startsWith(userMediaPrefix) ? mediaCandidate : null;
+    if (mediaCandidate && !mediaUrl && !mediaCandidate.startsWith("data:image/svg+xml")) {
+      res.status(403).json({ error: "You can only generate posts with your own uploaded media." });
+      return;
+    }
+    const originalCandidate = input.data.originalMediaUrl?.trim() || null;
+    const originalMediaUrl = originalCandidate?.startsWith(userMediaPrefix)
+      ? originalCandidate
+      : mediaUrl;
+    if (originalCandidate && !originalMediaUrl && !originalCandidate.startsWith("data:image/svg+xml")) {
+      res.status(403).json({ error: "You can only use your own original media." });
+      return;
+    }
+    let thumbnailUrl = input.data.thumbnailUrl?.trim() || null;
     let mediaType = input.data.mediaType?.trim() || null;
-    if (mediaUrl) {
-      const userMediaPrefix = `/api/storage/objects/uploads/${authUser.id}/`;
-      if (!mediaUrl.startsWith(userMediaPrefix)) {
+    const validateOwnedMediaUrl = async (url: string | null): Promise<boolean> => {
+      if (!url) return true;
+      if (!url.startsWith(userMediaPrefix)) {
         res.status(403).json({ error: "You cannot use another user's media." });
-        return;
+        return false;
       }
+      try {
+        await getOwnedMediaFile(authUser.id, url.slice("/api/storage".length));
+        return true;
+      } catch {
+        res.status(400).json({ error: "Upload the media again before generating." });
+        return false;
+      }
+    };
+    if (!(await validateOwnedMediaUrl(mediaUrl))) return;
+    if (!(await validateOwnedMediaUrl(originalMediaUrl))) return;
+    if (mediaUrl) {
       const mediaPath = mediaUrl.slice("/api/storage".length);
       try {
         const media = await getOwnedMediaFile(authUser.id, mediaPath);
@@ -73,6 +105,62 @@ router.post("/posts/generate", async (req, res): Promise<void> => {
       } catch (error) {
         req.log.warn({ err: error, userId: authUser.id }, "Post media is invalid or unavailable");
         res.status(400).json({ error: "Upload the image or video again before generating." });
+        return;
+      }
+    }
+    if (thumbnailUrl) {
+      if (!(await validateOwnedMediaUrl(thumbnailUrl))) return;
+    } else if (mediaUrl) {
+      const objectPath = mediaUrl.slice("/api/storage".length);
+      const [asset] = await db
+        .select({ metadata: mediaAssetsTable.metadata })
+        .from(mediaAssetsTable)
+        .where(and(eq(mediaAssetsTable.userId, authUser.id), eq(mediaAssetsTable.objectPath, objectPath)))
+        .limit(1);
+      const savedThumbnail = asset?.metadata.thumbnailUrl;
+      if (typeof savedThumbnail === "string") thumbnailUrl = savedThumbnail;
+    }
+
+    let mediaAnalysis: string | null = null;
+    let aiAnalysis: string | null = null;
+    let visionFailed = false;
+    if (mediaUrl && mediaType) {
+      try {
+        const imageDataUrl = thumbnailUrl
+          ? await createVisionImageFromPrivateThumbnail(authUser.id, thumbnailUrl)
+          : await createVisionImageFromPrivateMedia(authUser.id, mediaUrl, mediaType);
+        const vision = await analyzeImage(imageDataUrl);
+        if (!vision.configured) {
+          visionFailed = true;
+          aiAnalysis = "Vision failed: OpenAI Vision is not configured.";
+          req.log.error({ userId: authUser.id }, "OpenAI Vision is not configured for media analysis");
+        } else {
+          mediaAnalysis = vision.data;
+          aiAnalysis = vision.data;
+        }
+      } catch (error) {
+        visionFailed = true;
+        aiAnalysis = `Vision failed: ${error instanceof Error ? error.message : String(error)}`.slice(0, 1200);
+        req.log.error({ err: error, userId: authUser.id }, "OpenAI Vision failed to analyze uploaded media");
+      }
+    }
+
+    if (input.data.replaceDraftId) {
+      const [retryOwner] = await db
+        .select({ userId: contentPiecesTable.userId, status: contentPiecesTable.status })
+        .from(contentPiecesTable)
+        .where(eq(contentPiecesTable.id, input.data.replaceDraftId))
+        .limit(1);
+      if (!retryOwner) {
+        res.status(404).json({ error: "Draft to retry was not found." });
+        return;
+      }
+      if (retryOwner.userId !== authUser.id) {
+        res.status(403).json({ error: "You cannot regenerate another user's draft." });
+        return;
+      }
+      if (!["DRAFT", "REVIEW"].includes(retryOwner.status)) {
+        res.status(409).json({ error: "Only a draft can be retried." });
         return;
       }
     }
@@ -90,11 +178,19 @@ router.post("/posts/generate", async (req, res): Promise<void> => {
         : null,
       businessName: user.businessName,
       location: user.location,
-      whatsappNumber: user.whatsappNumber,
+      whatsappNumber: user.whatsappNumber ?? user.phone,
+      website1: user.website1,
+      website2: user.website2,
       topic: input.data.topic.trim(),
       platforms: selectPostPlatforms(input.data.platforms, user.platforms),
       mediaUrl,
+      originalMediaUrl,
       mediaType,
+      thumbnailUrl,
+      mediaAnalysis,
+      visionFailed,
+      aiAnalysis,
+      replaceDraftId: input.data.replaceDraftId ?? undefined,
     });
     if (result.generationWarning) {
       req.log.error(
@@ -135,6 +231,12 @@ router.patch("/posts/:id", async (req, res): Promise<void> => {
       ctaText: contentPiecesTable.ctaText,
       title: contentPiecesTable.title,
       platforms: contentPiecesTable.platforms,
+      mediaUrl: contentPiecesTable.mediaUrl,
+      mediaType: contentPiecesTable.mediaType,
+      originalMediaUrl: contentPiecesTable.originalMediaUrl,
+      thumbnailUrl: contentPiecesTable.thumbnailUrl,
+      aiAnalysis: contentPiecesTable.aiAnalysis,
+      websiteLink: contentPiecesTable.websiteLink,
     })
     .from(contentPiecesTable)
     .where(eq(contentPiecesTable.id, params.data.id))
@@ -155,14 +257,23 @@ router.patch("/posts/:id", async (req, res): Promise<void> => {
     body.data.caption === undefined &&
     body.data.hashtags === undefined &&
     body.data.ctaText === undefined &&
-    body.data.platforms === undefined
+    body.data.platforms === undefined &&
+    body.data.mediaUrl === undefined &&
+    body.data.mediaType === undefined &&
+    body.data.originalMediaUrl === undefined &&
+    body.data.thumbnailUrl === undefined &&
+    body.data.websiteLink === undefined
   ) {
     res.status(400).json({ error: "Change the caption, hashtags, call to action, or platforms before saving." });
     return;
   }
 
   const [profile] = await db
-    .select({ platforms: usersTable.platforms })
+    .select({
+      platforms: usersTable.platforms,
+      whatsappNumber: usersTable.whatsappNumber,
+      phone: usersTable.phone,
+    })
     .from(usersTable)
     .where(eq(usersTable.id, authUser.id))
     .limit(1);
@@ -171,6 +282,33 @@ router.patch("/posts/:id", async (req, res): Promise<void> => {
   const ctaText = body.data.ctaText?.trim() ?? owner.ctaText ?? "";
   const platforms = selectPostPlatforms(body.data.platforms, profile?.platforms, owner.platforms);
   const quality = evaluatePostQuality(caption, hashtags, "REVIEW");
+  const userMediaPrefix = `/api/storage/objects/uploads/${authUser.id}/`;
+  const checkMediaUrl = async (url: string | null | undefined): Promise<boolean> => {
+    if (url == null) return true;
+    if (!url.startsWith(userMediaPrefix)) {
+      res.status(403).json({ error: "You cannot use another user's media." });
+      return false;
+    }
+    try {
+      await getOwnedMediaFile(authUser.id, url.slice("/api/storage".length));
+      return true;
+    } catch {
+      res.status(400).json({ error: "Upload the edited media again before saving." });
+      return false;
+    }
+  };
+  if (!(await checkMediaUrl(body.data.mediaUrl))) return;
+  if (!(await checkMediaUrl(body.data.originalMediaUrl))) return;
+  if (!(await checkMediaUrl(body.data.thumbnailUrl))) return;
+  let mediaType = body.data.mediaType ?? owner.mediaType;
+  if (body.data.mediaUrl) {
+    const media = await getOwnedMediaFile(
+      authUser.id,
+      body.data.mediaUrl.slice("/api/storage".length),
+    );
+    mediaType = media.contentType;
+  }
+  const mediaChanged = body.data.mediaUrl !== undefined;
 
   const [post] = await db
     .update(contentPiecesTable)
@@ -179,6 +317,13 @@ router.patch("/posts/:id", async (req, res): Promise<void> => {
       hashtags,
       ctaText,
       platforms,
+      mediaUrl: body.data.mediaUrl ?? owner.mediaUrl,
+      mediaType,
+      originalMediaUrl: body.data.originalMediaUrl ?? owner.originalMediaUrl ?? owner.mediaUrl,
+      thumbnailUrl: body.data.thumbnailUrl === undefined ? owner.thumbnailUrl : body.data.thumbnailUrl,
+      aiAnalysis: mediaChanged ? null : owner.aiAnalysis,
+      websiteLink: body.data.websiteLink === undefined ? owner.websiteLink : body.data.websiteLink,
+      whatsappCtaUrl: whatsappUrl(profile?.whatsappNumber ?? profile?.phone ?? null),
       status: "DRAFT",
       qualityStatus: "HUMAN_REVIEW",
       qualityScore: quality.score,
@@ -260,6 +405,10 @@ router.patch("/posts/:id/status", async (req, res): Promise<void> => {
     .where(eq(usersTable.id, authUser.id))
     .limit(1);
   const platforms = selectPostPlatforms(body.data.platforms, profile?.platforms, owner.platforms);
+  if (body.data.status === "APPROVED" && platforms.length === 0) {
+    res.status(400).json({ error: "Select at least one platform before confirming approval." });
+    return;
+  }
 
   const [post] = await db
     .update(contentPiecesTable)

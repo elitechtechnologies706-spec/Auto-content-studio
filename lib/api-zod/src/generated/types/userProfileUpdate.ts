@@ -15,6 +15,10 @@ export interface UserProfileUpdate {
   /** @nullable */
   location?: string | null;
   /** @nullable */
+  website1?: string | null;
+  /** @nullable */
+  website2?: string | null;
+  /** @nullable */
   logoUrl?: string | null;
   brandColors?: string[];
   platforms?: SocialPlatform[];

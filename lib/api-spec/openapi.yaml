@@ -491,7 +491,13 @@ components:
           type: ["string", "null"]
         businessName:
           type: ["string", "null"]
+        brandVoice:
+          type: ["string", "null"]
         location:
+          type: ["string", "null"]
+        website1:
+          type: ["string", "null"]
+        website2:
           type: ["string", "null"]
         logoUrl:
           type: ["string", "null"]
@@ -508,7 +514,7 @@ components:
         createdAt:
           type: string
           format: date-time
-      required: [id, phone, email, brandColors, platforms, timezone, createdAt]
+      required: [id, phone, email, brandVoice, website1, website2, brandColors, platforms, timezone, createdAt]
     UserProfileUpdate:
       type: object
       properties:
@@ -517,6 +523,10 @@ components:
         businessName:
           type: ["string", "null"]
         location:
+          type: ["string", "null"]
+        website1:
+          type: ["string", "null"]
+        website2:
           type: ["string", "null"]
         logoUrl:
           type: ["string", "null"]
@@ -553,6 +563,15 @@ components:
         mediaType:
           type: ["string", "null"]
           maxLength: 100
+        originalMediaUrl:
+          type: ["string", "null"]
+          maxLength: 12000
+        thumbnailUrl:
+          type: ["string", "null"]
+          maxLength: 12000
+        replaceDraftId:
+          type: ["string", "null"]
+          format: uuid
         platforms:
           type: array
           items:
@@ -577,6 +596,21 @@ components:
           type: string
           minLength: 2
           maxLength: 250
+        mediaUrl:
+          type: string
+          maxLength: 12000
+        originalMediaUrl:
+          type: ["string", "null"]
+          maxLength: 12000
+        mediaType:
+          type: ["string", "null"]
+          maxLength: 100
+        thumbnailUrl:
+          type: ["string", "null"]
+          maxLength: 12000
+        websiteLink:
+          type: ["string", "null"]
+          maxLength: 12000
         platforms:
           type: array
           items:
@@ -620,7 +654,13 @@ components:
           type: string
         mediaType:
           type: string
-      required: [mediaUrl, mediaType]
+        thumbnailUrl:
+          type: ["string", "null"]
+        durationSeconds:
+          type: ["number", "null"]
+        sizeBytes:
+          type: integer
+      required: [mediaUrl, mediaType, thumbnailUrl, durationSeconds, sizeBytes]
     PostStatusUpdate:
       type: object
       properties:
@@ -692,6 +732,14 @@ components:
           type: ["string", "null"]
         mediaType:
           type: ["string", "null"]
+        thumbnailUrl:
+          type: ["string", "null"]
+        originalMediaUrl:
+          type: ["string", "null"]
+        aiAnalysis:
+          type: ["string", "null"]
+        websiteLink:
+          type: ["string", "null"]
         qualityScore:
           type: ["integer", "null"]
         status:
@@ -713,7 +761,7 @@ components:
         createdAt:
           type: string
           format: date-time
-      required: [id, title, caption, hashtags, platforms, publishedPlatforms, ctaText, mediaUrl, mediaType, qualityScore, status, qualityStatus, qualityReport, whatsappCtaUrl, scheduledAt, createdAt]
+      required: [id, title, caption, hashtags, platforms, publishedPlatforms, ctaText, mediaUrl, mediaType, thumbnailUrl, originalMediaUrl, aiAnalysis, websiteLink, qualityScore, status, qualityStatus, qualityReport, whatsappCtaUrl, scheduledAt, createdAt]
     DashboardContent:
       type: object
       properties:

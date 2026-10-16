@@ -85,6 +85,26 @@ export async function createPrivateUpload(userId: string) {
   };
 }
 
+export async function savePrivateDerivedMedia(
+  userId: string,
+  bytes: Buffer,
+  contentType: string,
+): Promise<string> {
+  const objectName = `uploads/${userId}/${randomUUID()}`;
+  const storagePath = privateObjectPath(userId, objectName);
+  const [bucketName, ...pathParts] = storagePath.slice(1).split("/");
+  if (!bucketName || pathParts.length === 0) throw new Error("Invalid private storage path.");
+  const file = storage.bucket(bucketName).file(pathParts.join("/"));
+  await file.save(bytes, {
+    resumable: false,
+    metadata: {
+      contentType,
+      metadata: { ownerUserId: userId },
+    },
+  });
+  return `/api/storage/objects/${objectName}`;
+}
+
 export async function getOwnedMediaFile(userId: string, objectPath: string) {
   const file = getOwnedFile(userId, objectPath);
   const [exists] = await file.exists();
@@ -104,9 +124,7 @@ export async function completePrivateUpload(userId: string, objectPath: string) 
   if (!ALLOWED_MEDIA_TYPES.has(media.contentType)) {
     throw new Error("This file type is not supported.");
   }
-  const maxBytes = media.contentType.startsWith("video/")
-    ? 30 * 1024 * 1024
-    : 12 * 1024 * 1024;
+  const maxBytes = 100 * 1024 * 1024 - 1;
   if (media.size <= 0 || media.size > maxBytes) {
     throw new Error("The uploaded file has an invalid size.");
   }
@@ -114,6 +132,7 @@ export async function completePrivateUpload(userId: string, objectPath: string) 
   return {
     mediaUrl: `/api/storage${objectPath}`,
     mediaType: media.contentType,
+    sizeBytes: media.size,
   };
 }
 

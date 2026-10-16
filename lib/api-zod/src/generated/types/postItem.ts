@@ -25,6 +25,14 @@ export interface PostItem {
   /** @nullable */
   mediaType: string | null;
   /** @nullable */
+  thumbnailUrl: string | null;
+  /** @nullable */
+  originalMediaUrl: string | null;
+  /** @nullable */
+  aiAnalysis: string | null;
+  /** @nullable */
+  websiteLink: string | null;
+  /** @nullable */
   qualityScore: number | null;
   status: PostItemStatus;
   qualityStatus: PostItemQualityStatus;

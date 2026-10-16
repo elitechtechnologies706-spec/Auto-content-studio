@@ -1,4 +1,5 @@
 import { Router, type IRouter } from "express";
+import { db, mediaAssetsTable } from "@workspace/db";
 import {
   CompleteMediaUploadBody,
   CompleteMediaUploadResponse,
@@ -11,11 +12,12 @@ import {
   completePrivateUpload,
   createPrivateUpload,
   getOwnedMediaFile,
+  savePrivateDerivedMedia,
 } from "../lib/app-storage";
+import { prepareUploadedMedia } from "../lib/media-processing";
 
 const router: IRouter = Router();
-const MAX_IMAGE_BYTES = 12 * 1024 * 1024;
-const MAX_VIDEO_BYTES = 30 * 1024 * 1024;
+const MAX_UPLOAD_BYTES = 100 * 1024 * 1024 - 1;
 
 router.post("/storage/uploads/request-url", async (req, res): Promise<void> => {
   const user = await requireAuthenticatedUser(req, res);
@@ -26,14 +28,10 @@ router.post("/storage/uploads/request-url", async (req, res): Promise<void> => {
     res.status(400).json({ error: "Choose a supported image or video file." });
     return;
   }
-  const maxBytes = body.data.contentType.startsWith("video/")
-    ? MAX_VIDEO_BYTES
-    : MAX_IMAGE_BYTES;
+  const maxBytes = MAX_UPLOAD_BYTES;
   if (body.data.size > maxBytes) {
     res.status(400).json({
-      error: body.data.contentType.startsWith("video/")
-        ? "Videos must be 30 MB or smaller."
-        : "Images must be 12 MB or smaller.",
+      error: "Media files must be smaller than 100 MB.",
     });
     return;
   }
@@ -58,7 +56,34 @@ router.post("/storage/uploads/complete", async (req, res): Promise<void> => {
   }
   try {
     const result = await completePrivateUpload(user.id, body.data.objectPath);
-    res.json(CompleteMediaUploadResponse.parse(result));
+    let thumbnailUrl: string | null = null;
+    let durationSeconds: number | null = null;
+    let sizeBytes = result.sizeBytes;
+    try {
+      const prepared = await prepareUploadedMedia(user.id, body.data.objectPath, result.mediaType);
+      thumbnailUrl = await savePrivateDerivedMedia(user.id, prepared.thumbnailBytes, "image/jpeg");
+      durationSeconds = prepared.durationSeconds;
+      sizeBytes = prepared.sizeBytes;
+    } catch (previewError) {
+      req.log.warn(
+        { err: previewError, userId: user.id, objectPath: body.data.objectPath },
+        "Media was saved, but its thumbnail or duration could not be prepared",
+      );
+    }
+    await db.insert(mediaAssetsTable).values({
+      userId: user.id,
+      objectPath: body.data.objectPath,
+      mediaType: result.mediaType,
+      provider: "app_storage",
+      metadata: { thumbnailUrl, durationSeconds, sizeBytes },
+    });
+    res.json(CompleteMediaUploadResponse.parse({
+      mediaUrl: result.mediaUrl,
+      mediaType: result.mediaType,
+      thumbnailUrl,
+      durationSeconds,
+      sizeBytes,
+    }));
   } catch (error) {
     req.log.warn({ err: error, userId: user.id }, "Media upload could not be verified");
     res.status(400).json({ error: "The upload could not be verified. Please try again." });

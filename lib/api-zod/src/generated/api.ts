@@ -55,7 +55,10 @@ export const VerifyPhoneOtpResponse = zod.object({
   "email": zod.string().nullable(),
   "whatsappNumber": zod.string().nullish(),
   "businessName": zod.string().nullish(),
+  "brandVoice": zod.string().nullable(),
   "location": zod.string().nullish(),
+  "website1": zod.string().nullable(),
+  "website2": zod.string().nullable(),
   "logoUrl": zod.string().nullish(),
   "brandColors": zod.array(zod.string()),
   "platforms": zod.array(zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x'])),
@@ -108,7 +111,10 @@ export const SignInWithEmailResponse = zod.object({
   "email": zod.string().nullable(),
   "whatsappNumber": zod.string().nullish(),
   "businessName": zod.string().nullish(),
+  "brandVoice": zod.string().nullable(),
   "location": zod.string().nullish(),
+  "website1": zod.string().nullable(),
+  "website2": zod.string().nullable(),
   "logoUrl": zod.string().nullish(),
   "brandColors": zod.array(zod.string()),
   "platforms": zod.array(zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x'])),
@@ -142,7 +148,10 @@ export const CompleteGoogleSignInResponse = zod.object({
   "email": zod.string().nullable(),
   "whatsappNumber": zod.string().nullish(),
   "businessName": zod.string().nullish(),
+  "brandVoice": zod.string().nullable(),
   "location": zod.string().nullish(),
+  "website1": zod.string().nullable(),
+  "website2": zod.string().nullable(),
   "logoUrl": zod.string().nullish(),
   "brandColors": zod.array(zod.string()),
   "platforms": zod.array(zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x'])),
@@ -162,7 +171,10 @@ export const GetAuthSessionResponse = zod.object({
   "email": zod.string().nullable(),
   "whatsappNumber": zod.string().nullish(),
   "businessName": zod.string().nullish(),
+  "brandVoice": zod.string().nullable(),
   "location": zod.string().nullish(),
+  "website1": zod.string().nullable(),
+  "website2": zod.string().nullable(),
   "logoUrl": zod.string().nullish(),
   "brandColors": zod.array(zod.string()),
   "platforms": zod.array(zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x'])),
@@ -189,7 +201,10 @@ export const GetProfileResponse = zod.object({
   "email": zod.string().nullable(),
   "whatsappNumber": zod.string().nullish(),
   "businessName": zod.string().nullish(),
+  "brandVoice": zod.string().nullable(),
   "location": zod.string().nullish(),
+  "website1": zod.string().nullable(),
+  "website2": zod.string().nullable(),
   "logoUrl": zod.string().nullish(),
   "brandColors": zod.array(zod.string()),
   "platforms": zod.array(zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x'])),
@@ -205,6 +220,8 @@ export const UpdateProfileBody = zod.object({
   "whatsappNumber": zod.string().nullish(),
   "businessName": zod.string().nullish(),
   "location": zod.string().nullish(),
+  "website1": zod.string().nullish(),
+  "website2": zod.string().nullish(),
   "logoUrl": zod.string().nullish(),
   "brandColors": zod.array(zod.string()).optional(),
   "platforms": zod.array(zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x'])).optional(),
@@ -218,7 +235,10 @@ export const UpdateProfileResponse = zod.object({
   "email": zod.string().nullable(),
   "whatsappNumber": zod.string().nullish(),
   "businessName": zod.string().nullish(),
+  "brandVoice": zod.string().nullable(),
   "location": zod.string().nullish(),
+  "website1": zod.string().nullable(),
+  "website2": zod.string().nullable(),
   "logoUrl": zod.string().nullish(),
   "brandColors": zod.array(zod.string()),
   "platforms": zod.array(zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x'])),
@@ -282,6 +302,10 @@ export const GetDashboardContentResponse = zod.object({
   "ctaText": zod.string().nullable(),
   "mediaUrl": zod.string().nullable(),
   "mediaType": zod.string().nullable(),
+  "thumbnailUrl": zod.string().nullable(),
+  "originalMediaUrl": zod.string().nullable(),
+  "aiAnalysis": zod.string().nullable(),
+  "websiteLink": zod.string().nullable(),
   "qualityScore": zod.number().int().nullable(),
   "status": zod.enum(['DRAFT', 'AWAITING_APPROVAL', 'APPROVED', 'SCHEDULED', 'PUBLISHED', 'REJECTED', 'FAILED']),
   "qualityStatus": zod.enum(['READY', 'HUMAN_REVIEW', 'BLOCKED']),
@@ -304,12 +328,19 @@ export const generatePostBodyMediaUrlMax = 12000;
 
 export const generatePostBodyMediaTypeMax = 100;
 
+export const generatePostBodyOriginalMediaUrlMax = 12000;
+
+export const generatePostBodyThumbnailUrlMax = 12000;
+
 
 
 export const GeneratePostBody = zod.object({
   "topic": zod.string().min(generatePostBodyTopicMin).max(generatePostBodyTopicMax),
   "mediaUrl": zod.string().max(generatePostBodyMediaUrlMax).nullish(),
   "mediaType": zod.string().max(generatePostBodyMediaTypeMax).nullish(),
+  "originalMediaUrl": zod.string().max(generatePostBodyOriginalMediaUrlMax).nullish(),
+  "thumbnailUrl": zod.string().max(generatePostBodyThumbnailUrlMax).nullish(),
+  "replaceDraftId": zod.string().uuid().nullish(),
   "platforms": zod.array(zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x'])).optional()
 })
 
@@ -323,6 +354,10 @@ export const GeneratePostResponse = zod.object({
   "ctaText": zod.string().nullable(),
   "mediaUrl": zod.string().nullable(),
   "mediaType": zod.string().nullable(),
+  "thumbnailUrl": zod.string().nullable(),
+  "originalMediaUrl": zod.string().nullable(),
+  "aiAnalysis": zod.string().nullable(),
+  "websiteLink": zod.string().nullable(),
   "qualityScore": zod.number().int().nullable(),
   "status": zod.enum(['DRAFT', 'AWAITING_APPROVAL', 'APPROVED', 'SCHEDULED', 'PUBLISHED', 'REJECTED', 'FAILED']),
   "qualityStatus": zod.enum(['READY', 'HUMAN_REVIEW', 'BLOCKED']),
@@ -369,7 +404,10 @@ export const CompleteMediaUploadBody = zod.object({
 
 export const CompleteMediaUploadResponse = zod.object({
   "mediaUrl": zod.string(),
-  "mediaType": zod.string()
+  "mediaType": zod.string(),
+  "thumbnailUrl": zod.string().nullable(),
+  "durationSeconds": zod.number().nullable(),
+  "sizeBytes": zod.number().int()
 })
 
 
@@ -402,12 +440,27 @@ export const updatePostBodyHashtagsMax = 10;
 export const updatePostBodyCtaTextMin = 2;
 export const updatePostBodyCtaTextMax = 250;
 
+export const updatePostBodyMediaUrlMax = 12000;
+
+export const updatePostBodyOriginalMediaUrlMax = 12000;
+
+export const updatePostBodyMediaTypeMax = 100;
+
+export const updatePostBodyThumbnailUrlMax = 12000;
+
+export const updatePostBodyWebsiteLinkMax = 12000;
+
 
 
 export const UpdatePostBody = zod.object({
   "caption": zod.string().min(1).max(updatePostBodyCaptionMax).optional(),
   "hashtags": zod.array(zod.string().min(updatePostBodyHashtagsItemMin).max(updatePostBodyHashtagsItemMax)).min(updatePostBodyHashtagsMin).max(updatePostBodyHashtagsMax).optional(),
   "ctaText": zod.string().min(updatePostBodyCtaTextMin).max(updatePostBodyCtaTextMax).optional(),
+  "mediaUrl": zod.string().max(updatePostBodyMediaUrlMax).optional(),
+  "originalMediaUrl": zod.string().max(updatePostBodyOriginalMediaUrlMax).nullish(),
+  "mediaType": zod.string().max(updatePostBodyMediaTypeMax).nullish(),
+  "thumbnailUrl": zod.string().max(updatePostBodyThumbnailUrlMax).nullish(),
+  "websiteLink": zod.string().max(updatePostBodyWebsiteLinkMax).nullish(),
   "platforms": zod.array(zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x'])).optional()
 })
 
@@ -421,6 +474,10 @@ export const UpdatePostResponse = zod.object({
   "ctaText": zod.string().nullable(),
   "mediaUrl": zod.string().nullable(),
   "mediaType": zod.string().nullable(),
+  "thumbnailUrl": zod.string().nullable(),
+  "originalMediaUrl": zod.string().nullable(),
+  "aiAnalysis": zod.string().nullable(),
+  "websiteLink": zod.string().nullable(),
   "qualityScore": zod.number().int().nullable(),
   "status": zod.enum(['DRAFT', 'AWAITING_APPROVAL', 'APPROVED', 'SCHEDULED', 'PUBLISHED', 'REJECTED', 'FAILED']),
   "qualityStatus": zod.enum(['READY', 'HUMAN_REVIEW', 'BLOCKED']),
@@ -454,6 +511,10 @@ export const UpdatePostStatusResponse = zod.object({
   "ctaText": zod.string().nullable(),
   "mediaUrl": zod.string().nullable(),
   "mediaType": zod.string().nullable(),
+  "thumbnailUrl": zod.string().nullable(),
+  "originalMediaUrl": zod.string().nullable(),
+  "aiAnalysis": zod.string().nullable(),
+  "websiteLink": zod.string().nullable(),
   "qualityScore": zod.number().int().nullable(),
   "status": zod.enum(['DRAFT', 'AWAITING_APPROVAL', 'APPROVED', 'SCHEDULED', 'PUBLISHED', 'REJECTED', 'FAILED']),
   "qualityStatus": zod.enum(['READY', 'HUMAN_REVIEW', 'BLOCKED']),

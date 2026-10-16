@@ -1,0 +1,24 @@
+DO NOT CHANGE DESIGN/UI/COLORS. Rebuild Create flow to use real data, not fallback.
+
+CONTEXT: Client = Akol Francis, Location Kampala, WhatsApp 0773924299, Business = Bwindi cultural dance/tourism. Video = 0:17 cultural dance.
+
+1. DATABASE: Ensure posts table has: media_url (real storage URL), media_type, thumbnail_url, ai_analysis TEXT, caption TEXT, hashtags TEXT[], platforms TEXT[], status, scheduled_at TIMESTAMPTZ, whatsapp_link TEXT, website_link TEXT, client_id. Ensure clients has: brand_brain TEXT, voice TEXT, whatsapp, platforms[], website1, website2.
+
+2. UPLOAD: Use storage bucket, not blob. On upload: validate size <100MB, generate thumbnail (ffmpeg frame at 1s for video), show preview + duration + file size + Edit button BEFORE Generate. Save media_url immediately.
+
+3. AI PROMPT - USE THIS EXACT LOGIC:
+System: "You are Akol Francis's social media manager. Voice = [clients.voice]. Brand = [clients.brand_brain]."
+User: "Describe this media: [VISION DESCRIPTION]. Business: [name], Location: [location], Topic: [topic]. Write 1 engaging caption in first person as Akol, 120-180 chars, include location + CTA, then 8-12 hashtags from what you SEE not topic words. Include WhatsApp CTA + Website link."
+If Vision fails, log error to console + show Retry, but still save DRAFT with fallback that uses client name + location.
+
+4. EDITOR: Client-side trim/crop/text/filter using existing theme. On save, overwrite media_url, keep original_url. Must work offline, no API call.
+
+5. WHATSAPP + WEBSITE: Helper function formatUG(number): strip spaces, if starts with 0 -> 256 + rest, if starts with +256 -> remove +. Generate wa.me link and store it. Display as real <a href> button in Preview, Dashboard, Caption. Same for Website1/2.
+
+6. APPROVE: After Approve -> Platform Picker Modal (Instagram/Facebook/TikTok/LinkedIn/X) pre-checked from clients.platforms. Confirm -> get next slot 09:00/13:00/18:00 Africa/Kampala, set SCHEDULED, save platforms. No platform = do NOT schedule.
+
+7. PUBLISH QUEUE: Cron every 5 min, fetch SCHEDULED where scheduled_at <= now, ordered by scheduled_at ASC, publish ONE BY ONE, log each to analytics (platform, post_id, time, status). If no real API token, log PUBLISHED_SIMULATED but count as Published and show in Dashboard.
+
+8. VERIFY: Add debug log in Preview footer: "Vision: OK/FAIL | Brand voice: loaded/not loaded | Media URL: storage/blob | WhatsApp: wa.me/..." So we can see instantly what broke.
+
+TEST CHECKLIST: Upload Bwindi video -> Caption mentions drummers/sunset/green shirts -> WhatsApp button opens wa.me/256773924299 -> Approve -> Pick IG+FB -> Shows SCHEDULED 09:00 -> After reload, video still there.

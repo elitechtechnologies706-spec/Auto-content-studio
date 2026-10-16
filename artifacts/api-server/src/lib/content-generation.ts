@@ -1,4 +1,4 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { z } from "zod/v4";
 import {
   activityLogsTable,
@@ -44,7 +44,7 @@ const generatedPostSchema = z.object({
   caption: z.string().min(1).max(3000).nullable().optional(),
   hashtags: z.preprocess(
     (value) => Array.isArray(value) ? value : [],
-    z.array(z.string().min(1).max(50)).max(12),
+    z.array(z.string().min(1).max(50)).max(10),
   ),
   cta: z.string().min(1).max(250).nullable().optional(),
   quality: z.object({
@@ -71,12 +71,20 @@ const generatedPostSchema = z.object({
 type GeneratedPlan = z.infer<typeof planSchema>;
 type GeneratedPost = z.infer<typeof generatedPostSchema>;
 
-function whatsappUrl(phone: string | null): string | null {
-  if (!phone || !/^\+[1-9]\d{7,14}$/.test(phone.trim())) return null;
-  const digits = phone.replace(/\D/g, "");
-  return `https://wa.me/${digits}?text=${encodeURIComponent(
-    "Hello! Can I get more info on this?",
-  )}`;
+export function formatUG(number: string | null): string | null {
+  if (!number) return null;
+  let value = number.trim().replace(/[^\d+]/g, "");
+  if (!value) return null;
+  if (value.startsWith("+256")) value = value.slice(1);
+  else if (value.startsWith("0")) value = `256${value.slice(1)}`;
+  else if (value.startsWith("+")) value = value.slice(1);
+  if (!/^\d{8,15}$/.test(value)) return null;
+  return value;
+}
+
+export function whatsappUrl(number: string | null): string | null {
+  const formatted = formatUG(number);
+  return formatted ? `https://wa.me/${formatted}` : null;
 }
 
 function normalizeHashtags(tags: string[]): string[] {
@@ -103,6 +111,31 @@ export function hashtagsForTopic(tags: string[], topic: string): string[] {
     .filter((word) => word.length >= 3)
     .map((word) => `#${word}`);
   return normalizeHashtags([...tags, ...topicTags, ...FALLBACK_HASHTAGS]).slice(0, 10);
+}
+
+function fallbackHashtags(topic: string): string[] {
+  const topicTags = topic
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter((word) => word.length >= 3)
+    .map((word) => `#${word}`);
+  return normalizeHashtags([
+    ...topicTags,
+    "#KampalaBusiness",
+    "#UgandaBusiness",
+    "#LocalBusiness",
+    "#SmallBusiness",
+    "#Community",
+  ]).slice(0, 10);
+}
+
+function hashtagsFromVision(tags: string[], description: string, topic: string): string[] {
+  const visualWords = description
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter((word) => word.length >= 3)
+    .map((word) => `#${word}`);
+  const normalized = normalizeHashtags([...tags, ...visualWords]);
+  if (normalized.length >= 5) return normalized.slice(0, 10);
+  return normalizeHashtags([...normalized, ...fallbackHashtags(topic)]).slice(0, 10);
 }
 
 function topicPlaceholder(topic: string): string {
@@ -213,13 +246,21 @@ export async function generatePost(input: {
   businessName: string | null;
   location: string | null;
   whatsappNumber: string | null;
+  website1?: string | null;
+  website2?: string | null;
   topic: string;
   mediaUrl?: string | null;
+  originalMediaUrl?: string | null;
   mediaType?: string | null;
+  thumbnailUrl?: string | null;
+  mediaAnalysis?: string | null;
+  visionFailed?: boolean;
+  aiAnalysis?: string | null;
   platforms?: import("@workspace/db").SocialPlatform[];
   categoryHint?: string;
   contentPlanId?: string;
   planItemIndex?: number;
+  replaceDraftId?: string;
 }): Promise<{
   post: typeof contentPiecesTable.$inferSelect;
   generationWarning: string | null;
@@ -237,20 +278,28 @@ export async function generatePost(input: {
     audience: input.brandProfile?.audience ?? null,
     businessDescription: input.brandProfile?.businessDescription ?? null,
     location: input.brandProfile?.locationDetails ?? input.location,
+    website1: input.website1 ?? null,
+    website2: input.website2 ?? null,
   };
 
   let generated: GeneratedPost | null = null;
-  let generationWarning: string | null = null;
+  const generationWarnings: string[] = [];
+  if (input.visionFailed) {
+    generationWarnings.push(input.aiAnalysis || "OpenAI Vision could not analyze the uploaded media.");
+  }
+  const shouldGenerateWithTextModel = !input.visionFailed;
   try {
+    if (!shouldGenerateWithTextModel) throw new Error("Vision failed; saving a profile-based fallback draft.");
     const generatedResult = await generateStructured(
       [
-        "Write one clear, natural social caption for a small African business.",
-        "Use only supplied business facts and the topic. Do not invent prices, offers, products, certifications, locations, testimonials, or measurable results.",
-        hasBrandBrain
-          ? "Use the supplied Brand Brain together with the saved profile facts."
-          : "The Brand Brain is empty. Use only the saved profile facts and topic; do not infer a brand voice, audience, or other missing facts.",
-        "Return 5 to 10 separate, relevant hashtags. Return a short call to action. If a WhatsApp number is supplied, use that exact number and do not invent another.",
-        "Review your own output for grammar and fit with the supplied brand voice.",
+        `You are ${input.businessName?.trim() || "this business"}'s social media manager.`,
+        `Voice = ${input.brandBrain?.voice || input.brandProfile?.tone || "use a natural, warm local-business voice"}.`,
+        `Brand = ${input.brandBrain?.summary || input.brandProfile?.businessDescription || "Use only the saved business profile and supplied media."}.`,
+        "Write one engaging caption in first person as the business owner, 120–180 characters before the links.",
+        "Use the visible media description as the source for the caption and hashtags; hashtags must describe what is actually visible, not merely repeat the topic.",
+        "Include the saved location and a clear call to action. Do not invent people, actions, locations, offers, prices, products, or business facts.",
+        "Return 5 to 10 separate relevant hashtags, plus a short call to action.",
+        "Review grammar and fit with the saved brand voice.",
         "Set quality status to BLOCKED only for a clear policy or factual-risk issue; use HUMAN_REVIEW if grammar or brand fit is uncertain; otherwise READY.",
         "In quality, grammar and brandTone must each be exactly PASS or REVIEW. notes must be an array of short strings.",
         "Return valid JSON with category, caption, hashtags, cta, and quality {grammar, brandTone, status, notes}.",
@@ -258,10 +307,12 @@ export async function generatePost(input: {
       JSON.stringify({
         ...(hasBrandBrain ? { brandBrain: input.brandBrain } : {}),
         profile: profileFacts,
+        mediaDescription: input.mediaAnalysis,
         topic: input.topic,
         categoryHint: input.categoryHint ?? null,
-        whatsappNumber: input.whatsappNumber,
-        whatsappAvailable: Boolean(input.whatsappNumber),
+        whatsappNumber: formatUG(input.whatsappNumber),
+        whatsappAvailable: Boolean(formatUG(input.whatsappNumber)),
+        websites: [input.website1, input.website2].filter(Boolean),
       }),
       (value) => generatedPostSchema.parse(value),
     );
@@ -269,42 +320,54 @@ export async function generatePost(input: {
     if (generatedResult.configured) {
       generated = generatedResult.data;
     } else {
-      generationWarning = "OpenAI is not configured.";
+      generationWarnings.push("OpenAI is not configured.");
       logger.warn({ topic: input.topic }, "AI provider is not configured; saving a topic-based draft.");
     }
   } catch (error) {
-    logger.error({ err: error, topic: input.topic }, "AI generation failed; saving a topic-based draft.");
-    generationWarning =
-      error instanceof z.ZodError
-        ? error.issues
-            .map((issue) => `${issue.path.join(".") || "response"}: ${issue.message}`)
-            .join("; ")
-            .slice(0, 1200)
-        : (error instanceof Error ? error.message : String(error)).slice(0, 1200);
+    if (!input.visionFailed) {
+      logger.error({ err: error, topic: input.topic }, "AI generation failed; saving a profile-based fallback draft.");
+      generationWarnings.push(
+        error instanceof z.ZodError
+          ? error.issues
+              .map((issue) => `${issue.path.join(".") || "response"}: ${issue.message}`)
+              .join("; ")
+              .slice(0, 1200)
+          : (error instanceof Error ? error.message : String(error)).slice(0, 1200),
+      );
+    }
   }
 
-  const hashtags = hashtagsForTopic(generated?.hashtags ?? [], input.topic);
+  const hashtags = generated
+    ? hashtagsFromVision(generated.hashtags, input.mediaAnalysis || input.topic, input.topic)
+    : fallbackHashtags(input.topic);
   const ctaUrl = whatsappUrl(input.whatsappNumber);
+  const normalizedPhone = formatUG(input.whatsappNumber);
+  const websites = [input.website1, input.website2]
+    .map((url) => url?.trim())
+    .filter((url): url is string => Boolean(url && /^https?:\/\//i.test(url)));
+  const websiteLink = websites[0] ?? null;
   const generatedCta = generated?.cta?.trim();
-  const phone = input.whatsappNumber?.trim();
-  const ctaText = phone
-    ? generatedCta?.includes(phone)
-      ? generatedCta
-      : `WhatsApp us on ${phone} about ${input.topic.trim()}.`
-    : generatedCta || `DM us for more information about ${input.topic.trim()}.`;
+  const businessName = input.businessName?.trim() || "Your business";
+  const location = input.location?.trim() || "Kampala";
+  const phoneText = normalizedPhone || input.whatsappNumber?.trim() || "our business number";
+  const ctaText = ctaUrl
+    ? "Message on WhatsApp"
+    : generatedCta || `Contact ${businessName} for more information.`;
   const mediaUrl = input.mediaUrl?.trim() || topicPlaceholder(input.topic);
   const mediaType = input.mediaType?.trim() || "image/svg+xml";
-  const baseCaption = generated?.caption?.trim() || input.topic.trim();
-  const caption = ctaUrl
-    ? `${baseCaption}\n\nChat with us on WhatsApp: ${ctaUrl}`
-    : baseCaption;
+  const baseCaption = generated?.caption?.trim() ||
+    `${businessName} in ${location} - ${input.topic.trim()}. Message us on WhatsApp: ${phoneText}`;
+  const captionParts = [baseCaption];
+  if (ctaUrl && !baseCaption.includes(ctaUrl)) captionParts.push(`Message us on WhatsApp: ${ctaUrl}`);
+  if (websites.length) captionParts.push(`Website: ${websites.join(" · ")}`);
+  const caption = captionParts.join("\n\n");
   const qualityChecks = evaluatePostQuality(
     caption,
     hashtags,
     generated?.quality.brandTone ?? "REVIEW",
   );
-  const qualityStatus =
-    !generated
+  const qualityStatus: "READY" | "HUMAN_REVIEW" | "BLOCKED" =
+    !generated || input.visionFailed
       ? "HUMAN_REVIEW"
       : generated.quality.status === "BLOCKED"
         ? "BLOCKED"
@@ -314,50 +377,75 @@ export async function generatePost(input: {
             qualityChecks.notes.length > 0
           ? "HUMAN_REVIEW"
           : "READY";
+  const generationWarning = generationWarnings.length ? generationWarnings.join("; ").slice(0, 1200) : null;
   const qualityNotes = [
     ...(generated?.quality.notes ?? [
-      "AI generation failed; the requested topic was saved as the caption placeholder.",
-      `Generation error: ${generationWarning ?? "OpenAI is not configured."}`,
+      input.visionFailed
+        ? "Media analysis failed; saved a draft using the topic and business profile."
+        : "AI generation failed; saved a draft using the topic and business profile.",
+      ...(generationWarning ? [`Generation error: ${generationWarning}`] : []),
     ]),
     ...qualityChecks.notes,
   ].slice(0, 8);
 
   const post = await db.transaction(async (tx) => {
-    const [savedPost] = await tx
-      .insert(contentPiecesTable)
-      .values({
-        userId: input.userId,
-        contentPlanId: input.contentPlanId ?? null,
-        planItemIndex: input.planItemIndex ?? null,
-        title: input.topic.trim(),
-        contentType: "POST",
-        category: generated?.category || input.categoryHint || null,
-        caption,
-        hashtags,
-        platforms: input.platforms ?? [],
-        ctaText,
-        mediaUrl,
-        mediaType,
-        qualityScore: qualityChecks.score,
-        qualityStatus,
-        qualityReport: {
-          grammar: generated?.quality.grammar ?? "REVIEW",
-          brandTone: generated?.quality.brandTone ?? "REVIEW",
-          status: qualityStatus,
-          score: qualityChecks.score,
-          checks: qualityChecks.checks,
-          notes: qualityNotes,
-        },
-        whatsappCtaUrl: ctaUrl,
-        status: "DRAFT",
-      })
-      .returning();
+    const postValues = {
+      contentPlanId: input.contentPlanId ?? null,
+      planItemIndex: input.planItemIndex ?? null,
+      title: input.topic.trim(),
+      contentType: "POST",
+      category: generated?.category || input.categoryHint || null,
+      caption,
+      hashtags,
+      platforms: input.platforms ?? [],
+      originalMediaUrl: input.originalMediaUrl ?? (input.mediaUrl?.trim() || null),
+      ctaText,
+      mediaUrl,
+      mediaType,
+      thumbnailUrl: input.thumbnailUrl ?? null,
+      aiAnalysis: input.aiAnalysis ?? input.mediaAnalysis ?? null,
+      websiteLink,
+      qualityScore: qualityChecks.score,
+      qualityStatus,
+      qualityReport: {
+        grammar: generated?.quality.grammar ?? "REVIEW",
+        brandTone: generated?.quality.brandTone ?? "REVIEW",
+        status: qualityStatus,
+        score: qualityChecks.score,
+        checks: qualityChecks.checks,
+        notes: qualityNotes,
+      },
+      whatsappCtaUrl: ctaUrl,
+      status: "DRAFT" as const,
+      updatedAt: new Date(),
+    };
+    let savedPost: typeof contentPiecesTable.$inferSelect | undefined;
+    if (input.replaceDraftId) {
+      [savedPost] = await tx
+        .update(contentPiecesTable)
+        .set(postValues)
+        .where(
+          and(
+            eq(contentPiecesTable.id, input.replaceDraftId),
+            eq(contentPiecesTable.userId, input.userId),
+            inArray(contentPiecesTable.status, ["DRAFT", "REVIEW"]),
+          ),
+        )
+        .returning();
+    } else {
+      [savedPost] = await tx
+        .insert(contentPiecesTable)
+        .values({ ...postValues, userId: input.userId })
+        .returning();
+    }
     if (!savedPost) throw new Error("Generated post could not be saved.");
 
     await tx.insert(activityLogsTable).values({
       userId: input.userId,
-      action: "post_generated",
-      message: `A draft post was created for “${input.topic.trim()}”.`,
+      action: input.replaceDraftId ? "post_regenerated" : "post_generated",
+      message: input.replaceDraftId
+        ? `The draft for “${input.topic.trim()}” was regenerated.`
+        : `A draft post was created for “${input.topic.trim()}”.`,
     });
     return savedPost;
   });
@@ -417,6 +505,8 @@ export async function generateNextPlanPost(userId: string): Promise<boolean> {
       businessName: user.businessName,
       location: user.location,
       whatsappNumber: user.whatsappNumber,
+      website1: user.website1,
+      website2: user.website2,
       topic: item.topic,
       platforms: user.platforms,
       categoryHint: item.category,

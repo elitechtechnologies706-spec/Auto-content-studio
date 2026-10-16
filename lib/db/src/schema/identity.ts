@@ -43,6 +43,8 @@ export const usersTable = pgTable("users", {
   whatsappNumber: text("whatsapp_number"),
   businessName: text("business_name"),
   location: text("location"),
+  website1: text("website1"),
+  website2: text("website2"),
   logoUrl: text("logo_url"),
   brandColors: jsonb("brand_colors").$type<string[]>().notNull().default([]),
   platforms: jsonb("platforms").$type<SocialPlatform[]>().notNull().default([]),

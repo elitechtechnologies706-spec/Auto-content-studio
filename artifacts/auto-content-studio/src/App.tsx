@@ -24,6 +24,7 @@ import type { IconType } from 'react-icons';
 import { EmailPasswordForm } from '@/features/auth/email-password-form';
 import { GoogleOAuthCallback } from '@/features/auth/google-oauth-callback';
 import { ErrorBoundary } from '@/components/error-boundary';
+import { MediaEditor } from '@/components/media-editor';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import NotFound from '@/pages/not-found';
@@ -65,6 +66,26 @@ function PlatformPicker({ selected, onToggle }: { selected: SocialPlatform[]; on
       {label}
     </label>)}
   </div>;
+}
+
+function LinkifiedText({ text }: { text: string }) {
+  const parts = text.split(/(https?:\/\/[^\s]+)/g);
+  return <>{parts.map((part, index) => {
+    const match = part.match(/^(https?:\/\/[^\s]*?)([.,!?)]*)$/);
+    if (!match) return part;
+    return <span key={`${index}-${part}`}><a href={match[1]} target="_blank" rel="noopener noreferrer">{match[1]}</a>{match[2]}</span>;
+  })}</>;
+}
+
+function WhatsAppButton({ href }: { href: string | null }) {
+  if (!href) return null;
+  return <a className="btn btn-secondary" href={href} target="_blank" rel="noopener noreferrer" aria-label="Message on WhatsApp" data-testid="button-whatsapp-cta" style={{ display: 'inline-flex', alignItems: 'center', gap: 7, background: '#25D366', color: '#0F0F0F', borderColor: '#25D366' }}><MessageCircle size={14} /> Message on WhatsApp</a>;
+}
+
+function formatBytes(bytes: number | null) {
+  if (!bytes || bytes < 0) return '';
+  if (bytes < 1024 * 1024) return `${Math.ceil(bytes / 1024)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 function errorMessage(error: unknown, fallback: string) {
@@ -340,9 +361,12 @@ function ActivityList({ items }: { items: ActivityItem[] }) {
 
 function ContentWorkspacePanels({ content }: { content: { data: DashboardContentData | undefined; isLoading: boolean; isError: boolean; error: unknown; refetch: () => unknown } }) {
   const queryClient = useQueryClient();
+  const profile = useGetProfile({ query: { queryKey: getGetProfileQueryKey(), retry: false }, request: cookieRequest });
   const updatePost = useUpdatePost({ request: cookieRequest });
   const updateStatus = useUpdatePostStatus({ request: cookieRequest });
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [approvalPost, setApprovalPost] = useState<PostItem | null>(null);
+  const [approvalPlatforms, setApprovalPlatforms] = useState<SocialPlatform[]>([]);
   const [editCaption, setEditCaption] = useState('');
   const [editHashtags, setEditHashtags] = useState('');
   const [editCtaText, setEditCtaText] = useState('');
@@ -355,10 +379,29 @@ function ContentWorkspacePanels({ content }: { content: { data: DashboardContent
   const changeStatus = (post: PostItem, status: 'APPROVED' | 'REJECTED') => {
     setActionError('');
     if (status === 'REJECTED' && !window.confirm('Reject this post? It will stay in your workspace as rejected.')) return;
+    if (status === 'APPROVED') {
+      setApprovalPost(post);
+      setApprovalPlatforms(post.platforms.length ? post.platforms : profile.data?.platforms || []);
+      return;
+    }
     updateStatus.mutate({ id: post.id, data: { status } }, {
       onSuccess: invalidate,
       onError: (error) => setActionError(errorMessage(error, 'The post status could not be updated.')),
     });
+  };
+  const confirmApproval = () => {
+    if (!approvalPost || approvalPlatforms.length === 0) {
+      setActionError('Select at least one platform before confirming approval.');
+      return;
+    }
+    setActionError('');
+    updateStatus.mutate({ id: approvalPost.id, data: { status: 'APPROVED', platforms: approvalPlatforms } }, {
+      onSuccess: () => { setApprovalPost(null); invalidate(); },
+      onError: (error) => setActionError(errorMessage(error, 'The post could not be scheduled.')),
+    });
+  };
+  const toggleApprovalPlatform = (platform: SocialPlatform) => {
+    setApprovalPlatforms((current) => current.includes(platform) ? current.filter((item) => item !== platform) : [...current, platform]);
   };
   const saveEdit = () => {
     if (!editingId) return;
@@ -393,7 +436,7 @@ function ContentWorkspacePanels({ content }: { content: { data: DashboardContent
           <div className="activity-text">
             <p><strong>{post.title}</strong> <span className="activity-label">{post.status.replaceAll('_', ' ')}</span> <PlatformBadges platforms={post.status === 'PUBLISHED' ? post.publishedPlatforms : post.platforms} size={12} /></p>
             {post.mediaUrl && (post.mediaType?.startsWith('video/')
-              ? <video src={post.mediaUrl} controls playsInline style={{ display: 'block', width: '100%', maxWidth: 280, aspectRatio: '4 / 5', objectFit: 'cover', borderRadius: 9, margin: '8px 0' }} />
+              ? <video src={post.mediaUrl} poster={post.thumbnailUrl || undefined} controls playsInline style={{ display: 'block', width: '100%', maxWidth: 280, aspectRatio: '4 / 5', objectFit: 'cover', borderRadius: 9, margin: '8px 0' }} />
               : <img src={post.mediaUrl} alt={`Media for ${post.title}`} loading="lazy" style={{ display: 'block', width: '100%', maxWidth: 280, aspectRatio: '4 / 5', objectFit: 'cover', borderRadius: 9, margin: '8px 0' }} />)}
             {isEditing ? <>
               <label className="setting-help" htmlFor={`edit-caption-${post.id}`}>Caption</label>
@@ -403,14 +446,15 @@ function ContentWorkspacePanels({ content }: { content: { data: DashboardContent
               <label className="setting-help" htmlFor={`edit-cta-${post.id}`}>Call to action</label>
               <input id={`edit-cta-${post.id}`} className="field" value={editCtaText} onChange={(event) => setEditCtaText(event.target.value)} maxLength={250} />
             </> : <>
-              <p>{post.caption || 'No caption saved.'}</p>
+              <p style={{ whiteSpace: 'pre-wrap' }}><LinkifiedText text={post.caption || 'No caption saved.'} /></p>
               {post.hashtags.length > 0 && <p className="setting-help" style={{ color: '#b8a8ff' }}>{post.hashtags.join(' ')}</p>}
               {post.ctaText && <p className="setting-help">{post.whatsappCtaUrl ? <a href={post.whatsappCtaUrl} target="_blank" rel="noreferrer">{post.ctaText}</a> : post.ctaText}</p>}
             </>}
             <time>Quality: {post.qualityStatus.replaceAll('_', ' ')} · {post.qualityScore ?? 0}/100 · {relativeTime(post.createdAt)}</time>
             {post.status === 'SCHEDULED' && post.scheduledAt && <time>Scheduled for {new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Kampala' }).format(new Date(post.scheduledAt))} EAT.</time>}
             {Array.isArray(notes) && notes.length > 0 && <div className="setting-help">{notes.filter((note): note is string => typeof note === 'string').join(' · ')}</div>}
-            {post.whatsappCtaUrl && <div className="setting-help"><a href={post.whatsappCtaUrl} target="_blank" rel="noreferrer">WhatsApp call to action</a></div>}
+            {post.websiteLink && <div className="setting-help"><a href={post.websiteLink} target="_blank" rel="noopener noreferrer">{post.websiteLink}</a></div>}
+            {post.whatsappCtaUrl && <div style={{ marginTop: 8 }}><WhatsAppButton href={post.whatsappCtaUrl} /></div>}
             {isEditing ? <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 9 }}><button className="btn btn-primary" type="button" disabled={updatePost.isPending || !editCaption.trim() || editHashtags.split(/[,\n\s]+/).filter(Boolean).length < 5 || editHashtags.split(/[,\n\s]+/).filter(Boolean).length > 10 || !editCtaText.trim()} onClick={saveEdit}>Save edit <Check size={13} /></button><button className="btn btn-secondary" type="button" onClick={() => { setEditingId(null); setEditCaption(''); setEditHashtags(''); setEditCtaText(''); }}>Cancel</button></div> : canReview && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 9 }}>
               <button className="btn btn-primary" type="button" disabled={updateStatus.isPending || post.qualityStatus === 'BLOCKED'} onClick={() => changeStatus(post, 'APPROVED')}>Approve <Check size={13} /></button>
                <button className="btn btn-secondary" type="button" onClick={() => { setEditingId(post.id); setEditCaption(post.caption || ''); setEditHashtags(post.hashtags.join(' ')); setEditCtaText(post.ctaText || ''); }}>Edit</button>
@@ -419,7 +463,18 @@ function ContentWorkspacePanels({ content }: { content: { data: DashboardContent
           </div>
         </article>;
       })}</div> : <div className="empty-state"><div><span className="empty-mark"><FileText size={16} /></span><strong>No posts yet.</strong><br />Create a draft to see it here for review.</div></div>}
-    </section>
+   </section>
+    {approvalPost && <div role="dialog" aria-modal="true" aria-labelledby="dashboard-approval-title" data-testid="dialog-dashboard-platform-picker" style={{ position: 'fixed', inset: 0, zIndex: 900, display: 'grid', placeItems: 'center', padding: 16, background: 'rgba(0,0,0,.76)' }}>
+      <section className="settings-card" style={{ width: 'min(520px, 100%)' }}>
+        <div className="panel-head"><h2 id="dashboard-approval-title">Choose platforms</h2><button className="btn btn-quiet" type="button" onClick={() => setApprovalPost(null)}>Cancel</button></div>
+        <p className="subcopy">Select where “{approvalPost.title}” should be scheduled. The next available 09:00, 13:00, or 18:00 Kampala slot will be assigned after confirmation.</p>
+        <PlatformPicker selected={approvalPlatforms} onToggle={toggleApprovalPlatform} />
+        {approvalPlatforms.length === 0 && <p className="form-error" role="alert">Select at least one platform. The post will not be scheduled without a destination.</p>}
+        <div className="settings-actions" style={{ marginTop: 16 }}>
+          <button className="btn btn-primary" type="button" onClick={confirmApproval} disabled={updateStatus.isPending || approvalPlatforms.length === 0} data-testid="button-confirm-dashboard-approval">{updateStatus.isPending ? 'Scheduling…' : 'Confirm approval'}</button>
+        </div>
+      </section>
+    </div>}
   </>;
 }
 
@@ -428,7 +483,7 @@ function SettingsContent() {
   const profile = useGetProfile({ query: { queryKey: getGetProfileQueryKey(), enabled: !!session.data?.user, retry: false }, request: cookieRequest });
   const update = useUpdateProfile({ request: cookieRequest });
   const queryClient = useQueryClient();
-  const [form, setForm] = useState({ businessName: '', whatsappNumber: '', location: '', logoUrl: '', timezone: 'Africa/Kampala', brandColors: [paletteOptions[0], paletteOptions[1]] as string[], platforms: [] as SocialPlatform[] });
+  const [form, setForm] = useState({ businessName: '', whatsappNumber: '', location: '', website1: '', website2: '', logoUrl: '', timezone: 'Africa/Kampala', brandColors: [paletteOptions[0], paletteOptions[1]] as string[], platforms: [] as SocialPlatform[] });
   const [saved, setSaved] = useState('');
   const initializedId = useRef<string | null>(null);
 
@@ -436,7 +491,7 @@ function SettingsContent() {
     const data = profile.data;
     if (data && initializedId.current !== data.id) {
       initializedId.current = data.id;
-       setForm({ businessName: data.businessName || '', whatsappNumber: data.whatsappNumber || '', location: data.location || '', logoUrl: data.logoUrl || '', timezone: data.timezone || 'Africa/Kampala', brandColors: data.brandColors?.length ? data.brandColors : [paletteOptions[0], paletteOptions[1]], platforms: data.platforms || [] });
+       setForm({ businessName: data.businessName || '', whatsappNumber: data.whatsappNumber || data.phone || '', location: data.location || '', website1: data.website1 || '', website2: data.website2 || '', logoUrl: data.logoUrl || '', timezone: data.timezone || 'Africa/Kampala', brandColors: data.brandColors?.length ? data.brandColors : [paletteOptions[0], paletteOptions[1]], platforms: data.platforms || [] });
     }
   }, [profile.data]);
 
@@ -464,6 +519,8 @@ function SettingsContent() {
       businessName: form.businessName.trim() || null,
       whatsappNumber: form.whatsappNumber.trim() || null,
       location: form.location.trim() || null,
+      website1: form.website1.trim() || null,
+      website2: form.website2.trim() || null,
       logoUrl: form.logoUrl.trim() || null,
       timezone: form.timezone,
       brandColors: form.brandColors,
@@ -489,6 +546,8 @@ function SettingsContent() {
           <div className="setting-field full"><label htmlFor="logo-url">Logo URL <span style={{ color: '#77747d', fontWeight: 500 }}>· optional</span></label><input className="field" id="logo-url" type="url" value={form.logoUrl} onChange={(event) => setField('logoUrl', event.target.value)} placeholder="https://yourwebsite.ug/your-logo.png" data-testid="input-logo-url" /><span className="setting-help">A link to your business logo, if you have one online.</span></div>
           <div className="setting-field"><label htmlFor="whatsapp-number">WhatsApp number</label><input className="field" id="whatsapp-number" type="tel" value={form.whatsappNumber} onChange={(event) => setField('whatsappNumber', event.target.value)} placeholder="+256 7XX XXX XXX" data-testid="input-whatsapp-number" /><span className="setting-help">The number customers use to reach your business.</span></div>
           <div className="setting-field"><label htmlFor="business-location">Location</label><input className="field" id="business-location" value={form.location} onChange={(event) => setField('location', event.target.value)} placeholder="e.g. Ntinda, Kampala" data-testid="input-business-location" /></div>
+           <div className="setting-field"><label htmlFor="website-one">Website 1</label><input className="field" id="website-one" type="url" value={form.website1} onChange={(event) => setField('website1', event.target.value)} placeholder="https://yourbusiness.ug" data-testid="input-website-one" /></div>
+           <div className="setting-field"><label htmlFor="website-two">Website 2</label><input className="field" id="website-two" type="url" value={form.website2} onChange={(event) => setField('website2', event.target.value)} placeholder="https://booking.yourbusiness.ug" data-testid="input-website-two" /></div>
           <div className="setting-field"><label htmlFor="timezone">Time zone</label><select className="field" id="timezone" value={form.timezone} onChange={(event) => setField('timezone', event.target.value)} data-testid="select-timezone"><option value="Africa/Kampala">East Africa Time · Kampala</option><option value="Africa/Nairobi">East Africa Time · Nairobi</option><option value="Africa/Lagos">West Africa Time · Lagos</option><option value="Africa/Accra">Greenwich Mean Time · Accra</option><option value="Africa/Johannesburg">South Africa Standard Time · Johannesburg</option><option value="UTC">Coordinated Universal Time</option></select></div>
           <div className="setting-field"><label>Brand colours</label><div className="color-row">{paletteOptions.map((color) => <button className={`color-chip${form.brandColors.includes(color) ? ' selected' : ''}`} style={{ background: color }} type="button" title={`${color}${form.brandColors.includes(color) ? ', selected' : ''}`} aria-label={`Toggle brand colour ${color}`} aria-pressed={form.brandColors.includes(color)} onClick={() => toggleColor(color)} key={color} data-testid={`color-${color.slice(1).toLowerCase()}`} />)}</div><span className="setting-help">{selectedCount ? `${selectedCount} colours selected` : 'Choose any colours that feel like your brand.'}</span></div>
           <div className="setting-field full"><label>My Platforms</label><PlatformPicker selected={form.platforms} onToggle={togglePlatform} /><span className="setting-help">Choose where your approved posts should be shared. You can change destinations for each post.</span></div>
@@ -519,6 +578,14 @@ function CreatePostContent() {
   const [uploading, setUploading] = useState(false);
   const [mediaUrl, setMediaUrl] = useState<string | null>(null);
   const [mediaType, setMediaType] = useState<string | null>(null);
+  const [originalMediaUrl, setOriginalMediaUrl] = useState<string | null>(null);
+  const [thumbnailUrl, setThumbnailUrl] = useState<string | null>(null);
+  const [mediaSizeBytes, setMediaSizeBytes] = useState<number | null>(null);
+  const [durationSeconds, setDurationSeconds] = useState<number | null>(null);
+  const [mediaName, setMediaName] = useState('');
+  const [mediaEditorOpen, setMediaEditorOpen] = useState(false);
+  const [platformPickerOpen, setPlatformPickerOpen] = useState(false);
+  const [generationWarning, setGenerationWarning] = useState('');
   const [captionDraft, setCaptionDraft] = useState('');
   const [hashtagsDraft, setHashtagsDraft] = useState('');
   const [ctaDraft, setCtaDraft] = useState('');
@@ -538,61 +605,96 @@ function CreatePostContent() {
     void queryClient.invalidateQueries({ queryKey: getGetDashboardActivityQueryKey() });
   };
 
-  const uploadMedia = async (file: File) => {
+  const storeMedia = async (file: Blob, fileName: string, contentType: string, edited = false) => {
     setError('');
     setUploadMessage('');
-    setPost(null);
-    const allowed = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'video/mp4', 'video/webm']);
-    if (!allowed.has(file.type)) {
-      setUploadMessage('Choose a JPG, PNG, WebP, GIF, MP4, or WebM file.');
-      return;
+    if (!new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'video/mp4', 'video/webm']).has(contentType)) {
+      throw new Error('Choose a JPG, PNG, WebP, GIF, MP4, or WebM file.');
     }
-    const maxBytes = file.type.startsWith('video/') ? 30 * 1024 * 1024 : 12 * 1024 * 1024;
-    if (file.size > maxBytes) {
-      setUploadMessage(file.type.startsWith('video/') ? 'Videos must be 30 MB or smaller.' : 'Images must be 12 MB or smaller.');
-      return;
-    }
+    if (file.size >= 100 * 1024 * 1024) throw new Error('Media files must be smaller than 100 MB.');
 
     setUploading(true);
     try {
       const signed = await requestUpload.mutateAsync({
-        data: { name: file.name, size: file.size, contentType: file.type },
+        data: { name: fileName, size: file.size, contentType },
       });
       const uploaded = await fetch(signed.uploadURL, {
         method: 'PUT',
-        headers: { 'Content-Type': file.type },
+        headers: { 'Content-Type': contentType },
         body: file,
       });
       if (!uploaded.ok) throw new Error(`Storage upload failed (${uploaded.status}).`);
       const completed = await completeUpload.mutateAsync({ data: { objectPath: signed.objectPath } });
+      const nextOriginalUrl = edited ? (originalMediaUrl || mediaUrl || completed.mediaUrl) : completed.mediaUrl;
+      let savedPost = post;
+      if (post) {
+        savedPost = await updatePost.mutateAsync({
+          id: post.id,
+          data: {
+            mediaUrl: completed.mediaUrl,
+            mediaType: completed.mediaType,
+            originalMediaUrl: nextOriginalUrl,
+            thumbnailUrl: completed.thumbnailUrl,
+          },
+        });
+        setPost(savedPost);
+      }
       setMediaUrl(completed.mediaUrl);
       setMediaType(completed.mediaType);
-      setUploadMessage(`${file.name} uploaded.`);
+      setOriginalMediaUrl(nextOriginalUrl);
+      setThumbnailUrl(completed.thumbnailUrl);
+      setMediaSizeBytes(completed.sizeBytes);
+      setDurationSeconds(completed.durationSeconds);
+      setMediaName(fileName);
+      setUploadMessage(`${fileName} ${edited ? 'edited and saved' : 'uploaded'}.`);
+      invalidate();
+      return completed;
     } catch (uploadError) {
-      setUploadMessage(errorMessage(uploadError, 'The media could not be uploaded.'));
+      const message = errorMessage(uploadError, 'The media could not be uploaded.');
+      setUploadMessage(message);
+      throw new Error(message);
     } finally {
       setUploading(false);
     }
   };
 
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
+  const uploadMedia = async (file: File) => {
+    const allowed = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'video/mp4', 'video/webm']);
+    if (!allowed.has(file.type)) {
+      setUploadMessage('Choose a JPG, PNG, WebP, GIF, MP4, or WebM file.');
+      return;
+    }
+    try {
+      await storeMedia(file, file.name, file.type);
+    } catch {
+      // The upload error is shown inline and the previous media stays selected.
+    }
+  };
+
+  const generateDraft = (replaceDraftId?: string) => {
     setError('');
-    setPost(null);
-    generate.mutate({ data: { topic: topic.trim(), mediaUrl, mediaType, platforms: selectedPlatforms } }, {
+    generate.mutate({ data: { topic: topic.trim(), mediaUrl, originalMediaUrl, mediaType, thumbnailUrl, platforms: selectedPlatforms, replaceDraftId: replaceDraftId ?? null } }, {
       onSuccess: (result) => {
         setPost(result);
+        setMediaUrl(result.mediaUrl || mediaUrl);
+        setMediaType(result.mediaType || mediaType);
+        setOriginalMediaUrl(result.originalMediaUrl || originalMediaUrl);
+        setThumbnailUrl(result.thumbnailUrl || thumbnailUrl);
         setSelectedPlatforms(result.platforms);
         setCaptionDraft(result.caption || '');
         setHashtagsDraft(result.hashtags.join(' '));
         setCtaDraft(result.ctaText || '');
-        setError(result.generationWarning
-          ? `Draft saved with your topic as the caption placeholder. AI error: ${result.generationWarning}`
-          : '');
+        setGenerationWarning(result.generationWarning || '');
+        setError(result.generationWarning ? `Draft saved with fallback content. ${result.generationWarning}` : '');
         invalidate();
       },
-      onError: (reason) => setError(errorMessage(reason, 'The draft could not be saved.')),
+      onError: (reason) => setError(errorMessage(reason, 'The draft request failed.')),
     });
+  };
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    generateDraft();
   };
 
   const savePreview = () => {
@@ -618,6 +720,11 @@ function CreatePostContent() {
   const changePostStatus = (status: 'APPROVED' | 'REJECTED') => {
     if (!post) return;
     if (status === 'REJECTED' && !window.confirm('Reject this post? It will stay in your workspace as rejected.')) return;
+    if (status === 'APPROVED') {
+      setPlatformPickerOpen(true);
+      setSelectedPlatforms((current) => current.length ? current : profile.data?.platforms || []);
+      return;
+    }
     updateStatus.mutate({ id: post.id, data: { status, platforms: selectedPlatforms } }, {
       onSuccess: (updated) => {
         setPost(updated);
@@ -626,6 +733,23 @@ function CreatePostContent() {
         invalidate();
       },
       onError: (reason) => setError(errorMessage(reason, 'The post status could not be updated.')),
+    });
+  };
+
+  const confirmApproval = () => {
+    if (!post || selectedPlatforms.length === 0) {
+      setError('Select at least one platform before confirming approval.');
+      return;
+    }
+    updateStatus.mutate({ id: post.id, data: { status: 'APPROVED', platforms: selectedPlatforms } }, {
+      onSuccess: (updated) => {
+        setPost(updated);
+        setSelectedPlatforms(updated.platforms);
+        setPlatformPickerOpen(false);
+        setError('');
+        invalidate();
+      },
+      onError: (reason) => setError(errorMessage(reason, 'The post could not be scheduled.')),
     });
   };
 
@@ -660,9 +784,19 @@ function CreatePostContent() {
               <ImagePlus size={14} /> {uploading ? 'Uploading media…' : mediaUrl ? 'Replace media' : 'Upload image or video'}
             </button>
             <span className="setting-help">{uploadMessage || (mediaUrl ? 'Your upload is private to this account.' : 'No upload? A topic-based image will be used.')}</span>
+            {mediaUrl && <div style={{ marginTop: 10, padding: 10, border: '1px solid #34323a', borderRadius: 10 }}>
+              {mediaType?.startsWith('video/')
+                ? <video src={mediaUrl} poster={thumbnailUrl || undefined} controls playsInline style={{ display: 'block', width: '100%', maxWidth: 300, maxHeight: 220, objectFit: 'contain', background: '#111', borderRadius: 8 }} />
+                : <img src={thumbnailUrl || mediaUrl} alt="Uploaded media preview" style={{ display: 'block', width: '100%', maxWidth: 300, maxHeight: 220, objectFit: 'contain', background: '#111', borderRadius: 8 }} />}
+              <div className="setting-help" style={{ marginTop: 8 }}>{mediaName || 'Uploaded media'}{mediaSizeBytes ? ` · ${formatBytes(mediaSizeBytes)}` : ''}{durationSeconds ? ` · ${durationSeconds.toFixed(1)} sec` : ''}</div>
+              {mediaUrl.startsWith('/api/storage/objects/uploads/') && <button className="btn btn-secondary" type="button" disabled={uploading} onClick={() => setMediaEditorOpen(true)} style={{ marginTop: 8 }} data-testid="button-edit-uploaded-media">Edit media</button>}
+            </div>}
           </div>
         </div>
-        <div className="settings-actions"><button className="btn btn-primary" type="submit" disabled={generate.isPending || topic.trim().length < 3} data-testid="button-generate-post">{generate.isPending ? 'Generating draft…' : 'Generate draft'} <WandSparkles size={14} /></button></div>
+        <div className="settings-actions">
+          {generationWarning && post && <button className="btn btn-secondary" type="button" disabled={generate.isPending} onClick={() => generateDraft(post.id)} data-testid="button-retry-generation">{generate.isPending ? 'Retrying…' : 'Retry AI'}</button>}
+          <button className="btn btn-primary" type="submit" disabled={generate.isPending || topic.trim().length < 3} data-testid="button-generate-post">{generate.isPending ? 'Generating draft…' : 'Generate draft'} <WandSparkles size={14} /></button>
+        </div>
       </form>
       <aside className="settings-aside">
         <article className="identity-card"><span className="identity-icon"><ShieldCheck size={18} /></span><h3>You stay in control</h3><p>Generated posts are saved as drafts. Review the caption, quality notes, and WhatsApp link on your dashboard before approving.</p></article>
@@ -675,12 +809,14 @@ function CreatePostContent() {
               <div><strong style={{ fontSize: 11 }}>{profile.data?.businessName || 'Your business'}</strong><div className="setting-help">{profile.data?.location || 'Local business'}</div></div>
               <span className="activity-label" style={{ marginLeft: 'auto' }}>{post.status.replaceAll('_', ' ')}</span>
             </div>
-            {post.mediaType?.startsWith('video/') ? <video src={post.mediaUrl || undefined} controls playsInline style={{ display: 'block', width: '100%', aspectRatio: '4 / 5', objectFit: 'cover', background: '#111' }} /> : <img src={post.mediaUrl || undefined} alt={`Post image for ${post.title}`} style={{ display: 'block', width: '100%', aspectRatio: '4 / 5', objectFit: 'cover', background: '#17161b' }} />}
+             {post.mediaType?.startsWith('video/') ? <video src={post.mediaUrl || undefined} poster={post.thumbnailUrl || undefined} controls playsInline style={{ display: 'block', width: '100%', aspectRatio: '4 / 5', objectFit: 'cover', background: '#111' }} /> : <img src={post.thumbnailUrl || post.mediaUrl || undefined} alt={`Post image for ${post.title}`} style={{ display: 'block', width: '100%', aspectRatio: '4 / 5', objectFit: 'cover', background: '#17161b' }} />}
             <div style={{ padding: '10px 12px' }}>
               <div aria-hidden="true" style={{ fontSize: 19, letterSpacing: 8, marginBottom: 7 }}>♡ ◯ ↗</div>
-              <p style={{ margin: '0 0 6px', whiteSpace: 'pre-wrap', fontSize: 12 }}><strong>{profile.data?.businessName || 'Your business'}</strong> {previewCaption}</p>
+               <p style={{ margin: '0 0 6px', whiteSpace: 'pre-wrap', fontSize: 12 }}><strong>{profile.data?.businessName || 'Your business'}</strong> <LinkifiedText text={previewCaption} /></p>
               <p style={{ margin: '0 0 8px', color: '#b8a8ff', fontSize: 11 }}>{previewTags.join(' ')}</p>
-              {post.whatsappCtaUrl ? <a href={post.whatsappCtaUrl} target="_blank" rel="noreferrer" className="text-link">{ctaDraft}</a> : <span className="text-link">{ctaDraft}</span>}
+               {post.websiteLink && <a href={post.websiteLink} target="_blank" rel="noopener noreferrer" className="setting-help" style={{ display: 'block', marginBottom: 8 }}>{post.websiteLink}</a>}
+               <WhatsAppButton href={post.whatsappCtaUrl} />
+               {ctaDraft && !post.whatsappCtaUrl && <span className="text-link">{ctaDraft}</span>}
             </div>
           </div>
           {post.status === 'SCHEDULED' && post.scheduledAt && <p className="setting-help" role="status">Scheduled for {new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Kampala' }).format(new Date(post.scheduledAt))} EAT.</p>}
@@ -690,7 +826,10 @@ function CreatePostContent() {
             <div className="setting-field full"><label htmlFor="preview-hashtags">Hashtags · 5–10</label><textarea className="field" id="preview-hashtags" value={hashtagsDraft} onChange={(event) => setHashtagsDraft(event.target.value)} rows={2} style={{ height: 'auto', minHeight: 56, padding: 12, lineHeight: 1.5 }} /></div>
             <div className="setting-field full"><label htmlFor="preview-cta">Call to action</label><input className="field" id="preview-cta" value={ctaDraft} onChange={(event) => setCtaDraft(event.target.value)} maxLength={250} /></div>
           </div>
-          {Array.isArray(post.qualityReport.notes) && post.qualityReport.notes.length > 0 && <div className="setting-help">{post.qualityReport.notes.filter((note): note is string => typeof note === 'string').join(' · ')}</div>}
+           {post.aiAnalysis && !post.aiAnalysis.startsWith('Vision failed:') && <div className="setting-help" style={{ marginTop: 8 }}><strong>Media description:</strong> {post.aiAnalysis}</div>}
+           {Array.isArray(post.qualityReport.notes) && post.qualityReport.notes.length > 0 && <div className="setting-help">{post.qualityReport.notes.filter((note): note is string => typeof note === 'string').join(' · ')}</div>}
+           <div className="setting-help" data-testid="text-generation-debug">Vision: {post.aiAnalysis && !post.aiAnalysis.startsWith('Vision failed:') ? 'OK' : 'FAIL'} | Brand voice: {profile.data?.brandVoice ? 'loaded' : 'not loaded'} | Media URL: {(post.mediaUrl || '').startsWith('/api/storage') ? 'storage' : (post.mediaUrl || '').startsWith('blob:') ? 'blob' : 'generated'} | WhatsApp: {post.whatsappCtaUrl?.replace(/^https?:\/\//, '') || 'not set'}</div>
+           {generationWarning && <div className="form-error" role="alert" data-testid="status-generation-warning">{generationWarning}</div>}
           <div className="settings-actions" style={{ flexWrap: 'wrap' }}>
             <button className="btn btn-secondary" type="button" disabled={!canReview || updatePost.isPending || previewTags.length < 5 || previewTags.length > 10 || !captionDraft.trim() || !ctaDraft.trim()} onClick={savePreview} data-testid="button-save-preview">Save edits <Check size={13} /></button>
             <button className="btn btn-primary" type="button" disabled={!canReview || updateStatus.isPending || updatePost.isPending || post.qualityStatus === 'BLOCKED'} onClick={() => changePostStatus('APPROVED')} data-testid="button-approve-preview">Approve <Check size={13} /></button>
@@ -700,6 +839,27 @@ function CreatePostContent() {
         </article>}
       </aside>
     </div>
+    {platformPickerOpen && post && <div role="dialog" aria-modal="true" aria-labelledby="create-platform-picker-title" data-testid="dialog-create-platform-picker" style={{ position: 'fixed', inset: 0, zIndex: 900, display: 'grid', placeItems: 'center', padding: 16, background: 'rgba(0,0,0,.76)' }}>
+      <section className="settings-card" style={{ width: 'min(520px, 100%)' }}>
+        <div className="panel-head"><h2 id="create-platform-picker-title">Choose platforms</h2><button className="btn btn-quiet" type="button" onClick={() => setPlatformPickerOpen(false)}>Cancel</button></div>
+        <p className="subcopy">Choose where this post should be shared. We will assign the next 09:00, 13:00, or 18:00 Kampala slot after you confirm.</p>
+        <PlatformPicker selected={selectedPlatforms} onToggle={(platform) => setSelectedPlatforms((current) => current.includes(platform) ? current.filter((item) => item !== platform) : [...current, platform])} />
+        {selectedPlatforms.length === 0 && <p className="form-error" role="alert">Select at least one platform. This post will not be scheduled without a destination.</p>}
+        <div className="settings-actions" style={{ marginTop: 16 }}>
+          <button className="btn btn-primary" type="button" disabled={updateStatus.isPending || selectedPlatforms.length === 0} onClick={confirmApproval} data-testid="button-confirm-post-approval">{updateStatus.isPending ? 'Scheduling…' : 'Confirm approval'}</button>
+        </div>
+      </section>
+    </div>}
+    {mediaEditorOpen && mediaUrl && mediaType && <MediaEditor
+      src={mediaUrl}
+      mediaType={mediaType}
+      durationSeconds={durationSeconds}
+      onCancel={() => setMediaEditorOpen(false)}
+      onSave={async (edited, editedType) => {
+        await storeMedia(edited, editedType.startsWith('image/') ? 'edited-media.jpg' : 'edited-media.webm', editedType, true);
+        setMediaEditorOpen(false);
+      }}
+    />}
   </Workspace>;
 }
 

@@ -18,7 +18,13 @@ export interface UserProfile {
   /** @nullable */
   businessName?: string | null;
   /** @nullable */
+  brandVoice: string | null;
+  /** @nullable */
   location?: string | null;
+  /** @nullable */
+  website1: string | null;
+  /** @nullable */
+  website2: string | null;
   /** @nullable */
   logoUrl?: string | null;
   brandColors: string[];

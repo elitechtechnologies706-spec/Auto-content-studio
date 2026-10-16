@@ -25,5 +25,27 @@ export interface PostUpdate {
      * @maxLength 250
      */
   ctaText?: string;
+  /** @maxLength 12000 */
+  mediaUrl?: string;
+  /**
+     * @maxLength 12000
+     * @nullable
+     */
+  originalMediaUrl?: string | null;
+  /**
+     * @maxLength 100
+     * @nullable
+     */
+  mediaType?: string | null;
+  /**
+     * @maxLength 12000
+     * @nullable
+     */
+  thumbnailUrl?: string | null;
+  /**
+     * @maxLength 12000
+     * @nullable
+     */
+  websiteLink?: string | null;
   platforms?: SocialPlatform[];
 }

@@ -57,6 +57,41 @@ export async function generateText(
   return { configured: true, data: text };
 }
 
+export async function analyzeImage(imageDataUrl: string): Promise<AiResult<string>> {
+  const client = await getOpenAiClient();
+  if (!client) return { configured: false };
+
+  const response = await withRetry(() =>
+    client.chat.completions.create({
+      model: process.env.OPENAI_VISION_MODEL || OPENAI_MODEL,
+      max_completion_tokens: 8192,
+      messages: [
+        {
+          role: "system",
+          content: [
+            "Describe only what is visibly present in the supplied image.",
+            "Identify people, clothing, actions, objects, setting, visible location clues, lighting, and mood.",
+            "Do not infer a location, identity, event, or cultural detail that is not visibly supported.",
+            "Return a concise factual description, not a caption or hashtags.",
+          ].join(" "),
+        },
+        {
+          role: "user",
+          content: [
+            { type: "text", text: "What is actually visible in this media frame?" },
+            { type: "image_url", image_url: { url: imageDataUrl, detail: "high" } },
+          ],
+        },
+      ],
+    }),
+  );
+  const text = response.choices[0]?.message.content;
+  if (typeof text !== "string" || !text.trim()) {
+    throw new Error("OpenAI Vision returned an empty media description.");
+  }
+  return { configured: true, data: text.trim() };
+}
+
 export async function generateStructured<T>(
   systemPrompt: string,
   userPrompt: string,

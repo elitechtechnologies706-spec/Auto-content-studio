@@ -17,7 +17,7 @@ import { selectPostPlatforms } from "./platforms";
 
 const KAMPALA_TIME_ZONE = "Africa/Kampala";
 const DAILY_SLOTS = [9, 13, 18] as const;
-const TICK_MS = 60_000;
+const TICK_MS = 5 * 60_000;
 
 function kampalaDateParts(date: Date) {
   const parts = new Intl.DateTimeFormat("en-GB", {

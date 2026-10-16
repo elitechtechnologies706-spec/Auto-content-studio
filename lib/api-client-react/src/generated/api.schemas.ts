@@ -76,7 +76,13 @@ export interface UserProfile {
   /** @nullable */
   businessName?: string | null;
   /** @nullable */
+  brandVoice: string | null;
+  /** @nullable */
   location?: string | null;
+  /** @nullable */
+  website1: string | null;
+  /** @nullable */
+  website2: string | null;
   /** @nullable */
   logoUrl?: string | null;
   brandColors: string[];
@@ -100,6 +106,10 @@ export interface UserProfileUpdate {
   businessName?: string | null;
   /** @nullable */
   location?: string | null;
+  /** @nullable */
+  website1?: string | null;
+  /** @nullable */
+  website2?: string | null;
   /** @nullable */
   logoUrl?: string | null;
   brandColors?: string[];
@@ -130,6 +140,18 @@ export interface GeneratePostInput {
      * @nullable
      */
   mediaType?: string | null;
+  /**
+     * @maxLength 12000
+     * @nullable
+     */
+  originalMediaUrl?: string | null;
+  /**
+     * @maxLength 12000
+     * @nullable
+     */
+  thumbnailUrl?: string | null;
+  /** @nullable */
+  replaceDraftId?: string | null;
   platforms?: SocialPlatform[];
 }
 
@@ -151,6 +173,28 @@ export interface PostUpdate {
      * @maxLength 250
      */
   ctaText?: string;
+  /** @maxLength 12000 */
+  mediaUrl?: string;
+  /**
+     * @maxLength 12000
+     * @nullable
+     */
+  originalMediaUrl?: string | null;
+  /**
+     * @maxLength 100
+     * @nullable
+     */
+  mediaType?: string | null;
+  /**
+     * @maxLength 12000
+     * @nullable
+     */
+  thumbnailUrl?: string | null;
+  /**
+     * @maxLength 12000
+     * @nullable
+     */
+  websiteLink?: string | null;
   platforms?: SocialPlatform[];
 }
 
@@ -185,6 +229,11 @@ export interface CompleteUploadRequest {
 export interface CompleteUploadResponse {
   mediaUrl: string;
   mediaType: string;
+  /** @nullable */
+  thumbnailUrl: string | null;
+  /** @nullable */
+  durationSeconds: number | null;
+  sizeBytes: number;
 }
 
 export type PostStatusUpdateStatus = typeof PostStatusUpdateStatus[keyof typeof PostStatusUpdateStatus];
@@ -254,6 +303,14 @@ export interface PostItem {
   mediaUrl: string | null;
   /** @nullable */
   mediaType: string | null;
+  /** @nullable */
+  thumbnailUrl: string | null;
+  /** @nullable */
+  originalMediaUrl: string | null;
+  /** @nullable */
+  aiAnalysis: string | null;
+  /** @nullable */
+  websiteLink: string | null;
   /** @nullable */
   qualityScore: number | null;
   status: PostItemStatus;

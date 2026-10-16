@@ -9,4 +9,9 @@
 export interface CompleteUploadResponse {
   mediaUrl: string;
   mediaType: string;
+  /** @nullable */
+  thumbnailUrl: string | null;
+  /** @nullable */
+  durationSeconds: number | null;
+  sizeBytes: number;
 }
