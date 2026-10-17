@@ -9,6 +9,35 @@ export interface HealthStatus {
   status: string;
 }
 
+export type SupportChatMessageRole = typeof SupportChatMessageRole[keyof typeof SupportChatMessageRole];
+
+
+export const SupportChatMessageRole = {
+  user: 'user',
+  assistant: 'assistant',
+} as const;
+
+export interface SupportChatMessage {
+  role: SupportChatMessageRole;
+  /**
+     * @minLength 1
+     * @maxLength 1200
+     */
+  content: string;
+}
+
+export interface SupportChatInput {
+  /**
+     * @minItems 1
+     * @maxItems 12
+     */
+  messages: SupportChatMessage[];
+}
+
+export interface SupportChatResponse {
+  reply: string;
+}
+
 export interface PhoneOtpRequest {
   /**
      * @minLength 8

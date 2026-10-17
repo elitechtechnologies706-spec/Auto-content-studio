@@ -30,6 +30,7 @@ import { requireSupabase } from '@/lib/supabase';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { AdminHub } from '@/features/admin/AdminHub';
 import { MediaEditor } from '@/components/media-editor';
+import { SupportWidget } from '@/features/support/SupportWidget';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import NotFound from '@/pages/not-found';
@@ -464,7 +465,7 @@ function Workspace({ children }: { children: ReactNode }) {
   const profile = useGetProfile({ query: { queryKey: getGetProfileQueryKey(), enabled: !!session.data?.user, retry: false }, request: cookieRequest });
   if (session.isLoading) return <LoadingScreen />;
   if (!session.data?.user) return <AuthRequired />;
-  return <div className="app-layout"><AppNavigation profile={profile.data || session.data.user} /><main className="workspace">{children}</main></div>;
+  return <div className="app-layout"><AppNavigation profile={profile.data || session.data.user} /><main className="workspace">{children}</main><SupportWidget /></div>;
 }
 
 function relativeTime(value: string) {

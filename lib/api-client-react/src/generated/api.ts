@@ -54,6 +54,8 @@ import type {
   SocialPlatform,
   SocialTestPostInput,
   SocialTestPostResult,
+  SupportChatInput,
+  SupportChatResponse,
   UploadUrlRequest,
   UploadUrlResponse,
   UserProfile,
@@ -2788,5 +2790,93 @@ export const useUpdatePostStatus = <TError = ErrorType<void>,
         TContext
       > => {
       return useMutation(getUpdatePostStatusMutationOptions(options));
+    }
+
+export const getAskSupportUrl = () => {
+
+
+
+
+  return `/api/support/chat`
+}
+
+/**
+ * @summary Ask the free AI customer support assistant
+ */
+export const askSupport = async (supportChatInput: SupportChatInput, options?: Parameters<typeof customFetch>[1]): Promise<SupportChatResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<SupportChatResponse>(getAskSupportUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(supportChatInput)
+  }
+);}
+
+
+
+
+
+export const getAskSupportMutationKey = () => ['askSupport'] as const;
+
+export const getAskSupportMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof askSupport>>, TError,AskSupportMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof askSupport>>, TError,AskSupportMutationVariables, TContext> => {
+
+const mutationKey = getAskSupportMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof askSupport>>, AskSupportMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  askSupport(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AskSupportMutationResult = NonNullable<Awaited<ReturnType<typeof askSupport>>>
+    export type AskSupportMutationBody = BodyType<SupportChatInput>
+    export type AskSupportMutationError = ErrorType<void>
+    export type AskSupportMutationVariables = {data: BodyType<SupportChatInput>}
+
+    /**
+ * @summary Ask the free AI customer support assistant
+ */
+export const useAskSupport = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof askSupport>>, TError,AskSupportMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof askSupport>>,
+        TError,
+        AskSupportMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAskSupportMutationOptions(options));
     }
 

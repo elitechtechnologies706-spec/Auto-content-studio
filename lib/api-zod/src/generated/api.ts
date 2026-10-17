@@ -838,3 +838,24 @@ export const UpdatePostStatusResponse = zod.object({
 })
 
 
+/**
+ * @summary Ask the free AI customer support assistant
+ */
+export const askSupportBodyMessagesItemContentMax = 1200;
+
+export const askSupportBodyMessagesMax = 12;
+
+
+
+export const AskSupportBody = zod.object({
+  "messages": zod.array(zod.object({
+  "role": zod.enum(['user', 'assistant']),
+  "content": zod.string().min(1).max(askSupportBodyMessagesItemContentMax)
+})).min(1).max(askSupportBodyMessagesMax)
+})
+
+export const AskSupportResponse = zod.object({
+  "reply": zod.string()
+})
+
+

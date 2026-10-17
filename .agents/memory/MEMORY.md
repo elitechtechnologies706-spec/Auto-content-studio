@@ -5,3 +5,5 @@
 - [FFmpeg pipe encoding](ffmpeg-pipe-encoding.md) — streamed MP4 output needs fragmented-muxer flags; test the exact graph on short clips.
 - [Sales-led captions](sales-led-captions.md) — every caption should encourage a purchase or inquiry using verified business and media facts, never invented offers or prices.
 - [Admin workspace scope](admin-workspace-scope.md) — verify admin access server-side, keep credentials hidden, and preserve client-specific entitlements when switching workspaces.
+- [Existing UI preservation](existing-ui-preservation.md) — preserve Auto Content Studio's existing screens and visual system unless a visual change is explicitly requested.
+- [Free support AI](free-support-ai.md) — customer support must use a free-tier AI provider only; show WhatsApp handoff when the provider is unavailable.

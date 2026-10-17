@@ -22,6 +22,8 @@ tags:
     description: Private user media uploads and serving
   - name: social
     description: Secure social account connections and publishing
+  - name: support
+    description: AI customer support and WhatsApp escalation
 paths:
   /healthz:
     get:
@@ -682,6 +684,32 @@ paths:
           description: Authentication required
         "404":
           description: Post not found
+  /support/chat:
+    post:
+      operationId: askSupport
+      tags: [support]
+      summary: Ask the free AI customer support assistant
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SupportChatInput"
+      responses:
+        "200":
+          description: AI support reply
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SupportChatResponse"
+        "400":
+          description: Invalid support message
+        "401":
+          description: Authentication required
+        "429":
+          description: Support rate limit reached
+        "503":
+          description: Free AI support is not configured or temporarily unavailable
 components:
   schemas:
     HealthStatus:
@@ -691,6 +719,33 @@ components:
           type: string
       required:
         - status
+    SupportChatMessage:
+      type: object
+      properties:
+        role:
+          type: string
+          enum: [user, assistant]
+        content:
+          type: string
+          minLength: 1
+          maxLength: 1200
+      required: [role, content]
+    SupportChatInput:
+      type: object
+      properties:
+        messages:
+          type: array
+          minItems: 1
+          maxItems: 12
+          items:
+            $ref: "#/components/schemas/SupportChatMessage"
+      required: [messages]
+    SupportChatResponse:
+      type: object
+      properties:
+        reply:
+          type: string
+      required: [reply]
     PhoneOtpRequest:
       type: object
       properties:
