@@ -1,0 +1,68 @@
+In addition to our already existing project - DO NOT rebuild from scratch.
+
+Build Auto Content Studio - THE BEST FINAL VERSION:
+
+1. BRAND:
+Mission: To help African businesses grow every day with consistent, high-quality content - without needing a full marketing team.
+Vision: To be Africa's #1 automated content engine - where any business in Kampala to Nairobi can create, approve, and publish world-class content in minutes.
+
+2. CLIENT ACCOUNTS & ADMIN:
+- One client = One account only. One email cannot create second account.
+- Payment linked to account. If not paid, account paused automatically.
+- Admin can give Lifetime Access to specific clients only. Lifetime = unlimited, no payment, never expires, shows Lifetime Member badge.
+- Normal clients: 1 week demo, max 1 successful post, then pay monthly.
+- Profile photo = client's uploaded logo. Sign Out button clear on profile.
+
+3. UPLOADS & MONTHLY POSTS:
+- Upload many images/videos at once. Upload limit 1GB.
+- System generates posts for whole month.
+- If client uploads 1 file and says "Generate 1 month", create 30 different posts from that 1 file. Change caption, crop, filter, text overlay each time. Do NOT repeat same post.
+
+4. WEEKLY CAMPAIGNS:
+- Add Campaigns. Choose: Trend Online or Get Sales.
+- Trend: viral hashtags, reach. Sales: Order Now, WhatsApp, discount.
+
+5. AI VIDEO ENGINE - FREE TOOLS ONLY:
+- Image to Video: 3 motion clips (zoom/pan) join to 1x 30 sec short video.
+- Voiceover: Choose Deep Man Voice or Clear Lady Voice from description. Auto-balance voice louder than music.
+- Free music/sounds only, copyright-free, no violence, safe in Uganda, Kenya, Tanzania, Nigeria, USA and on TikTok, Instagram, Facebook, YouTube.
+- Video upload: Add Auto Voiceover, Add Music, Balance Sound.
+- Long Video Cutter: Cut 1 long video into many 15-30 sec shorts for each platform.
+- TikTok Features: POV text overlay, on-screen text, auto captions, hashtags.
+- Output: 9:16 TikTok/Reels, 1:1 Instagram, 16:9 YouTube.
+- Scale: Must support 1000 clients minimum at same time.
+
+6. PAYMENTS - UGANDA FIRST:
+- Pay inside system: MTN MoMo, Airtel Money, Visa/Mastercard.
+- If payment fails/expires, account auto-locks until paid.
+- Admin sees all payments.
+
+7. AUTO-POSTING:
+- After approval, auto-publish to TikTok, Instagram, Facebook, YouTube at best times: 09:00, 13:00, 18:00.
+- Show status: Scheduled > Published > Failed.
+
+8. CLIENT RESULTS DASHBOARD:
+- Show client: Views, Likes, Orders this week.
+- Show growth chart.
+
+9. REFERRAL SYSTEM:
+- Each client gets referral link. Invite another business = 1 month free.
+
+10. WHATSAPP ALERTS:
+- Send WhatsApp when: Post Approved, Post Published, Payment Due, Demo Ending.
+
+11. NAVIGATION:
+- Desktop: Sidebar on RIGHT side. Content left.
+- Phone/Tablet: Bottom bar scrolls left/right, show 4-5 items, swipe to see rest. Do NOT squeeze.
+- Menu: Dashboard, Calendar, Posts, Approvals, Analytics, Studio, Video Studio, Integrations, Campaigns, Settings
+- Top bar: Logo, Client Switcher, Search, Sun/Moon toggle, Profile
+
+12. LINKING:
+- Dashboard -> Calendar, Calendar -> Approvals, Approve -> Scheduled on Calendar, Edit -> Studio, Campaign -> Calendar
+
+13. DESIGN:
+- Phone 1 col, Tablet 2 cols, Desktop Content left + Sidebar right.
+- Light: White, navy text, teal Approve, amber Awaiting. Dark: Dark navy, white text, same teal/amber. Sun/Moon toggle remembers choice.
+
+Keep my current login working exactly as it is.
+GROQ_API_KEY is already set for support AI.
