@@ -211,6 +211,8 @@ router.post("/posts/generate", async (req, res): Promise<void> => {
           }
         : null,
       businessName: user.businessName,
+      logoUrl: user.logoUrl,
+      brandColors: user.brandColors,
       location: user.location,
       whatsappNumber: user.whatsappNumber || user.phone,
       website1: user.website1,
@@ -310,6 +312,8 @@ router.patch("/posts/:id", async (req, res): Promise<void> => {
       whatsappNumber: usersTable.whatsappNumber,
       phone: usersTable.phone,
       businessName: usersTable.businessName,
+      logoUrl: usersTable.logoUrl,
+      brandColors: usersTable.brandColors,
     })
     .from(usersTable)
     .where(eq(usersTable.id, authUser.id))
@@ -372,6 +376,7 @@ router.patch("/posts/:id", async (req, res): Promise<void> => {
       mediaType,
       profile?.businessName || "Your business",
       normalizedPhone,
+      { logoUrl: profile?.logoUrl, brandColors: profile?.brandColors },
     );
     mediaUrl = endedVideo.mediaUrl;
     mediaType = endedVideo.mediaType;

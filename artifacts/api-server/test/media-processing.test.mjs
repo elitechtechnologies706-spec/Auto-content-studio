@@ -26,6 +26,41 @@ function createVideo(hasAudio) {
   return execFileSync("ffmpeg", args, { maxBuffer: 10 * 1024 * 1024 });
 }
 
+function createLogo() {
+  return execFileSync(
+    "ffmpeg",
+    [
+      "-hide_banner",
+      "-loglevel", "error",
+      "-f", "lavfi",
+      "-i", "color=c=red:s=64x32:d=1",
+      "-frames:v", "1",
+      "-c:v", "png",
+      "-f", "image2pipe",
+      "pipe:1",
+    ],
+    { maxBuffer: 1024 * 1024 },
+  );
+}
+
+function readPixel(input, timeSeconds, x, y) {
+  const pixels = execFileSync(
+    "ffmpeg",
+    [
+      "-hide_banner",
+      "-loglevel", "error",
+      "-i", "pipe:0",
+      "-ss", String(timeSeconds),
+      "-vf", `crop=2:2:${x}:${y},format=rgb24`,
+      "-frames:v", "1",
+      "-f", "rawvideo",
+      "pipe:1",
+    ],
+    { input, maxBuffer: 1024 },
+  );
+  return pixels.subarray(0, 3);
+}
+
 function probeVideo(input) {
   const directory = mkdtempSync(join(tmpdir(), "whatsapp-end-card-"));
   const path = join(directory, "video.mp4");
@@ -68,4 +103,23 @@ test("WhatsApp end card adds a silent audio track when the source has no audio",
     probe.streams.map((stream) => stream.codec_type).sort(),
     ["audio", "video"],
   );
+});
+
+test("WhatsApp end card uses saved brand colors and overlays the saved logo", async () => {
+  const ended = await renderWhatsAppEndCard(
+    createVideo(true),
+    "Market Garden",
+    "256700123456",
+    {
+      brandColors: ["#123456", "#ffcc00"],
+      logoAsset: { bytes: createLogo(), extension: "png" },
+    },
+  );
+  const background = readPixel(ended, 2, 10, 120);
+  assert.ok(Math.abs(background[0] - 0x12) < 12);
+  assert.ok(Math.abs(background[1] - 0x34) < 12);
+  assert.ok(Math.abs(background[2] - 0x56) < 12);
+  const logoCenter = readPixel(ended, 2, 160, 60);
+  assert.ok(logoCenter[0] > logoCenter[1] + 50);
+  assert.ok(logoCenter[0] > logoCenter[2] + 50);
 });

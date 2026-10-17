@@ -249,6 +249,8 @@ export async function generatePost(input: {
     locationDetails: string | null;
   } | null;
   businessName: string | null;
+  logoUrl?: string | null;
+  brandColors?: string[];
   location: string | null;
   whatsappNumber: string | null;
   website1?: string | null;
@@ -372,6 +374,7 @@ export async function generatePost(input: {
         mediaType,
         businessName,
         normalizedPhone,
+        { logoUrl: input.logoUrl, brandColors: input.brandColors },
       );
       mediaUrl = endedVideo.mediaUrl;
       mediaType = endedVideo.mediaType;
@@ -532,6 +535,8 @@ export async function generateNextPlanPost(userId: string): Promise<boolean> {
           }
         : null,
       businessName: user.businessName,
+      logoUrl: user.logoUrl,
+      brandColors: user.brandColors,
       location: user.location,
       whatsappNumber: user.whatsappNumber,
       website1: user.website1,
