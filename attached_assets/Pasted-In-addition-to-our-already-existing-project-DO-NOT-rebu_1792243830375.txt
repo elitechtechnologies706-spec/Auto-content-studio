@@ -1,0 +1,54 @@
+In addition to our already existing project - DO NOT rebuild from scratch.
+
+Build Auto Content Studio final version:
+
+1. BRAND:
+Mission: To help African businesses grow every day with consistent, high-quality content - without needing a full marketing team.
+Vision: To be Africa's #1 automated content engine - where any business in Kampala to Nairobi can create, approve, and publish world-class content in minutes.
+Purpose: We exist because small businesses lose customers when they don't post. We automate planning, designing, writing, and scheduling.
+
+2. CLIENT ACCOUNT RULES:
+- One client = One account only. One email cannot create a second account.
+- Payment is linked to the account. If payment fails, account is paused.
+- Profile page must have a clear SIGN OUT button when logged in.
+- On sign up, client uploads his business logo. That logo becomes his profile photo everywhere in the system and on his posts.
+
+3. DEMO LIMIT:
+- New clients get 1 week free demo.
+- Demo is limited to maximum 1 successful post only.
+- After 1 post or 7 days, show Pay to Continue screen and lock content creation.
+
+4. UPLOADS & GENERATION:
+- Client can upload many images and videos at once.
+- System generates posts for the whole month from those uploads.
+- If client uploads only 1 file and commands "Generate posts for 1 month":
+  System must create 30 different posts from that 1 file.
+  Change each time: caption, hashtags, crop, colors, text overlay, filter, layout.
+  Do NOT repeat the exact same post. Make it look fresh each day.
+
+5. WEEKLY CAMPAIGNS:
+- Add Weekly Campaigns section.
+- Client can choose Campaign Goal: Trend Online OR Get Sales.
+- Trend Online: posts for reach, viral hashtags, engagement.
+- Get Sales: posts with Order Now, WhatsApp button, discount, price.
+
+6. NAVIGATION:
+- Desktop: Sidebar on RIGHT side. Content left.
+- Phone/Tablet: Bottom bar scrolls left to right, show 4-5 items, swipe to see rest. Do NOT squeeze all together.
+- Menu: Dashboard, Calendar, Posts, Approvals, Analytics, Studio, Integrations, Settings, Campaigns
+- Top bar: Logo, Client Switcher, Search, Sun/Moon toggle, Profile
+
+7. LINKING:
+- Dashboard client -> Calendar
+- Calendar post -> Approvals
+- Approval Approve -> Scheduled on Calendar
+- Approval Edit -> Studio
+- Campaign -> Creates posts in Calendar
+
+8. RESPONSIVE + COLORS:
+- Phone: 1 column, Tablet: 2 columns, Desktop: Content left, Sidebar right
+- Light: White, navy text, teal Approve, amber Awaiting
+- Dark: Dark navy, white text, same teal and amber
+- Sun/Moon toggle remembers choice
+
+Keep my current login working exactly as it is.
