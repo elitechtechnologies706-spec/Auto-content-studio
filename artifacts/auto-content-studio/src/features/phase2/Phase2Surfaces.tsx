@@ -4,7 +4,7 @@ import type { LucideIcon } from 'lucide-react';
 import { Link, useLocation } from 'wouter';
 import {
   Activity, ArrowRight, BarChart3, CalendarDays, Check, CheckCircle2, Clock3,
-  CreditCard, FileText, Instagram, LayoutDashboard, Megaphone, Plus, RefreshCw, Send,
+  BadgeDollarSign, CreditCard, FileText, Instagram, LayoutDashboard, Megaphone, Plus, RefreshCw, Send,
   Settings2, Shield, Sparkles, Users, Video, X,
 } from 'lucide-react';
 import {
@@ -18,6 +18,7 @@ import {
 } from '@workspace/api-client-react';
 import type { Client, PlatformPublishResult, PostItem, SocialAccountSummary } from '@workspace/api-client-react';
 import { useAuthSession } from '@/lib/auth-session';
+import { SmartReminder } from '@/features/owner/OwnerFeatures';
 
 const cookieRequest = { credentials: 'include' as RequestCredentials };
 const initializedUsers = new Set<string>();
@@ -32,6 +33,7 @@ const navItems = [
   { path: '/integrations', label: 'Integrations', icon: Instagram },
   { path: '/campaigns', label: 'Campaigns', icon: Megaphone },
   { path: '/billing', label: 'Billing', icon: CreditCard },
+  { path: '/agent', label: 'Agent', icon: BadgeDollarSign },
   { path: '/settings', label: 'Settings', icon: Settings2 },
 ];
 const platformChoices: PostItem['platforms'] = ['instagram', 'facebook', 'tiktok', 'linkedin', 'x'];
@@ -183,10 +185,12 @@ export function Phase2Dashboard() {
   const activity = useGetDashboardActivity({ query: { queryKey: getGetDashboardActivityQueryKey(), enabled: !!clientId }, request: cookieRequest });
   const results = useGetPlatformResults({ clientId }, { query: { queryKey: getGetPlatformResultsQueryKey({ clientId }), enabled: !!clientId }, request: cookieRequest });
   const accounts = useListSocialAccounts({ query: { queryKey: getListSocialAccountsQueryKey(), enabled: !!clientId }, request: cookieRequest });
-  const workspaceState = <WorkspaceDataState scope={scope} />;
-  if (workspaceState) return <PageFrame title="Dashboard" intro="The pulse of your content workspace">{workspaceState}</PageFrame>;
+  if (scope.list.isLoading || scope.list.isError || (scope.list.isSuccess && !scope.clients.length)) {
+    return <PageFrame title="Dashboard" intro="The pulse of your content workspace"><WorkspaceDataState scope={scope} /></PageFrame>;
+  }
   const counts = summary.data;
   return <PageFrame title="Dashboard" intro={`A clear view of ${scope.selectedClient?.name || 'your client'} and what is moving.`} action={<ClientBadge name={scope.selectedClient?.name || ''} />}>
+    <SmartReminder />
     {profile.data?.isLifetimeMember && <div className="lifetime-member-badge" data-testid="badge-lifetime-member"><Shield size={13} /> Lifetime member</div>}
     <div className="p2-client-pills" role="group" aria-label="Choose a client workspace">
       {scope.clients.map((client) => <button type="button" className={scope.selectedClientId === client.id ? 'active' : ''} aria-pressed={scope.selectedClientId === client.id} onClick={() => scope.selectClient(client.id)} key={client.id}>{client.name}</button>)}

@@ -37,7 +37,17 @@ function displayDate(value: string | null) {
   }).format(date);
 }
 
-export function MediaLibraryPanel({ onSelect }: { onSelect: (asset: MediaAssetItem) => void }) {
+export function MediaLibraryPanel({
+  onSelect,
+  businessOnly = false,
+  maxItems,
+  onUploaded,
+}: {
+  onSelect?: (asset: MediaAssetItem) => void;
+  businessOnly?: boolean;
+  maxItems?: number;
+  onUploaded?: () => void;
+}) {
   const queryClient = useQueryClient();
   const fileInput = useRef<HTMLInputElement>(null);
   const library = useListMediaAssets({
@@ -57,7 +67,15 @@ export function MediaLibraryPanel({ onSelect }: { onSelect: (asset: MediaAssetIt
   const [error, setError] = useState("");
 
   const uploadFiles = async (incoming: File[]) => {
-    const files = incoming.filter((file) => file.size > 0);
+    const existingImages = (library.data ?? []).filter((asset) => asset.mediaType.startsWith("image/")).length;
+    const remaining = maxItems === undefined ? incoming.length : Math.max(0, maxItems - existingImages);
+    const files = incoming
+      .filter((file) => file.size > 0 && (!businessOnly || file.type.startsWith("image/")))
+      .slice(0, remaining);
+    if (maxItems !== undefined && remaining === 0) {
+      setError(`You already have ${maxItems} business photos. Use or replace them from the Create page.`);
+      return;
+    }
     if (!files.length) return;
     setError("");
     setMessage("");
@@ -99,6 +117,7 @@ export function MediaLibraryPanel({ onSelect }: { onSelect: (asset: MediaAssetIt
     if (uploadedCount > 0) {
       setMessage(`${uploadedCount} ${uploadedCount === 1 ? "file was" : "files were"} added to your private library.`);
       await queryClient.invalidateQueries({ queryKey: getListMediaAssetsQueryKey() });
+      onUploaded?.();
     }
     if (failures.length) {
       setError(failures.slice(0, 3).join(" · ") + (failures.length > 3 ? ` · and ${failures.length - 3} more` : ""));
@@ -116,8 +135,8 @@ export function MediaLibraryPanel({ onSelect }: { onSelect: (asset: MediaAssetIt
       <div className="media-library-heading">
         <div>
           <span className="media-library-eyebrow">Private media library</span>
-          <h3 id="media-library-heading">Reuse your photos and videos</h3>
-          <p>Unused files appear first. Upload multiple files at once, up to 1 GB per file.</p>
+          <h3 id="media-library-heading">{businessOnly ? "Upload real shop and product photos" : "Reuse your photos and videos"}</h3>
+          <p>{businessOnly ? `These first ${maxItems ?? 5} photos become your reusable business library.` : "Unused files appear first. Upload multiple files at once, up to 1 GB per file."}</p>
         </div>
         <span className="media-library-heading-icon"><ImagePlus size={17} /></span>
       </div>
@@ -126,7 +145,7 @@ export function MediaLibraryPanel({ onSelect }: { onSelect: (asset: MediaAssetIt
         ref={fileInput}
         className="media-library-input"
         type="file"
-        accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm"
+        accept={businessOnly ? "image/jpeg,image/png,image/webp,image/gif" : "image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm"}
         multiple
         onChange={(event) => {
           const files = Array.from(event.currentTarget.files || []);
@@ -149,7 +168,7 @@ export function MediaLibraryPanel({ onSelect }: { onSelect: (asset: MediaAssetIt
       >
         <span><Upload size={17} /></span>
         <strong>{uploading ? progress : "Drop files here or choose multiple files"}</strong>
-        <small>JPG, PNG, WebP, GIF, MP4, or WebM · private to this account</small>
+        <small>{businessOnly ? "JPG, PNG, WebP, or GIF" : "JPG, PNG, WebP, GIF, MP4, or WebM"} · private to this account</small>
       </button>
       {message && <p className="media-library-feedback success" role="status"><Check size={13} />{message}</p>}
       {error && <p className="media-library-feedback error" role="alert">{error}</p>}
@@ -176,7 +195,7 @@ export function MediaLibraryPanel({ onSelect }: { onSelect: (asset: MediaAssetIt
                 <strong>{asset.mediaType.startsWith("video/") ? "Video" : "Image"} · {formatBytes(asset.sizeBytes)}</strong>
                 <small>{asset.usedCount === 0 ? "Not used yet" : `Used ${asset.usedCount} ${asset.usedCount === 1 ? "time" : "times"}`} · {displayDate(asset.lastUsedAt)}</small>
               </div>
-              <button className="media-library-use" type="button" onClick={() => onSelect(asset)}>Use in this post</button>
+              {onSelect && <button className="media-library-use" type="button" onClick={() => onSelect(asset)}>Use in this post</button>}
             </article>
           ))}
         </div>

@@ -1,5 +1,6 @@
 import { createInsertSchema } from "drizzle-zod";
 import {
+  boolean,
   index,
   integer,
   jsonb,
@@ -69,6 +70,63 @@ export const referralsTable = pgTable(
     uniqueIndex("referrals_referred_user_unique").on(table.referredUserId),
     index("referrals_referrer_status_idx").on(table.referrerUserId, table.status),
   ],
+);
+
+export const agentsTable = pgTable(
+  "agents",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => usersTable.id, { onDelete: "cascade" }),
+    code: text("code").notNull(),
+    active: boolean("active").notNull().default(true),
+    commissionPercent: integer("commission_percent").notNull().default(20),
+    createdBy: uuid("created_by").references(() => usersTable.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("agents_user_unique").on(table.userId),
+    uniqueIndex("agents_code_unique").on(table.code),
+  ],
+);
+
+export const agentReferralsTable = pgTable(
+  "agent_referrals",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    agentId: uuid("agent_id")
+      .notNull()
+      .references(() => agentsTable.id, { onDelete: "cascade" }),
+    clientUserId: uuid("client_user_id")
+      .notNull()
+      .references(() => usersTable.id, { onDelete: "cascade" }),
+    paymentId: uuid("payment_id").references(() => paymentsTable.id, { onDelete: "set null" }),
+    status: text("status").notNull().default("pending"),
+    commissionUsdCents: integer("commission_usd_cents").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    earnedAt: timestamp("earned_at", { withTimezone: true }),
+  },
+  (table) => [
+    uniqueIndex("agent_referrals_client_unique").on(table.clientUserId),
+    index("agent_referrals_agent_status_idx").on(table.agentId, table.status),
+  ],
+);
+
+export const remindersTable = pgTable(
+  "reminders",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => usersTable.id, { onDelete: "cascade" }),
+    reminderType: text("reminder_type").notNull(),
+    message: text("message").notNull(),
+    status: text("status").notNull().default("DEMO_READY"),
+    sentAt: timestamp("sent_at", { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("reminders_user_sent_idx").on(table.userId, table.sentAt)],
 );
 
 export const insertPaymentSchema = createInsertSchema(paymentsTable);

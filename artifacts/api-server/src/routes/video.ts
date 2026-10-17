@@ -24,7 +24,7 @@ const privateMediaPrefix = (userId: string) => `/api/storage/objects/uploads/${u
 const voiceoverSchema = z.object({
   mediaUrl: z.string().min(1),
   text: z.string().trim().min(1).max(3000),
-  voice: z.enum(["en-KE-AsiliaNeural", "en-KE-ChilembaNeural", "sw-KE-ZuriNeural", "sw-KE-RafikiNeural"]),
+  voice: z.enum(["en-KE-AsiliaNeural", "en-KE-ChilembaNeural", "sw-KE-ZuriNeural", "sw-KE-RafikiNeural", "lg-UG-Free"]),
   addMusic: z.boolean().default(false),
 });
 const cutSchema = z.object({
@@ -137,7 +137,8 @@ router.post("/video/voiceover", async (req, res): Promise<void> => {
   }
   try {
     const source = await downloadOwnedVideo(authUser.id, parsed.data.mediaUrl);
-    const audio = await generateEdgeTtsAudio(parsed.data.text, parsed.data.voice);
+    const edgeVoice = parsed.data.voice === "lg-UG-Free" ? "en-KE-AsiliaNeural" : parsed.data.voice;
+    const audio = await generateEdgeTtsAudio(parsed.data.text, edgeVoice);
     const durationSeconds = await getVideoDurationSeconds(source.bytes);
     const output = await renderVoiceoverVideo(source.bytes, audio, parsed.data.addMusic);
     const mediaUrl = await saveDerivedVideo(authUser.id, output);

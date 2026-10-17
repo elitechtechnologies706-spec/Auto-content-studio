@@ -1169,6 +1169,9 @@ components:
     GeneratePostInput:
       type: object
       properties:
+        language:
+          type: string
+          enum: [en, lg]
         topic:
           type: string
           minLength: 3
@@ -1682,7 +1685,7 @@ components:
           maxLength: 3000
         voice:
           type: string
-          enum: [en-KE-AsiliaNeural, en-KE-ChilembaNeural, sw-KE-ZuriNeural, sw-KE-RafikiNeural]
+          enum: [en-KE-AsiliaNeural, en-KE-ChilembaNeural, sw-KE-ZuriNeural, sw-KE-RafikiNeural, lg-UG-Free]
         addMusic:
           type: boolean
       required: [mediaUrl, text, voice, addMusic]

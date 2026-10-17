@@ -16,6 +16,7 @@ const VOICES = [
   { id: "en-KE-ChilembaNeural", label: "English · Kenya · male" },
   { id: "sw-KE-ZuriNeural", label: "Swahili · Kenya · female" },
   { id: "sw-KE-RafikiNeural", label: "Swahili · Kenya · male" },
+  { id: "lg-UG-Free", label: "Luganda script · free reader (non-native pronunciation)" },
 ] as const;
 
 function mutationError(error: unknown) {
@@ -78,7 +79,7 @@ export function VideoStudioTools({ mediaUrl, mediaType }: { mediaUrl?: string | 
 
     <div className="video-tool-block">
       <h3><WandSparkles size={15} /> Voiceover and original music</h3>
-      <p>English and Swahili voices are available. Music is a quiet, locally generated tone bed—not a copied or licensed track.</p>
+      <p>English and Swahili voices are native. Luganda uses the same Luganda narration text with a free Kenyan English reader because Edge TTS has no native free Luganda voice. Music is locally generated.</p>
       <label>Narration <textarea value={narration} maxLength={3000} onChange={(event) => setNarration(event.target.value)} placeholder="Write the narration for this video…" rows={3} /></label>
       <div className="video-tool-controls">
         <label>Voice<select value={voice} onChange={(event) => setVoice(event.target.value as typeof voice)}>{VOICES.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>

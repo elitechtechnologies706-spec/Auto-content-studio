@@ -37,6 +37,7 @@ export * from './demoCheckoutResponse';
 export * from './emailPasswordCredentials';
 export * from './emailSignupResult';
 export * from './generatePostInput';
+export * from './generatePostInputLanguage';
 export * from './getDashboardContentParams';
 export * from './getDashboardSummaryParams';
 export * from './getPlatformResultsParams';

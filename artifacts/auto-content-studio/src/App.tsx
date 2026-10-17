@@ -38,6 +38,8 @@ import { VideoStudioFlow } from '@/features/video/VideoStudioFlow';
 import { VideoStudioTools } from '@/features/video/VideoStudioTools';
 import { MediaEditor } from '@/components/media-editor';
 import { SupportWidget } from '@/features/support/SupportWidget';
+import { AgentAttribution, AgentDashboard, BusinessPhotosPanel } from '@/features/owner/OwnerFeatures';
+import fullLogo from '@assets/logo-full-transparent.png';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import NotFound from '@/pages/not-found';
@@ -202,7 +204,7 @@ function isFailureMessage(message: string) {
   return /failed|could not|missing|not configured|expired|rejected|permission|error/i.test(message);
 }
 function Brand() {
-  return <span className="brand"><span className="brand-mark"><WandSparkles size={17} strokeWidth={2.6} /></span><span>Auto Content Studio</span></span>;
+  return <span className="brand"><img className="system-logo" src={fullLogo} alt="Auto Content Studio — Create. Post. Sell." /></span>;
 }
 
 function Landing() {
@@ -454,6 +456,7 @@ function AppNavigation({ profile }: { profile?: { businessName?: string | null; 
   };
   return <>
     <aside className="side-nav">
+      <Link className="sidebar-system-logo" href="/dashboard"><Brand /></Link>
       <Phase2NavigationLinks isAdmin={profile?.isAdmin} />
       <div className="nav-bottom">
         <div className="nav-section-label">Account</div>
@@ -992,6 +995,7 @@ function SettingsContent() {
         </div>}
       </div>
     </section>}
+    {!profile.isLoading && !profile.isError && <BusinessPhotosPanel />}
   </Workspace>;
 }
 
@@ -1011,6 +1015,7 @@ function CreatePostContent() {
   const queryClient = useQueryClient();
   const fileInput = useRef<HTMLInputElement>(null);
   const [topic, setTopic] = useState('');
+  const [contentLanguage, setContentLanguage] = useState<'en' | 'lg'>('en');
   const [selectedCampaignId, setSelectedCampaignId] = useState('');
   const [post, setPost] = useState<PostItem | null>(null);
   const [error, setError] = useState('');
@@ -1137,7 +1142,7 @@ function CreatePostContent() {
       setError('Save a valid WhatsApp number in Settings before generating a video.');
       return;
     }
-    generate.mutate({ data: { ...(requestedTopic.length >= 3 ? { topic: requestedTopic } : {}), campaignId: selectedCampaignId || null, clientId: clientScope.selectedClientId || null, mediaUrl, originalMediaUrl, mediaType, thumbnailUrl, platforms: selectedPlatforms, replaceDraftId: replaceDraftId ?? null } }, {
+    generate.mutate({ data: { language: contentLanguage, ...(requestedTopic.length >= 3 ? { topic: requestedTopic } : {}), campaignId: selectedCampaignId || null, clientId: clientScope.selectedClientId || null, mediaUrl, originalMediaUrl, mediaType, thumbnailUrl, platforms: selectedPlatforms, replaceDraftId: replaceDraftId ?? null } }, {
       onSuccess: (result) => {
         setPost(result);
         setMediaUrl(result.mediaUrl || mediaUrl);
@@ -1303,6 +1308,7 @@ function CreatePostContent() {
         <p className="subcopy">The caption will use your saved business profile and Brand Brain. Prices and business facts are never filled in unless you provided them.</p>
         {error && <div className="form-error" role="alert">{error}</div>}
         <div className="settings-fields">
+          <div className="setting-field full"><label htmlFor="content-language">Caption and voiceover language</label><select className="field" id="content-language" value={contentLanguage} onChange={(event) => setContentLanguage(event.target.value as 'en' | 'lg')}><option value="en">English</option><option value="lg">Luganda</option></select><span className="setting-help">Luganda captions are generated in Luganda. Free voiceover reads the same Luganda script with a Kenyan English Edge voice because a native free Luganda voice is not available.</span></div>
           <div className="setting-field full"><label htmlFor="post-topic">Post topic · optional with media</label><textarea className="field" id="post-topic" value={topic} onChange={(event) => setTopic(event.target.value)} placeholder="Leave blank to generate from an uploaded photo or video" rows={4} maxLength={200} style={{ height: 'auto', minHeight: 105, padding: 13, lineHeight: 1.5 }} data-testid="input-post-topic" /><span className="setting-help">{topic.length}/200 characters · Upload media to generate without a written description.</span></div>
           <div className="setting-field full">
             <label htmlFor="post-campaign">Campaign · optional</label>
@@ -1420,7 +1426,7 @@ function CreatePostContent() {
 
 function AppRouter() {
   const [location] = useLocation();
-  return <><ReferralAttribution /><ErrorBoundary resetKey={location}><Switch>
+  return <><ReferralAttribution /><AgentAttribution /><ErrorBoundary resetKey={location}><Switch>
     <Route path="/" component={Landing} />
     <Route path="/signup"><AuthPage mode="signup" /></Route>
     <Route path="/login"><AuthPage mode="login" /></Route>
@@ -1434,6 +1440,7 @@ function AppRouter() {
     <Route path="/integrations"><Workspace><Phase2Integrations /></Workspace></Route>
     <Route path="/campaigns"><Workspace><CampaignsPage /></Workspace></Route>
     <Route path="/admin"><Workspace><AdminHub /></Workspace></Route>
+    <Route path="/agent"><Workspace><AgentDashboard /></Workspace></Route>
     <Route path="/billing"><Workspace><BillingPage /></Workspace></Route>
     <Route path="/create" component={CreatePostContent} />
     <Route path="/video-studio" component={CreatePostContent} />

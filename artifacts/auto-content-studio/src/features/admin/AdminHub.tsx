@@ -12,6 +12,8 @@ import {
 import type { AdminClient } from '@workspace/api-client-react';
 import { useLocation } from 'wouter';
 import { useAuthSession } from '@/lib/auth-session';
+import { AdminAgentsPanel } from '@/features/owner/OwnerFeatures';
+import fullLogo from '@assets/logo-full-transparent.png';
 
 const request = { credentials: 'include' as RequestCredentials };
 
@@ -80,7 +82,7 @@ export function AdminHub() {
   if (profile.isLoading || overview.isLoading || clients.isLoading || activity.isLoading) return <div className="admin-page"><AdminLoading /></div>;
   if (!profile.data?.isAdmin) return <div className="admin-page"><div className="admin-denied"><Shield size={22} /><h1>Admin access required</h1><p>This workspace is only available to approved administrators.</p></div></div>;
   return <div className="admin-page">
-    <header className="admin-heading"><div><span className="admin-eyebrow"><span /> OPERATIONS / GLOBAL OVERVIEW</span><h1>Admin hub</h1><p>Accounts, publishing activity, and access across the studio.</p></div><div className="admin-live"><i /> Live workspace</div></header>
+    <header className="admin-heading"><div><img className="admin-system-logo" src={fullLogo} alt="Auto Content Studio — Create. Post. Sell." /><span className="admin-eyebrow"><span /> OPERATIONS / GLOBAL OVERVIEW</span><h1>Admin hub</h1><p>Accounts, publishing activity, and access across the studio.</p></div><div className="admin-live"><i /> Live workspace</div></header>
     {(overview.isError || clients.isError || activity.isError) && <ErrorNotice retry={refresh}>Some admin data could not be loaded. Retry to refresh the workspace.</ErrorNotice>}
     {overview.isError && <ErrorNotice retry={() => void overview.refetch()}>Overview metrics are unavailable.</ErrorNotice>}
     {clients.isError && <ErrorNotice retry={() => void clients.refetch()}>The account directory is unavailable.</ErrorNotice>}
@@ -96,6 +98,7 @@ export function AdminHub() {
         ].map(({ name, value, icon: Icon, tone }) => <article className={`admin-stat admin-stat-${tone}`} key={name}><span><Icon size={15} /></span><small>{name}</small><strong>{value ?? '—'}</strong></article>)}
       </div>
     </section>
+    <AdminAgentsPanel />
     <section className="admin-throughput" aria-label="Content workflow totals">
       {[
         { name: 'Drafts', value: overview.data?.drafts, icon: FileText },

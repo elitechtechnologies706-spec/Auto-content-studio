@@ -379,6 +379,7 @@ router.post("/posts/generate", async (req, res): Promise<void> => {
       website1: user.website1,
       website2: user.website2,
       topic,
+      language: input.data.language ?? "en",
       platforms: selectPostPlatforms(input.data.platforms, user.platforms),
       mediaUrl,
       originalMediaUrl,

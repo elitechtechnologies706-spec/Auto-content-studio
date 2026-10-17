@@ -484,7 +484,7 @@ export const createVideoVoiceoverBodyTextMax = 3000;
 export const CreateVideoVoiceoverBody = zod.object({
   "mediaUrl": zod.string(),
   "text": zod.string().min(1).max(createVideoVoiceoverBodyTextMax),
-  "voice": zod.enum(['en-KE-AsiliaNeural', 'en-KE-ChilembaNeural', 'sw-KE-ZuriNeural', 'sw-KE-RafikiNeural']),
+  "voice": zod.enum(['en-KE-AsiliaNeural', 'en-KE-ChilembaNeural', 'sw-KE-ZuriNeural', 'sw-KE-RafikiNeural', 'lg-UG-Free']),
   "addMusic": zod.boolean()
 })
 
@@ -861,6 +861,7 @@ export const generatePostBodyThumbnailUrlMax = 12000;
 
 
 export const GeneratePostBody = zod.object({
+  "language": zod.enum(['en', 'lg']).optional(),
   "topic": zod.string().min(generatePostBodyTopicMin).max(generatePostBodyTopicMax).optional(),
   "campaignId": zod.string().uuid().nullish(),
   "clientId": zod.string().uuid().nullish(),

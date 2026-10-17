@@ -5,9 +5,11 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { GeneratePostInputLanguage } from './generatePostInputLanguage';
 import type { SocialPlatform } from './socialPlatform';
 
 export interface GeneratePostInput {
+  language?: GeneratePostInputLanguage;
   /**
      * @minLength 3
      * @maxLength 200

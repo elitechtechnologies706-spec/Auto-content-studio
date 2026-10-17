@@ -596,6 +596,7 @@ export async function generatePost(input: {
   website1?: string | null;
   website2?: string | null;
   topic: string;
+  language?: "en" | "lg";
   mediaUrl?: string | null;
   originalMediaUrl?: string | null;
   mediaType?: string | null;
@@ -640,6 +641,9 @@ export async function generatePost(input: {
     const generatedResult = await generateStructured(
       [
         `You are ${input.businessName?.trim() || "this business"}'s social media manager.`,
+        input.language === "lg"
+          ? "Write the caption and call-to-action in natural Luganda. Keep hashtags readable and relevant; English brand or product names may remain unchanged."
+          : "Write the caption and call-to-action in clear English.",
         `Voice = ${input.brandBrain?.voice || input.brandProfile?.tone || "use a natural, warm local-business voice"}.`,
         `Brand = ${input.brandBrain?.summary || input.brandProfile?.businessDescription || "Use only the saved business profile and supplied media."}.`,
         "Write one engaging caption in first person as the business owner, 120–180 characters.",

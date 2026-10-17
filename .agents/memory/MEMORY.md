@@ -9,3 +9,4 @@
 - [Existing UI preservation](existing-ui-preservation.md) — preserve Auto Content Studio's existing screens and visual system unless a visual change is explicitly requested.
 - [Free support AI](free-support-ai.md) — customer support must use a free-tier AI provider only; show WhatsApp handoff when the provider is unavailable.
 - [Supabase database URLs](supabase-db-connection.md) — normalize database URIs in memory and verify the project before any production migration.
+- [Owner sales features](owner-sales-features.md) — use the supplied full logo in product UI, icon in documents, and keep agent/reminder flows honest about Demo Mode.

@@ -4,6 +4,8 @@ import { Router, type IRouter } from "express";
 import { z } from "zod/v4";
 import {
   activityLogsTable,
+  agentReferralsTable,
+  agentsTable,
   db,
   paymentsTable,
   referralCodesTable,
@@ -21,6 +23,10 @@ const PLAN_OPTIONS = {
 } as const;
 const checkoutSchema = z.object({ plan: z.enum(["STARTER", "GROWTH", "PRO"]) });
 const claimSchema = z.object({ code: z.string().trim().min(4).max(40) });
+const RECEIPT_ICON_JPEG = Buffer.from(
+  "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDABIMDRANCxIQDhAUExIVGywdGxgYGzYnKSAsQDlEQz85Pj1HUGZXR0thTT0+WXlaYWltcnNyRVV9hnxvhWZwcm7/2wBDARMUFBsXGzQdHTRuST5Jbm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm7/wAARCAAgACADASIAAhEBAxEB/8QAGAABAQEBAQAAAAAAAAAAAAAABQYDAAH/xAAoEAACAQMDAwMFAQAAAAAAAAABAgMABBEFEkETITFRYXEUIiMkgZH/xAAWAQEBAQAAAAAAAAAAAAAAAAACAAH/xAAZEQEAAwEBAAAAAAAAAAAAAAABAAIRITH/2gAMAwEAAhEDEQA/AIak9J0pNRibc7xtu2IwUFScZxRlWJtWsbHToLdsTW37UyKMszeSPgDtQu4ciqdkpdWstrdyW0q/kRtpA5rOSN4nKSKVZTgg1ZfUaZcXw1i6Cu5ACQqCACOT6miNdeG6gE8YIYNnv6HyP97/ANNRZfSa15sM05A12jOMqh3EeuOKTnvZXuWuT1EjVyFmXngj3oeGbpA4GSTXT3Es+OoxIUYVeB8Ump7MHCKrdpO8rwZjwPs3AHv7j3o2e7knjCPgYPAxWcUpjzjwfNeSsHcsARnuaWGSXSf/2Q==",
+  "base64",
+);
 
 function isMissingCommerceSchema(error: unknown): boolean {
   return Boolean(
@@ -50,27 +56,33 @@ function createReceiptPdf(lines: string[]): Buffer {
   const textCommands = lines
     .map((line, index) => `${index === 0 ? "" : "0 -24 Td "}/F1 ${index === 0 ? 18 : 11} Tf (${pdfEscape(line)}) Tj`)
     .join("\n");
-  const stream = `BT\n50 760 Td\n${textCommands}\nET`;
-  const objects = [
+  const stream = `q\n48 0 0 48 282 724 cm\n/Im1 Do\nQ\nBT\n50 690 Td\n${textCommands}\nET`;
+  const objects: Array<string | Buffer> = [
     "<< /Type /Catalog /Pages 2 0 R >>",
     "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> /XObject << /Im1 5 0 R >> >> /Contents 6 0 R >>",
     "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    Buffer.concat([
+      Buffer.from(`<< /Type /XObject /Subtype /Image /Width 32 /Height 32 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${RECEIPT_ICON_JPEG.length} >>\nstream\n`, "ascii"),
+      RECEIPT_ICON_JPEG,
+      Buffer.from("\nendstream", "ascii"),
+    ]),
     `<< /Length ${Buffer.byteLength(stream, "ascii")} >>\nstream\n${stream}\nendstream`,
   ];
-  let pdf = "%PDF-1.4\n";
+  let pdf = Buffer.from("%PDF-1.4\n", "ascii");
   const offsets = [0];
   objects.forEach((object, index) => {
-    offsets.push(Buffer.byteLength(pdf, "ascii"));
-    pdf += `${index + 1} 0 obj\n${object}\nendobj\n`;
+    offsets.push(pdf.length);
+    const body = typeof object === "string" ? Buffer.from(object, "ascii") : object;
+    pdf = Buffer.concat([pdf, Buffer.from(`${index + 1} 0 obj\n`, "ascii"), body, Buffer.from("\nendobj\n", "ascii")]);
   });
-  const xrefOffset = Buffer.byteLength(pdf, "ascii");
-  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  const xrefOffset = pdf.length;
+  let tail = `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
   for (const offset of offsets.slice(1)) {
-    pdf += `${String(offset).padStart(10, "0")} 00000 n \n`;
+    tail += `${String(offset).padStart(10, "0")} 00000 n \n`;
   }
-  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`;
-  return Buffer.from(pdf, "ascii");
+  tail += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`;
+  return Buffer.concat([pdf, Buffer.from(tail, "ascii")]);
 }
 
 async function grantReferralReward(tx: Parameters<Parameters<typeof db.transaction>[0]>[0], referredUserId: string, now: Date): Promise<void> {
@@ -198,6 +210,28 @@ router.post("/billing/demo-checkout", async (req, res): Promise<void> => {
         })
         .returning();
       if (!payment) throw new Error("Demo payment history could not be saved.");
+      const [agentReferral] = await tx
+        .select({
+          id: agentReferralsTable.id,
+          agentId: agentReferralsTable.agentId,
+          commissionPercent: agentsTable.commissionPercent,
+        })
+        .from(agentReferralsTable)
+        .innerJoin(agentsTable, eq(agentsTable.id, agentReferralsTable.agentId))
+        .where(and(
+          eq(agentReferralsTable.clientUserId, authUser.id),
+          eq(agentReferralsTable.status, "pending"),
+          eq(agentsTable.active, true),
+        ))
+        .limit(1);
+      if (agentReferral) {
+        await tx.update(agentReferralsTable).set({
+          paymentId: payment.id,
+          status: "simulated",
+          commissionUsdCents: Math.round(details.amountUsdCents * agentReferral.commissionPercent / 100),
+          earnedAt: null,
+        }).where(eq(agentReferralsTable.id, agentReferral.id));
+      }
       await grantReferralReward(tx, authUser.id, now);
       await tx.insert(activityLogsTable).values({
         userId: authUser.id,

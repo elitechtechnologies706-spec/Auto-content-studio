@@ -12,6 +12,7 @@ import supportRouter from "./support";
 import campaignsRouter from "./campaigns";
 import commerceRouter from "./commerce";
 import videoRouter from "./video";
+import ownerFeaturesRouter from "./owner-features";
 
 const router: IRouter = Router();
 
@@ -28,5 +29,6 @@ router.use(supportRouter);
 router.use(campaignsRouter);
 router.use(commerceRouter);
 router.use(videoRouter);
+router.use(ownerFeaturesRouter);
 
 export default router;

@@ -14,4 +14,5 @@ export const VideoVoiceoverInputVoice = {
   'en-KE-ChilembaNeural': 'en-KE-ChilembaNeural',
   'sw-KE-ZuriNeural': 'sw-KE-ZuriNeural',
   'sw-KE-RafikiNeural': 'sw-KE-RafikiNeural',
+  'lg-UG-Free': 'lg-UG-Free',
 } as const;

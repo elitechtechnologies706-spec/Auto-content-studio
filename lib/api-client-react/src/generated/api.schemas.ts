@@ -186,7 +186,16 @@ export interface ProfileSaveResult {
   planMessage: string | null;
 }
 
+export type GeneratePostInputLanguage = typeof GeneratePostInputLanguage[keyof typeof GeneratePostInputLanguage];
+
+
+export const GeneratePostInputLanguage = {
+  en: 'en',
+  lg: 'lg',
+} as const;
+
 export interface GeneratePostInput {
+  language?: GeneratePostInputLanguage;
   /**
      * @minLength 3
      * @maxLength 200
@@ -619,6 +628,7 @@ export const VideoVoiceoverInputVoice = {
   'en-KE-ChilembaNeural': 'en-KE-ChilembaNeural',
   'sw-KE-ZuriNeural': 'sw-KE-ZuriNeural',
   'sw-KE-RafikiNeural': 'sw-KE-RafikiNeural',
+  'lg-UG-Free': 'lg-UG-Free',
 } as const;
 
 export interface VideoVoiceoverInput {
