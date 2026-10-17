@@ -21,7 +21,7 @@ function makeTable(name, fields) {
 }
 
 const tables = {
-  usersTable: makeTable("users", ["id", "userId", "businessName", "platforms"]),
+  usersTable: makeTable("users", ["id", "userId", "businessName", "platforms", "whatsappNumber", "phone"]),
   brandProfilesTable: makeTable("brand_profiles", ["id", "userId", "brandBrain", "tone"]),
   contentPiecesTable: makeTable("content_pieces", [
     "id", "userId", "status", "qualityStatus", "qualityReport", "qualityScore",
@@ -186,6 +186,7 @@ mock.module(new URL("../src/lib/media-processing.ts", import.meta.url).href, {
   namedExports: {
     createVisionImageFromPrivateMedia: async () => "data:image/jpeg;base64,dGVzdA==",
     createVisionImageFromPrivateThumbnail: async () => "data:image/jpeg;base64,dGVzdA==",
+    appendWhatsAppEndCard: async (_userId, mediaUrl, mediaType) => ({ mediaUrl, mediaType }),
     prepareUploadedMedia: async () => ({ thumbnailBytes: Buffer.from("test"), durationSeconds: null, sizeBytes: 1024 }),
   },
 });

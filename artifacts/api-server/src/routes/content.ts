@@ -19,11 +19,12 @@ import {
   usersTable,
 } from "@workspace/db";
 import { toPostResponse } from "../lib/content-response";
-import { generatePost, hashtagsForTopic, whatsappUrl } from "../lib/content-generation";
+import { formatUG, generatePost, hashtagsForTopic, whatsappUrl } from "../lib/content-generation";
 import { analyzeImage } from "../lib/ai-provider";
 import {
   createVisionImageFromPrivateMedia,
   createVisionImageFromPrivateThumbnail,
+  appendWhatsAppEndCard,
 } from "../lib/media-processing";
 import { evaluatePostQuality } from "../lib/post-quality";
 import { getOwnedMediaFile } from "../lib/app-storage";
@@ -108,6 +109,12 @@ router.post("/posts/generate", async (req, res): Promise<void> => {
         return;
       }
     }
+    if (mediaType?.startsWith("video/") && !formatUG(user.whatsappNumber || user.phone)) {
+      res.status(400).json({
+        error: "Add a valid WhatsApp number in your business profile before generating a video.",
+      });
+      return;
+    }
     if (thumbnailUrl) {
       if (!(await validateOwnedMediaUrl(thumbnailUrl))) return;
     } else if (mediaUrl) {
@@ -178,7 +185,7 @@ router.post("/posts/generate", async (req, res): Promise<void> => {
         : null,
       businessName: user.businessName,
       location: user.location,
-      whatsappNumber: user.whatsappNumber ?? user.phone,
+      whatsappNumber: user.whatsappNumber || user.phone,
       website1: user.website1,
       website2: user.website2,
       topic: input.data.topic.trim(),
@@ -273,6 +280,7 @@ router.patch("/posts/:id", async (req, res): Promise<void> => {
       platforms: usersTable.platforms,
       whatsappNumber: usersTable.whatsappNumber,
       phone: usersTable.phone,
+      businessName: usersTable.businessName,
     })
     .from(usersTable)
     .where(eq(usersTable.id, authUser.id))
@@ -309,6 +317,25 @@ router.patch("/posts/:id", async (req, res): Promise<void> => {
     mediaType = media.contentType;
   }
   const mediaChanged = body.data.mediaUrl !== undefined;
+  let mediaUrl = body.data.mediaUrl ?? owner.mediaUrl;
+  if (mediaChanged && mediaType?.startsWith("video/")) {
+    const normalizedPhone = formatUG(profile?.whatsappNumber || profile?.phone || null);
+    if (!normalizedPhone) {
+      res.status(400).json({
+        error: "Add a valid WhatsApp number in your business profile before saving a video edit.",
+      });
+      return;
+    }
+    const endedVideo = await appendWhatsAppEndCard(
+      authUser.id,
+      mediaUrl || "",
+      mediaType,
+      profile?.businessName || "Your business",
+      normalizedPhone,
+    );
+    mediaUrl = endedVideo.mediaUrl;
+    mediaType = endedVideo.mediaType;
+  }
 
   const [post] = await db
     .update(contentPiecesTable)
@@ -317,7 +344,7 @@ router.patch("/posts/:id", async (req, res): Promise<void> => {
       hashtags,
       ctaText,
       platforms,
-      mediaUrl: body.data.mediaUrl ?? owner.mediaUrl,
+      mediaUrl,
       mediaType,
       originalMediaUrl: body.data.originalMediaUrl ?? owner.originalMediaUrl ?? owner.mediaUrl,
       thumbnailUrl: body.data.thumbnailUrl === undefined ? owner.thumbnailUrl : body.data.thumbnailUrl,

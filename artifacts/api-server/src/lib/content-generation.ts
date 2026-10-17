@@ -12,6 +12,7 @@ import {
 } from "@workspace/db";
 import { generateStructured, type AiResult } from "./ai-provider";
 import { logger } from "./logger";
+import { appendWhatsAppEndCard } from "./media-processing";
 import { evaluatePostQuality } from "./post-quality";
 
 const brandBrainSchema = z.object({
@@ -357,8 +358,22 @@ export async function generatePost(input: {
   const ctaText = ctaUrl
     ? "Message on WhatsApp"
     : generatedCta || `Contact ${businessName} for more information.`;
-  const mediaUrl = input.mediaUrl?.trim() || topicPlaceholder(input.topic);
-  const mediaType = input.mediaType?.trim() || "image/svg+xml";
+  let mediaUrl = input.mediaUrl?.trim() || topicPlaceholder(input.topic);
+  let mediaType = input.mediaType?.trim() || "image/svg+xml";
+  if (mediaType.startsWith("video/")) {
+    if (!normalizedPhone) {
+      throw new Error("Add a valid WhatsApp number in your business profile before generating a video.");
+    }
+    const endedVideo = await appendWhatsAppEndCard(
+      input.userId,
+      mediaUrl,
+      mediaType,
+      businessName,
+      normalizedPhone,
+    );
+    mediaUrl = endedVideo.mediaUrl;
+    mediaType = endedVideo.mediaType;
+  }
   const baseCaption = generated?.caption?.trim() ||
     `${businessName} in ${location} - ${input.topic.trim()}. Message us on WhatsApp: ${phoneText}`;
   const captionParts = [baseCaption];

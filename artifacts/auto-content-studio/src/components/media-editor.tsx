@@ -7,9 +7,12 @@ type MediaEditorProps = {
   src: string;
   mediaType: string;
   durationSeconds: number | null;
+  includeWhatsAppCard?: boolean;
   onCancel: () => void;
   onSave: (edited: Blob, mediaType: string) => Promise<void>;
 };
+
+const WHATSAPP_CARD_SECONDS = 3;
 
 const FILTERS: Record<FilterMode, string> = {
   none: "none",
@@ -78,7 +81,14 @@ function waitForMediaEvent(media: HTMLMediaElement, event: "loadedmetadata" | "s
   });
 }
 
-export function MediaEditor({ src, mediaType, durationSeconds, onCancel, onSave }: MediaEditorProps) {
+export function MediaEditor({
+  src,
+  mediaType,
+  durationSeconds,
+  includeWhatsAppCard = false,
+  onCancel,
+  onSave,
+}: MediaEditorProps) {
   const [crop, setCrop] = useState<CropMode>("portrait");
   const [filter, setFilter] = useState<FilterMode>("none");
   const [overlayText, setOverlayText] = useState("");
@@ -125,7 +135,10 @@ export function MediaEditor({ src, mediaType, durationSeconds, onCancel, onSave 
     video.playsInline = true;
     await waitForMediaEvent(video, "loadedmetadata");
     const start = Math.max(0, Math.min(trimStart, video.duration));
-    const end = Math.max(start, Math.min(trimEnd || video.duration, video.duration));
+    const lastSourceFrame = includeWhatsAppCard
+      ? Math.max(0.2, video.duration - WHATSAPP_CARD_SECONDS)
+      : video.duration;
+    const end = Math.max(start, Math.min(trimEnd || lastSourceFrame, lastSourceFrame));
     if (end - start < 0.2) throw new Error("Choose a video end time at least 0.2 seconds after the start.");
     const size = canvasSize(video.videoWidth, video.videoHeight, crop);
     const canvas = document.createElement("canvas");
@@ -197,7 +210,8 @@ export function MediaEditor({ src, mediaType, durationSeconds, onCancel, onSave 
       <div className="panel-head"><h2 id="media-editor-title">Edit media</h2><button className="btn btn-quiet" type="button" onClick={onCancel} data-testid="button-close-media-editor">Close</button></div>
       <p className="subcopy">Edits are made in your browser. Your original upload stays unchanged unless the edited file finishes saving.</p>
        {isVideo ? <div className="setting-field full">
-        <label>Trim video · {durationSeconds ? `${durationSeconds.toFixed(1)} seconds` : "duration detected in browser"}</label>
+         <label>Trim video · {durationSeconds ? `${durationSeconds.toFixed(1)} seconds` : "duration detected in browser"}</label>
+         {includeWhatsAppCard && <span className="setting-help">The current WhatsApp closing screen is excluded from the trim. A fresh one is added when you save.</span>}
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
           <div><label htmlFor="video-trim-start">Start (seconds)</label><input id="video-trim-start" className="field" type="number" min={0} step={0.1} value={trimStart} onChange={(event) => setTrimStart(Number(event.target.value))} data-testid="input-video-trim-start" /></div>
           <div><label htmlFor="video-trim-end">End (seconds)</label><input id="video-trim-end" className="field" type="number" min={0.2} step={0.1} value={trimEnd} onChange={(event) => setTrimEnd(Number(event.target.value))} data-testid="input-video-trim-end" /></div>

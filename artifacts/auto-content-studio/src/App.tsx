@@ -90,6 +90,15 @@ function formatBytes(bytes: number | null) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+function normalizeWhatsAppNumber(number: string | null | undefined) {
+  if (!number) return null;
+  let value = number.trim().replace(/[^\d+]/g, '');
+  if (value.startsWith('+256')) value = value.slice(1);
+  else if (value.startsWith('0')) value = `256${value.slice(1)}`;
+  else if (value.startsWith('+')) value = value.slice(1);
+  return /^\d{8,15}$/.test(value) ? value : null;
+}
+
 function errorMessage(error: unknown, fallback: string) {
   if (error && typeof error === 'object') {
     const item = error as { message?: string; status?: number; data?: { message?: string; error?: string } };
@@ -821,9 +830,9 @@ function CreatePostContent() {
         });
         setPost(savedPost);
       }
-      setMediaUrl(completed.mediaUrl);
-      setMediaType(completed.mediaType);
-      setOriginalMediaUrl(nextOriginalUrl);
+      setMediaUrl(savedPost?.mediaUrl || completed.mediaUrl);
+      setMediaType(savedPost?.mediaType || completed.mediaType);
+      setOriginalMediaUrl(savedPost?.originalMediaUrl || nextOriginalUrl);
       setThumbnailUrl(completed.thumbnailUrl);
       setMediaSizeBytes(completed.sizeBytes);
       setDurationSeconds(completed.durationSeconds);
@@ -855,6 +864,13 @@ function CreatePostContent() {
 
   const generateDraft = (replaceDraftId?: string) => {
     setError('');
+    if (
+      mediaType?.startsWith('video/') &&
+      !normalizeWhatsAppNumber(profile.data?.whatsappNumber || profile.data?.phone)
+    ) {
+      setError('Save a valid WhatsApp number in Settings before generating a video.');
+      return;
+    }
     generate.mutate({ data: { topic: topic.trim(), mediaUrl, originalMediaUrl, mediaType, thumbnailUrl, platforms: selectedPlatforms, replaceDraftId: replaceDraftId ?? null } }, {
       onSuccess: (result) => {
         setPost(result);
@@ -971,6 +987,7 @@ function CreatePostContent() {
                 ? <video src={mediaUrl} poster={thumbnailUrl || undefined} controls playsInline style={{ display: 'block', width: '100%', maxWidth: 300, maxHeight: 220, objectFit: 'contain', background: '#111', borderRadius: 8 }} />
                 : <img src={thumbnailUrl || mediaUrl} alt="Uploaded media preview" style={{ display: 'block', width: '100%', maxWidth: 300, maxHeight: 220, objectFit: 'contain', background: '#111', borderRadius: 8 }} />}
               <div className="setting-help" style={{ marginTop: 8 }}>{mediaName || 'Uploaded media'}{mediaSizeBytes ? ` · ${formatBytes(mediaSizeBytes)}` : ''}{durationSeconds ? ` · ${durationSeconds.toFixed(1)} sec` : ''}</div>
+              {mediaType?.startsWith('video/') && !normalizeWhatsAppNumber(profile.data?.whatsappNumber || profile.data?.phone) && <div className="form-error" role="status">Save a valid WhatsApp number in <Link className="text-link" href="/settings">Settings</Link> before generating a video.</div>}
               {mediaUrl.startsWith('/api/storage/objects/uploads/') && <button className="btn btn-secondary" type="button" disabled={uploading} onClick={() => setMediaEditorOpen(true)} style={{ marginTop: 8 }} data-testid="button-edit-uploaded-media">Edit media</button>}
             </div>}
           </div>
@@ -1036,6 +1053,7 @@ function CreatePostContent() {
       src={mediaUrl}
       mediaType={mediaType}
       durationSeconds={durationSeconds}
+      includeWhatsAppCard={Boolean(post && mediaType.startsWith('video/'))}
       onCancel={() => setMediaEditorOpen(false)}
       onSave={async (edited, editedType) => {
         await storeMedia(edited, editedType.startsWith('image/') ? 'edited-media.jpg' : 'edited-media.webm', editedType, true);
