@@ -170,7 +170,7 @@ function contrastingTextColor(background: string): string {
     : "000000";
 }
 
-function runWithInput(
+export function runWithInput(
   command: string,
   args: string[],
   input: Buffer,
@@ -182,6 +182,8 @@ function runWithInput(
     const output: Buffer[] = [];
     const errors: Buffer[] = [];
     let outputBytes = 0;
+    let stderrBytes = 0;
+    let inputError: Error | null = null;
     let settled = false;
     const timer = setTimeout(() => {
       child.kill("SIGKILL");
@@ -206,17 +208,32 @@ function runWithInput(
       output.push(chunk);
     });
     child.stderr.on("data", (chunk: Buffer) => {
-      if (Buffer.concat(errors).length < 8192) errors.push(chunk);
+      if (stderrBytes < 8192) {
+        const remaining = 8192 - stderrBytes;
+        errors.push(chunk.subarray(0, remaining));
+        stderrBytes += chunk.length;
+      }
     });
     child.on("error", (error) => finish(error));
     child.on("close", (code) => {
       if (code !== 0) {
-        finish(new Error(Buffer.concat(errors).toString("utf8").slice(0, 1200) || `${command} failed.`));
+        finish(
+          new Error(
+            Buffer.concat(errors).toString("utf8").slice(0, 1200) ||
+              inputError?.message ||
+              `${command} failed.`,
+          ),
+        );
         return;
       }
       finish(undefined, Buffer.concat(output));
     });
-    child.stdin.on("error", (error) => finish(error));
+    child.stdin.on("error", (error: NodeJS.ErrnoException) => {
+      // FFmpeg may stop reading once it has emitted the requested frame. That
+      // closes stdin early and produces EPIPE even when the child succeeded.
+      // Wait for "close" so we can use its exit code and captured output.
+      if (error.code !== "EPIPE") inputError = error;
+    });
     child.stdin.end(input);
   });
 }

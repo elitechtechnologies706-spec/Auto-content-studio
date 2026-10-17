@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { renderWhatsAppEndCard } from "../src/lib/media-processing.ts";
+import { renderWhatsAppEndCard, runWithInput } from "../src/lib/media-processing.ts";
 
 function createVideo(hasAudio, width = 320, height = 240) {
   const args = [
@@ -25,6 +25,11 @@ function createVideo(hasAudio, width = 320, height = 240) {
   args.push("-movflags", "frag_keyframe+empty_moov", "-f", "mp4", "pipe:1");
   return execFileSync("ffmpeg", args, { maxBuffer: 10 * 1024 * 1024 });
 }
+
+test("media processing accepts EPIPE when a tool exits successfully before consuming all input", async () => {
+  const output = await runWithInput("head", ["-c", "1"], Buffer.alloc(32 * 1024 * 1024, 97), 16);
+  assert.deepEqual(output, Buffer.from("a"));
+});
 
 function createTrimmedWebm() {
   const source = createVideo(true);

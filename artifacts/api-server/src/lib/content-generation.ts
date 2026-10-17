@@ -297,16 +297,19 @@ export async function generatePost(input: {
   if (input.visionFailed) {
     generationWarnings.push(input.aiAnalysis || "OpenAI Vision could not analyze the uploaded media.");
   }
-  const shouldGenerateWithTextModel = !input.visionFailed;
   try {
-    if (!shouldGenerateWithTextModel) throw new Error("Vision failed; saving a profile-based fallback draft.");
     const generatedResult = await generateStructured(
       [
         `You are ${input.businessName?.trim() || "this business"}'s social media manager.`,
         `Voice = ${input.brandBrain?.voice || input.brandProfile?.tone || "use a natural, warm local-business voice"}.`,
         `Brand = ${input.brandBrain?.summary || input.brandProfile?.businessDescription || "Use only the saved business profile and supplied media."}.`,
         "Write one engaging caption in first person as the business owner, 120–180 characters.",
-        "Use the visible media description as the source for the caption and hashtags; hashtags must describe what is actually visible, not merely repeat the topic.",
+        input.mediaAnalysis
+          ? "Use the visible media description as the source for the caption and hashtags; hashtags must describe what is actually visible, not merely repeat the topic."
+          : "No visual media description is available. Use the supplied topic and saved business profile to write the caption; do not claim to see or describe specific objects, people, actions, or places.",
+        !input.mediaAnalysis && /^(uploaded )?(media|image|video)$/i.test(safeTopic)
+          ? "The user did not provide a topic and media analysis is unavailable. Write a useful, general brand-appropriate caption without inventing a specific product, scene, offer, or event."
+          : "",
         "For cultural tourism brands, keep the voice welcoming, authentic, respectful, and rooted in the saved location; otherwise follow the business's saved brand voice.",
         "Include the saved location when it is relevant. Do not invent people, actions, locations, offers, prices, products, or business facts.",
         "Do not include phone numbers, WhatsApp links, or WhatsApp contact wording in the caption. The app adds a separate Chat on WhatsApp button.",
@@ -408,11 +411,22 @@ export async function generatePost(input: {
             qualityChecks.notes.length > 0
           ? "HUMAN_REVIEW"
           : "READY";
-  const generationWarning = generationWarnings.length ? generationWarnings.join("; ").slice(0, 1200) : null;
+  const generationWarning = generationWarnings.length
+    ? [
+        generated
+          ? "Caption generated from the available topic and brand details."
+          : "AI caption generation was unavailable; a fallback draft was saved.",
+        ...generationWarnings,
+      ]
+        .join("; ")
+        .slice(0, 1200)
+    : null;
   const qualityNotes = [
     ...(generated?.quality.notes ?? [
       input.visionFailed
-        ? "Media analysis failed; saved a draft using the topic and business profile."
+        ? generated
+          ? "Media analysis failed; the caption was generated from the available topic and business profile."
+          : "Media analysis failed; saved a draft using the topic and business profile."
         : "AI generation failed; saved a draft using the topic and business profile.",
       ...(generationWarning ? [`Generation error: ${generationWarning}`] : []),
     ]),

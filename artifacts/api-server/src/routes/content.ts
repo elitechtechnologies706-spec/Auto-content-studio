@@ -238,9 +238,9 @@ router.post("/posts/generate", async (req, res): Promise<void> => {
       replaceDraftId: input.data.replaceDraftId ?? undefined,
     });
     if (result.generationWarning) {
-      req.log.error(
+      req.log.warn(
         { userId: authUser.id, generationError: result.generationWarning },
-        "OpenAI generation failed; saved a fallback draft",
+        "Post generation completed with a fallback or media warning",
       );
     }
     res.status(201).json(

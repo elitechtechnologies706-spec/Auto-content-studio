@@ -743,6 +743,33 @@ test("Vision failure saves one DRAFT and retry updates that same draft", async (
   assert.equal(rows.content_pieces.length, 1);
 });
 
+test("Vision failure still attempts AI caption generation from the topic and profile", async () => {
+  structuredGenerationResult = {
+    configured: true,
+    data: {
+      category: "Travel",
+      caption: "Explore Uganda with thoughtful local guides and memorable journeys.",
+      hashtags: ["#UgandaTravel", "#LocalGuides", "#ExploreUganda", "#Travel"],
+      cta: "Chat on WhatsApp",
+      quality: { grammar: "PASS", brandTone: "PASS", status: "READY", notes: [] },
+    },
+  };
+  const response = await request("/posts/generate", "owner-token", {
+    method: "POST",
+    body: JSON.stringify({
+      topic: "Elhameman tours and travel",
+      mediaUrl: `/api/storage/objects/uploads/${ownerId}/${mediaId}`,
+    }),
+  });
+  assert.equal(response.status, 201);
+  const saved = await response.json();
+  assert.equal(saved.status, "DRAFT");
+  assert.match(saved.caption, /thoughtful local guides/i);
+  assert.ok(saved.hashtags.some((tag) => /uganda|travel/i.test(tag)));
+  assert.match(saved.generationWarning, /Caption generated from the available topic and brand details/i);
+  assert.match(saved.generationWarning, /Vision failed/i);
+});
+
 test("video processing failure keeps the uploaded video and still saves a DRAFT", async () => {
   const videoUrl = `/api/storage/objects/uploads/${ownerId}/${mediaId}`;
   const owner = rows.users.find((user) => user.id === ownerId);
