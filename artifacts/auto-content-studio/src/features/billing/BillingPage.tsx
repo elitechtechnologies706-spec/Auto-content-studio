@@ -90,7 +90,7 @@ export function BillingPage() {
     </header>
     {notice && <div className="billing-notice" role="status">{notice}</div>}
     {(summary.isError || history.isError || referral.isError) && <div className="billing-error" role="alert">
-      Billing tables are not ready in Supabase yet. Apply <code>lib/db/migrations/20261017_demo_billing_referrals.sql</code> manually, then refresh this page.
+      Billing information could not be loaded. Please retry in a moment.
       <button type="button" onClick={() => { void summary.refetch(); void history.refetch(); void referral.refetch(); }}><RefreshCw size={14} /> Retry</button>
     </div>}
 

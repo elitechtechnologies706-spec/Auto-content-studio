@@ -8,3 +8,4 @@
 - [Admin workspace scope](admin-workspace-scope.md) — verify admin access server-side, keep credentials hidden, and preserve client-specific entitlements when switching workspaces.
 - [Existing UI preservation](existing-ui-preservation.md) — preserve Auto Content Studio's existing screens and visual system unless a visual change is explicitly requested.
 - [Free support AI](free-support-ai.md) — customer support must use a free-tier AI provider only; show WhatsApp handoff when the provider is unavailable.
+- [Supabase database URLs](supabase-db-connection.md) — normalize database URIs in memory and verify the project before any production migration.

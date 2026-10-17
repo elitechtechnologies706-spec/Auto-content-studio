@@ -849,6 +849,7 @@ body { background: #f2f6f8; color: #1b2b42; }
 .side-nav .sidebar-signout:hover { background: #fff1ee; color: #a64d40; }
 .workspace { color: #1d3045; }
 .workspace-content { width: 100%; max-width: 1420px; margin: 0 auto; }
+.workspace-brand-credit { margin-top: 18px; color: #8794a6; font-size: 9px; font-weight: 600; letter-spacing: .04em; text-align: center; }
 .workspace-topbar {
   position: sticky; top: 0; z-index: 9; display: flex; align-items: center; gap: 19px;
   min-width: 0; height: 76px; padding: 0 clamp(18px, 3vw, 42px);
@@ -1004,6 +1005,7 @@ body { background: #f2f6f8; color: #1b2b42; }
 .dark .side-nav .sidebar-signout { color: #9eacbb; }
 .dark .side-nav .sidebar-signout:hover { background: #392a2a; color: #ffb4a8; }
 .dark .workspace, .dark .p2-page, .dark .admin-page { color: #e1eaf2; }
+.dark .workspace-brand-credit { color: #8293a6; }
 .dark .workspace-topbar { border-color: #253548; background: rgba(18,30,46,.95); }
 .dark .workspace-topbar .brand { color: #e5edf4; }
 .dark .workspace-topbar .brand-mark { color: #fff; background: #218f88; }

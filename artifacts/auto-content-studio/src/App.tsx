@@ -261,7 +261,7 @@ function Landing() {
         </div>
       </section>
       <section id="care" className="bottom-cta"><h2>Your business has a story.<br />Let’s help it travel.</h2><p>Start small. Find a rhythm that feels right for you.</p><Link href="/signup" className="btn btn-primary">Create your account <ArrowRight size={15} /></Link></section>
-      <footer className="footer"><Link href="/"><Brand /></Link><span>Made with care for the people building something of their own.</span><span>{health.isError ? 'Service status unavailable' : health.isLoading ? 'Checking service…' : 'Here when you need us'}</span></footer>
+      <footer className="footer"><Link href="/"><Brand /></Link><span>Made with care for the people building something of their own.</span><span>Powered by ELITECH TECHNOLOGIES</span><span>{health.isError ? 'Service status unavailable' : health.isLoading ? 'Checking service…' : 'Here when you need us'}</span></footer>
     </main>
   );
 }
@@ -517,7 +517,7 @@ function Workspace({ children }: { children: ReactNode }) {
   const profile = useGetProfile({ query: { queryKey: getGetProfileQueryKey(), enabled: !!session.data?.user, retry: false }, request: cookieRequest });
   if (session.isLoading) return <LoadingScreen />;
   if (!session.data?.user) return <AuthRequired />;
-  return <div className="app-layout"><AppNavigation profile={profile.data || session.data.user} /><main className="workspace"><div className="workspace-content">{children}</div></main><SupportWidget /></div>;
+  return <div className="app-layout"><AppNavigation profile={profile.data || session.data.user} /><main className="workspace"><div className="workspace-content">{children}</div><div className="workspace-brand-credit">Powered by ELITECH TECHNOLOGIES</div></main><SupportWidget /></div>;
 }
 
 function relativeTime(value: string) {
