@@ -21,8 +21,14 @@ function makeTable(name, fields) {
 }
 
 const tables = {
-  usersTable: makeTable("users", ["id", "userId", "businessName", "platforms", "defaultSocialAccountIds", "whatsappNumber", "phone"]),
-  brandProfilesTable: makeTable("brand_profiles", ["id", "userId", "brandBrain", "tone"]),
+  usersTable: makeTable("users", [
+    "id", "userId", "businessName", "platforms", "defaultSocialAccountIds",
+    "whatsappNumber", "phone", "location", "logoUrl", "brandColors", "updatedAt",
+  ]),
+  brandProfilesTable: makeTable("brand_profiles", [
+    "id", "userId", "brandBrain", "tone", "industry", "audience",
+    "businessDescription", "locationDetails", "updatedAt",
+  ]),
   contentPiecesTable: makeTable("content_pieces", [
     "id", "userId", "clientId", "status", "qualityStatus", "qualityReport", "qualityScore",
     "title", "caption", "hashtags", "ctaText", "platforms", "socialAccountIds", "mediaUrl", "mediaType",
@@ -32,7 +38,7 @@ const tables = {
   clientsTable: makeTable("clients", ["id", "userId", "name", "createdAt"]),
   mediaAssetsTable: makeTable("media_assets", ["id", "userId", "objectPath", "metadata"]),
   activityLogsTable: makeTable("activity_logs", ["id", "userId", "action", "message"]),
-  contentPlansTable: makeTable("content_plans", ["id", "userId", "createdAt"]),
+  contentPlansTable: makeTable("content_plans", ["id", "userId", "title", "summary", "items", "createdAt"]),
   analyticsTable: makeTable("analytics", [
     "id", "userId", "socialAccountId", "externalPostId", "contentPieceId", "status",
     "platform", "note", "source", "createdAt",
@@ -47,6 +53,7 @@ const tables = {
 };
 
 const rows = Object.fromEntries(Object.values(tables).map((table) => [table.__tableName, []]));
+let structuredGenerationResult = { configured: false };
 
 function matches(row, condition) {
   if (!condition) return true;
@@ -117,10 +124,21 @@ class SelectQuery {
 class InsertQuery {
   constructor(table) { this.table = table; }
   values(values) { this.insertValues = values; return this; }
-  onConflictDoUpdate() { return this; }
+  onConflictDoUpdate(config) { this.conflict = config; return this; }
   onConflictDoNothing() { return this; }
   execute() {
     if (this.result) return this.result;
+    if (this.conflict?.target && this.table.__tableName === "brand_profiles") {
+      const target = Array.isArray(this.conflict.target) ? this.conflict.target[0] : this.conflict.target;
+      const existing = rows[this.table.__tableName].find(
+        (row) => row[target.name] === this.insertValues[target.name],
+      );
+      if (existing) {
+        Object.assign(existing, this.conflict.set);
+        this.result = [existing];
+        return this.result;
+      }
+    }
     const inserted = (Array.isArray(this.insertValues) ? this.insertValues : [this.insertValues])
       .map((value) => defaults(this.table, value));
     rows[this.table.__tableName].push(...inserted);
@@ -212,7 +230,7 @@ mock.module(new URL("../src/lib/media-processing.ts", import.meta.url).href, {
 mock.module(new URL("../src/lib/ai-provider.ts", import.meta.url).href, {
   namedExports: {
     analyzeImage: async () => { throw new Error("Vision unavailable in this regression test."); },
-    generateStructured: async () => ({ configured: false }),
+    generateStructured: async () => structuredGenerationResult,
   },
 });
 mock.module(new URL("../src/lib/social-account-tokens.ts", import.meta.url).href, {
@@ -295,6 +313,7 @@ after(async () => {
 });
 beforeEach(() => {
   for (const tableRows of Object.values(rows)) tableRows.splice(0);
+  structuredGenerationResult = { configured: false };
   platformPublishCalls = [];
   platformPublishImpl = async ({ account }) => ({
     platform: account.platform,
@@ -336,6 +355,36 @@ beforeEach(() => {
       createdAt: new Date("2026-01-01T00:00:00.000Z"),
     },
   );
+  rows.brand_profiles.push(
+    {
+      id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      userId: ownerId,
+      industry: "Retail",
+      tone: "Warm",
+      audience: "Local families",
+      businessDescription: "Owner business description",
+      locationDetails: "Kampala",
+      brandBrain: { summary: "Owner's saved brand", voice: "Owner voice", audience: "Owner audience", contentPillars: [], guardrails: [] },
+    },
+    {
+      id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      userId: otherId,
+      industry: "Travel",
+      tone: "Formal",
+      audience: "Visitors",
+      businessDescription: "Other business description",
+      locationDetails: "Entebbe",
+      brandBrain: { summary: "Other saved brand", voice: "Other voice", audience: "Other audience", contentPillars: [], guardrails: [] },
+    },
+  );
+  rows.content_plans.push({
+    id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+    userId: otherId,
+    title: "Other business plan",
+    summary: "Private plan",
+    items: [],
+    createdAt: new Date("2026-01-01T00:00:00.000Z"),
+  });
 });
 
 async function request(path, token, options = {}) {
@@ -365,6 +414,83 @@ test("profile reads are scoped to the authenticated business account", async () 
 
   const unauthenticated = await request("/profile");
   assert.equal(unauthenticated.status, 401);
+});
+
+test("profile edits and generated brand plans only affect the authenticated business", async () => {
+  const foreignAddressAttempt = await request(`/profile/${otherId}`, "owner-token", {
+    method: "PATCH",
+    body: JSON.stringify({ businessName: "Unauthorized takeover" }),
+  });
+  assert.equal(foreignAddressAttempt.status, 404);
+  assert.equal(rows.users.find((user) => user.id === otherId).businessName, "Other Business");
+
+  const planItems = Array.from({ length: 7 }, (_, index) => ({
+    day: index + 1,
+    category: "Education",
+    topic: `Practical business tip ${index + 1}`,
+    objective: "Help local customers make an informed choice.",
+    callToAction: "Ask us for more details.",
+  }));
+  structuredGenerationResult = {
+    configured: true,
+    data: {
+      brandBrain: {
+        summary: "Owner's updated brand",
+        voice: "Clear and welcoming",
+        audience: "Local customers",
+        contentPillars: ["Product education", "Customer care", "Community"],
+        guardrails: ["Do not invent product claims."],
+      },
+      plan: {
+        title: "Owner's seven-day plan",
+        summary: "A practical week of content for the owner business.",
+        items: planItems,
+      },
+    },
+  };
+
+  const response = await request("/profile", "owner-token", {
+    method: "PATCH",
+    body: JSON.stringify({
+      userId: otherId,
+      businessName: "Owner Business Updated",
+      location: "Jinja",
+      logoUrl: "https://assets.test/owner-logo.png",
+      brandColors: ["#123456"],
+    }),
+  });
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.equal(result.profile.id, ownerId);
+  assert.equal(result.profile.businessName, "Owner Business Updated");
+  assert.equal(result.planGenerated, true);
+
+  assert.equal(rows.users.find((user) => user.id === ownerId).location, "Jinja");
+  assert.equal(rows.users.find((user) => user.id === ownerId).logoUrl, "https://assets.test/owner-logo.png");
+  assert.equal(rows.users.find((user) => user.id === otherId).businessName, "Other Business");
+  assert.equal(rows.users.find((user) => user.id === otherId).location, "Entebbe");
+  assert.equal(rows.users.find((user) => user.id === otherId).logoUrl, null);
+
+  const ownerBrand = rows.brand_profiles.find((brand) => brand.userId === ownerId);
+  const otherBrand = rows.brand_profiles.find((brand) => brand.userId === otherId);
+  assert.equal(ownerBrand.locationDetails, "Jinja");
+  assert.equal(ownerBrand.brandBrain.summary, "Owner's updated brand");
+  assert.equal(otherBrand.locationDetails, "Entebbe");
+  assert.equal(otherBrand.brandBrain.summary, "Other saved brand");
+
+  const ownerPlans = rows.content_plans.filter((plan) => plan.userId === ownerId);
+  assert.equal(ownerPlans.length, 1);
+  assert.equal(ownerPlans[0].title, "Owner's seven-day plan");
+  assert.deepEqual(ownerPlans[0].items, planItems);
+  assert.equal(rows.content_plans.find((plan) => plan.userId === otherId).title, "Other business plan");
+  assert.equal(rows.content_plans.length, 2);
+
+  const unauthenticated = await request("/profile", null, {
+    method: "PATCH",
+    body: JSON.stringify({ businessName: "Unauthenticated edit" }),
+  });
+  assert.equal(unauthenticated.status, 401);
+  assert.equal(rows.users.find((user) => user.id === ownerId).businessName, "Owner Business Updated");
 });
 
 test("client initialization persists the four starter clients per workspace without creating sample posts", async () => {
