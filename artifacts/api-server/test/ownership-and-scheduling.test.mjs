@@ -55,6 +55,8 @@ const tables = {
 const rows = Object.fromEntries(Object.values(tables).map((table) => [table.__tableName, []]));
 let failEndCard = false;
 let mockUploadedContentType = "image/jpeg";
+let mockEndCardMediaUrl = null;
+let endCardCalls = [];
 let structuredGenerationResult = { configured: false };
 
 function matches(row, condition) {
@@ -225,9 +227,13 @@ mock.module(new URL("../src/lib/media-processing.ts", import.meta.url).href, {
   namedExports: {
     createVisionImageFromPrivateMedia: async () => "data:image/jpeg;base64,dGVzdA==",
     createVisionImageFromPrivateThumbnail: async () => "data:image/jpeg;base64,dGVzdA==",
-    appendWhatsAppEndCard: async (_userId, mediaUrl, mediaType) => {
+    appendWhatsAppEndCard: async (userId, mediaUrl, mediaType, businessName, normalizedPhone) => {
+      endCardCalls.push({ userId, mediaUrl, mediaType, businessName, normalizedPhone });
       if (failEndCard) throw new Error("spawn ffprobe ENOENT");
-      return { mediaUrl, mediaType };
+      return {
+        mediaUrl: mockEndCardMediaUrl ?? mediaUrl,
+        mediaType: mockEndCardMediaUrl ? "video/mp4" : mediaType,
+      };
     },
     prepareUploadedMedia: async () => ({ thumbnailBytes: Buffer.from("test"), durationSeconds: null, sizeBytes: 1024 }),
   },
@@ -320,6 +326,8 @@ beforeEach(() => {
   for (const tableRows of Object.values(rows)) tableRows.splice(0);
   failEndCard = false;
   mockUploadedContentType = "image/jpeg";
+  mockEndCardMediaUrl = null;
+  endCardCalls = [];
   structuredGenerationResult = { configured: false };
   platformPublishCalls = [];
   platformPublishImpl = async ({ account }) => ({
@@ -742,6 +750,54 @@ test("video processing failure keeps the uploaded video and still saves a DRAFT"
   assert.equal(saved.mediaType, "video/mp4");
   assert.match(saved.generationWarning, /original uploaded video was kept/i);
   assert.equal(rows.content_pieces.length, 1);
+});
+
+test("saving a trimmed Create-flow video edit adds one ending and keeps the original upload linked", async () => {
+  const owner = rows.users.find((user) => user.id === ownerId);
+  owner.whatsappNumber = "+256773924299";
+  mockUploadedContentType = "video/webm";
+  const originalUrl = `/api/storage/objects/uploads/${ownerId}/${mediaId}`;
+  const editedUrl = `/api/storage/objects/uploads/${ownerId}/${otherMediaId}`;
+  const endedUrl = `/api/storage/objects/uploads/${ownerId}/edited-with-whatsapp-card.mp4`;
+  mockEndCardMediaUrl = endedUrl;
+  rows.content_pieces.push(defaults(tables.contentPiecesTable, {
+    id: postId,
+    userId: ownerId,
+    status: "DRAFT",
+    qualityStatus: "HUMAN_REVIEW",
+    title: "A short video edit",
+    caption: "A trimmed video.",
+    hashtags: ["#localbusiness", "#video"],
+    ctaText: "Message us today",
+    platforms: ["instagram"],
+    mediaUrl: originalUrl,
+    mediaType: "video/mp4",
+    originalMediaUrl: originalUrl,
+  }));
+
+  const response = await request(`/posts/${postId}`, "owner-token", {
+    method: "PATCH",
+    body: JSON.stringify({
+      mediaUrl: editedUrl,
+      mediaType: "video/webm",
+      originalMediaUrl: originalUrl,
+    }),
+  });
+
+  assert.equal(response.status, 200);
+  const saved = await response.json();
+  assert.equal(saved.mediaUrl, endedUrl);
+  assert.equal(saved.mediaType, "video/mp4");
+  assert.equal(saved.originalMediaUrl, originalUrl);
+  assert.deepEqual(endCardCalls, [{
+    userId: ownerId,
+    mediaUrl: editedUrl,
+    mediaType: "video/webm",
+    businessName: "Owner Business",
+    normalizedPhone: "256773924299",
+  }]);
+  assert.equal(rows.content_pieces[0].mediaUrl, endedUrl);
+  assert.equal(rows.content_pieces[0].originalMediaUrl, originalUrl);
 });
 
 test("approval without a confirmed platform returns 400 and does not schedule", async () => {
