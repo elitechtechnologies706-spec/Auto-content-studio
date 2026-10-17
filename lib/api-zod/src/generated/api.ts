@@ -62,6 +62,7 @@ export const VerifyPhoneOtpResponse = zod.object({
   "logoUrl": zod.string().nullish(),
   "brandColors": zod.array(zod.string()),
   "platforms": zod.array(zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x'])),
+  "defaultSocialAccountIds": zod.array(zod.string().uuid()),
   "timezone": zod.string(),
   "createdAt": zod.coerce.date()
 })
@@ -118,6 +119,7 @@ export const SignInWithEmailResponse = zod.object({
   "logoUrl": zod.string().nullish(),
   "brandColors": zod.array(zod.string()),
   "platforms": zod.array(zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x'])),
+  "defaultSocialAccountIds": zod.array(zod.string().uuid()),
   "timezone": zod.string(),
   "createdAt": zod.coerce.date()
 })
@@ -155,6 +157,7 @@ export const CompleteGoogleSignInResponse = zod.object({
   "logoUrl": zod.string().nullish(),
   "brandColors": zod.array(zod.string()),
   "platforms": zod.array(zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x'])),
+  "defaultSocialAccountIds": zod.array(zod.string().uuid()),
   "timezone": zod.string(),
   "createdAt": zod.coerce.date()
 })
@@ -178,6 +181,7 @@ export const GetAuthSessionResponse = zod.object({
   "logoUrl": zod.string().nullish(),
   "brandColors": zod.array(zod.string()),
   "platforms": zod.array(zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x'])),
+  "defaultSocialAccountIds": zod.array(zod.string().uuid()),
   "timezone": zod.string(),
   "createdAt": zod.coerce.date()
 })
@@ -208,6 +212,7 @@ export const GetProfileResponse = zod.object({
   "logoUrl": zod.string().nullish(),
   "brandColors": zod.array(zod.string()),
   "platforms": zod.array(zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x'])),
+  "defaultSocialAccountIds": zod.array(zod.string().uuid()),
   "timezone": zod.string(),
   "createdAt": zod.coerce.date()
 })
@@ -225,6 +230,7 @@ export const UpdateProfileBody = zod.object({
   "logoUrl": zod.string().nullish(),
   "brandColors": zod.array(zod.string()).optional(),
   "platforms": zod.array(zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x'])).optional(),
+  "defaultSocialAccountIds": zod.array(zod.string().uuid()).optional(),
   "timezone": zod.string().optional()
 })
 
@@ -242,6 +248,7 @@ export const UpdateProfileResponse = zod.object({
   "logoUrl": zod.string().nullish(),
   "brandColors": zod.array(zod.string()),
   "platforms": zod.array(zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x'])),
+  "defaultSocialAccountIds": zod.array(zod.string().uuid()),
   "timezone": zod.string(),
   "createdAt": zod.coerce.date()
 }),
@@ -298,6 +305,7 @@ export const GetDashboardContentResponse = zod.object({
   "caption": zod.string().nullable(),
   "hashtags": zod.array(zod.string()),
   "platforms": zod.array(zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x'])),
+  "socialAccountIds": zod.array(zod.string().uuid()).nullable(),
   "publishedPlatforms": zod.array(zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x'])),
   "ctaText": zod.string().nullable(),
   "mediaUrl": zod.string().nullable(),
@@ -388,6 +396,7 @@ export const PublishSocialTestPostResponse = zod.object({
   "caption": zod.string().nullable(),
   "hashtags": zod.array(zod.string()),
   "platforms": zod.array(zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x'])),
+  "socialAccountIds": zod.array(zod.string().uuid()).nullable(),
   "publishedPlatforms": zod.array(zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x'])),
   "ctaText": zod.string().nullable(),
   "mediaUrl": zod.string().nullable(),
@@ -459,6 +468,7 @@ export const GeneratePostResponse = zod.object({
   "caption": zod.string().nullable(),
   "hashtags": zod.array(zod.string()),
   "platforms": zod.array(zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x'])),
+  "socialAccountIds": zod.array(zod.string().uuid()).nullable(),
   "publishedPlatforms": zod.array(zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x'])),
   "ctaText": zod.string().nullable(),
   "mediaUrl": zod.string().nullable(),
@@ -570,7 +580,8 @@ export const UpdatePostBody = zod.object({
   "mediaType": zod.string().max(updatePostBodyMediaTypeMax).nullish(),
   "thumbnailUrl": zod.string().max(updatePostBodyThumbnailUrlMax).nullish(),
   "websiteLink": zod.string().max(updatePostBodyWebsiteLinkMax).nullish(),
-  "platforms": zod.array(zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x'])).optional()
+  "platforms": zod.array(zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x'])).optional(),
+  "socialAccountIds": zod.array(zod.string().uuid()).optional()
 })
 
 export const UpdatePostResponse = zod.object({
@@ -579,6 +590,7 @@ export const UpdatePostResponse = zod.object({
   "caption": zod.string().nullable(),
   "hashtags": zod.array(zod.string()),
   "platforms": zod.array(zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x'])),
+  "socialAccountIds": zod.array(zod.string().uuid()).nullable(),
   "publishedPlatforms": zod.array(zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x'])),
   "ctaText": zod.string().nullable(),
   "mediaUrl": zod.string().nullable(),
@@ -607,7 +619,8 @@ export const UpdatePostStatusParams = zod.object({
 
 export const UpdatePostStatusBody = zod.object({
   "status": zod.enum(['APPROVED', 'REJECTED']),
-  "platforms": zod.array(zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x'])).optional()
+  "platforms": zod.array(zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x'])).optional(),
+  "socialAccountIds": zod.array(zod.string().uuid()).optional()
 })
 
 export const UpdatePostStatusResponse = zod.object({
@@ -616,6 +629,7 @@ export const UpdatePostStatusResponse = zod.object({
   "caption": zod.string().nullable(),
   "hashtags": zod.array(zod.string()),
   "platforms": zod.array(zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x'])),
+  "socialAccountIds": zod.array(zod.string().uuid()).nullable(),
   "publishedPlatforms": zod.array(zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x'])),
   "ctaText": zod.string().nullable(),
   "mediaUrl": zod.string().nullable(),

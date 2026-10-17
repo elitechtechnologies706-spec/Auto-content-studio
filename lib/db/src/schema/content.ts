@@ -83,6 +83,7 @@ export const contentPiecesTable = pgTable("content_pieces", {
   caption: text("caption"),
   hashtags: jsonb("hashtags").$type<string[]>().notNull().default([]),
   platforms: jsonb("platforms").$type<SocialPlatform[]>().notNull().default([]),
+  socialAccountIds: uuid("social_account_ids").array(),
   qualityReport: jsonb("quality_report")
     .$type<Record<string, unknown>>()
     .notNull()

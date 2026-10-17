@@ -7,6 +7,7 @@ export function toPostResponse(post: ContentPiece, publishedPlatforms: string[] 
     caption: post.caption,
     hashtags: post.hashtags,
     platforms: post.platforms,
+    socialAccountIds: post.socialAccountIds,
     publishedPlatforms,
     ctaText: post.ctaText,
     mediaUrl: post.mediaUrl,

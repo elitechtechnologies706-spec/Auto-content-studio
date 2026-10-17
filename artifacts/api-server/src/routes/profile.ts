@@ -12,6 +12,7 @@ import {
   usersTable,
 } from "@workspace/db";
 import { generateBrandPlan } from "../lib/content-generation";
+import { validateSocialAccountIds } from "../lib/social-account-selection";
 import { requireAuthenticatedUser } from "../lib/supabase-auth";
 
 const router: IRouter = Router();
@@ -54,6 +55,16 @@ router.patch("/profile", async (req, res): Promise<void> => {
   if (!parsed.success || Object.keys(parsed.data ?? {}).length === 0) {
     res.status(400).json({ error: "Add at least one profile field to update." });
     return;
+  }
+  if (parsed.data.defaultSocialAccountIds !== undefined) {
+    const accountError = await validateSocialAccountIds(
+      authUser.id,
+      parsed.data.defaultSocialAccountIds,
+    );
+    if (accountError) {
+      res.status(400).json({ error: accountError });
+      return;
+    }
   }
 
   const user = await db.transaction(async (tx) => {

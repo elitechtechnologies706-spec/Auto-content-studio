@@ -631,12 +631,17 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/SocialPlatform"
+        defaultSocialAccountIds:
+          type: array
+          items:
+            type: string
+            format: uuid
         timezone:
           type: string
         createdAt:
           type: string
           format: date-time
-      required: [id, phone, email, brandVoice, website1, website2, brandColors, platforms, timezone, createdAt]
+      required: [id, phone, email, brandVoice, website1, website2, brandColors, platforms, defaultSocialAccountIds, timezone, createdAt]
     UserProfileUpdate:
       type: object
       properties:
@@ -660,6 +665,11 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/SocialPlatform"
+        defaultSocialAccountIds:
+          type: array
+          items:
+            type: string
+            format: uuid
         timezone:
           type: string
     ProfileSaveResult:
@@ -737,6 +747,11 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/SocialPlatform"
+        socialAccountIds:
+          type: array
+          items:
+            type: string
+            format: uuid
     UploadUrlRequest:
       type: object
       properties:
@@ -793,6 +808,11 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/SocialPlatform"
+        socialAccountIds:
+          type: array
+          items:
+            type: string
+            format: uuid
       required: [status]
     ContentPlanItem:
       type: object
@@ -844,6 +864,11 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/SocialPlatform"
+        socialAccountIds:
+          type: ["array", "null"]
+          items:
+            type: string
+            format: uuid
         publishedPlatforms:
           type: array
           items:
@@ -883,7 +908,7 @@ components:
         createdAt:
           type: string
           format: date-time
-      required: [id, title, caption, hashtags, platforms, publishedPlatforms, ctaText, mediaUrl, mediaType, thumbnailUrl, originalMediaUrl, aiAnalysis, websiteLink, qualityScore, status, qualityStatus, qualityReport, whatsappCtaUrl, scheduledAt, createdAt]
+      required: [id, title, caption, hashtags, platforms, socialAccountIds, publishedPlatforms, ctaText, mediaUrl, mediaType, thumbnailUrl, originalMediaUrl, aiAnalysis, websiteLink, qualityScore, status, qualityStatus, qualityReport, whatsappCtaUrl, scheduledAt, createdAt]
     DashboardContent:
       type: object
       properties:

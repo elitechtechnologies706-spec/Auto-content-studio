@@ -4,14 +4,16 @@ import {
   Activity, ArrowDownRight, ArrowLeft, ArrowRight, ArrowUpRight, CalendarDays,
   Check, CheckCircle2, ChevronRight, CircleHelp, FileText,
   ImagePlus, LayoutDashboard, LogOut, MapPin, MessageCircle, Palette, Plus, Settings2,
-  ShieldCheck, Sparkles, Store, WandSparkles, type LucideIcon,
+  Send, ShieldCheck, Sparkles, Store, Unlink, WandSparkles, type LucideIcon,
 } from 'lucide-react';
 import {
   getGetDashboardActivityQueryKey, getGetDashboardContentQueryKey, getGetDashboardSummaryQueryKey,
-  getGetProfileQueryKey, getHealthCheckQueryKey, useGetDashboardActivity,
+  getGetPlatformResultsQueryKey, getGetProfileQueryKey, getHealthCheckQueryKey,
+  useDeleteSocialAccount, useGetPlatformResults, useStartSocialAccountConnection,
+  usePublishSocialTestPost, useGetDashboardActivity,
   useCompleteMediaUpload, useGeneratePost, useGetDashboardContent, useGetDashboardSummary,
   useGetProfile, useHealthCheck, useRequestMediaUploadUrl,
-  useUpdatePost, useUpdatePostStatus, useUpdateProfile,
+  getListSocialAccountsQueryKey, useListSocialAccounts, useUpdatePost, useUpdatePostStatus, useUpdateProfile,
 } from '@workspace/api-client-react';
 import { Link, Route, Switch, useLocation, Router as WouterRouter } from 'wouter';
 import PhoneInput, { isPossiblePhoneNumber, type Value } from 'react-phone-number-input';
@@ -68,6 +70,61 @@ function PlatformPicker({ selected, onToggle }: { selected: SocialPlatform[]; on
       {label}
     </label>)}
   </div>;
+}
+
+function accountCanPublish(account: SocialAccountSummary) {
+  return account.status === 'connected' &&
+    account.missingScopes.length === 0 &&
+    (!account.expiresAt || new Date(account.expiresAt).getTime() > Date.now());
+}
+
+function AccountPicker({
+  accounts,
+  selected,
+  platforms,
+  onToggle,
+}: {
+  accounts: SocialAccountSummary[];
+  selected: string[];
+  platforms?: SocialPlatform[];
+  onToggle: (id: string) => void;
+}) {
+  const visibleAccounts = accounts.filter((account) =>
+    !platforms || platforms.includes(account.platform),
+  );
+  if (!visibleAccounts.length) {
+    return <p className="setting-help" style={{ margin: 0 }}>No social accounts are connected{platforms?.length ? ' for the selected platforms' : ''}. Connect an account in Settings.</p>;
+  }
+  return <div style={{ display: 'grid', gap: 7 }}>
+    {visibleAccounts.map((account) => {
+      const canPublish = accountCanPublish(account);
+      const platform = PLATFORM_OPTIONS.find((item) => item.id === account.platform);
+      return <label key={account.id} style={{ display: 'flex', alignItems: 'center', gap: 8, border: '1px solid #34323a', borderRadius: 9, padding: '8px 10px', background: '#1E1E24', color: '#e8e6eb', cursor: 'pointer', fontSize: 11 }}>
+        <input type="checkbox" checked={selected.includes(account.id)} disabled={!canPublish && !selected.includes(account.id)} onChange={() => onToggle(account.id)} aria-label={`${platform?.label || account.platform}: ${account.accountName}`} style={{ accentColor: '#FF6B00' }} />
+        <PlatformIcon platform={account.platform} size={14} />
+        <span>{account.accountName}</span>
+        <span className="setting-help" style={{ margin: '0 0 0 auto' }}>{canPublish ? platform?.label || account.platform : 'Needs attention'}</span>
+      </label>;
+    })}
+  </div>;
+}
+
+function getInitialAccountIds(
+  postAccountIds: string[] | null,
+  platforms: SocialPlatform[],
+  accounts: SocialAccountSummary[],
+  defaultAccountIds: string[],
+) {
+  const availableIds = accounts
+    .filter((account) => accountCanPublish(account) && platforms.includes(account.platform))
+    .map((account) => account.id);
+  if (postAccountIds !== null) {
+    return availableIds.filter((id) => postAccountIds.includes(id));
+  }
+  if (defaultAccountIds.length > 0) {
+    return availableIds.filter((id) => defaultAccountIds.includes(id));
+  }
+  return availableIds;
 }
 
 function LinkifiedText({ text }: { text: string }) {
@@ -428,11 +485,14 @@ function ActivityList({ items }: { items: ActivityItem[] }) {
 function ContentWorkspacePanels({ content }: { content: { data: DashboardContentData | undefined; isLoading: boolean; isError: boolean; error: unknown; refetch: () => unknown } }) {
   const queryClient = useQueryClient();
   const profile = useGetProfile({ query: { queryKey: getGetProfileQueryKey(), retry: false }, request: cookieRequest });
+  const socialAccounts = useListSocialAccounts({ query: { queryKey: getListSocialAccountsQueryKey(), refetchOnMount: 'always', retry: false }, request: cookieRequest });
   const updatePost = useUpdatePost({ request: cookieRequest });
   const updateStatus = useUpdatePostStatus({ request: cookieRequest });
   const [editingId, setEditingId] = useState<string | null>(null);
   const [approvalPost, setApprovalPost] = useState<PostItem | null>(null);
   const [approvalPlatforms, setApprovalPlatforms] = useState<SocialPlatform[]>([]);
+  const [approvalAccountIds, setApprovalAccountIds] = useState<string[]>([]);
+  const approvalSelectionPending = useRef<string | null>(null);
   const [editCaption, setEditCaption] = useState('');
   const [editHashtags, setEditHashtags] = useState('');
   const [editCtaText, setEditCtaText] = useState('');
@@ -447,7 +507,15 @@ function ContentWorkspacePanels({ content }: { content: { data: DashboardContent
     if (status === 'REJECTED' && !window.confirm('Reject this post? It will stay in your workspace as rejected.')) return;
     if (status === 'APPROVED') {
       setApprovalPost(post);
-      setApprovalPlatforms(post.platforms.length ? post.platforms : profile.data?.platforms || []);
+      const platforms = post.platforms.length ? post.platforms : profile.data?.platforms || [];
+      setApprovalPlatforms(platforms);
+      setApprovalAccountIds(getInitialAccountIds(
+        post.socialAccountIds,
+        platforms,
+        socialAccounts.data || [],
+        profile.data?.defaultSocialAccountIds || [],
+      ));
+      approvalSelectionPending.current = socialAccounts.data && !profile.isLoading ? null : post.id;
       return;
     }
     updateStatus.mutate({ id: post.id, data: { status } }, {
@@ -456,19 +524,36 @@ function ContentWorkspacePanels({ content }: { content: { data: DashboardContent
     });
   };
   const confirmApproval = () => {
-    if (!approvalPost || approvalPlatforms.length === 0) {
-      setActionError('Select at least one platform before confirming approval.');
+    if (!approvalPost || approvalPlatforms.length === 0 || approvalAccountIds.length === 0) {
+      setActionError('Select at least one platform and one connected account before confirming approval.');
       return;
     }
     setActionError('');
-    updateStatus.mutate({ id: approvalPost.id, data: { status: 'APPROVED', platforms: approvalPlatforms } }, {
-      onSuccess: () => { setApprovalPost(null); invalidate(); },
+    updateStatus.mutate({ id: approvalPost.id, data: { status: 'APPROVED', platforms: approvalPlatforms, socialAccountIds: approvalAccountIds } }, {
+      onSuccess: () => { setApprovalPost(null); approvalSelectionPending.current = null; invalidate(); },
       onError: (error) => setActionError(errorMessage(error, 'The post could not be scheduled.')),
     });
   };
   const toggleApprovalPlatform = (platform: SocialPlatform) => {
+    if (approvalPlatforms.includes(platform)) {
+      const removedIds = new Set((socialAccounts.data || []).filter((account) => account.platform === platform).map((account) => account.id));
+      setApprovalAccountIds((current) => current.filter((id) => !removedIds.has(id)));
+    }
     setApprovalPlatforms((current) => current.includes(platform) ? current.filter((item) => item !== platform) : [...current, platform]);
   };
+  const toggleApprovalAccount = (id: string) => {
+    setApprovalAccountIds((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
+  };
+  useEffect(() => {
+    if (!approvalPost || !socialAccounts.data || profile.isLoading || approvalSelectionPending.current !== approvalPost.id) return;
+    setApprovalAccountIds(getInitialAccountIds(
+      approvalPost.socialAccountIds,
+      approvalPlatforms,
+      socialAccounts.data,
+      profile.data?.defaultSocialAccountIds || [],
+    ));
+    approvalSelectionPending.current = null;
+  }, [approvalPost, approvalPlatforms, profile.data?.defaultSocialAccountIds, profile.isLoading, socialAccounts.data]);
   const saveEdit = () => {
     if (!editingId) return;
     setActionError('');
@@ -518,6 +603,7 @@ function ContentWorkspacePanels({ content }: { content: { data: DashboardContent
             </>}
             <time>Quality: {post.qualityStatus.replaceAll('_', ' ')} · {post.qualityScore ?? 0}/100 · {relativeTime(post.createdAt)}</time>
             {post.status === 'SCHEDULED' && post.scheduledAt && <time>Scheduled for {new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Kampala' }).format(new Date(post.scheduledAt))} EAT.</time>}
+            {post.socialAccountIds?.length ? <div className="setting-help">Posting to: {post.socialAccountIds.map((id) => socialAccounts.data?.find((account) => account.id === id)?.accountName || 'Saved account').join(', ')}</div> : post.socialAccountIds === null && <div className="setting-help">Destinations follow your saved defaults, or all connected accounts for the selected platforms if no defaults are set.</div>}
             {Array.isArray(notes) && notes.length > 0 && <div className="setting-help">{notes.filter((note): note is string => typeof note === 'string').join(' · ')}</div>}
             {post.websiteLink && <div className="setting-help"><a href={post.websiteLink} target="_blank" rel="noopener noreferrer">{post.websiteLink}</a></div>}
             {post.whatsappCtaUrl && <div style={{ marginTop: 8 }}><WhatsAppButton href={post.whatsappCtaUrl} /></div>}
@@ -530,14 +616,17 @@ function ContentWorkspacePanels({ content }: { content: { data: DashboardContent
         </article>;
       })}</div> : <div className="empty-state"><div><span className="empty-mark"><FileText size={16} /></span><strong>No posts yet.</strong><br />Create a draft to see it here for review.</div></div>}
    </section>
-    {approvalPost && <div role="dialog" aria-modal="true" aria-labelledby="dashboard-approval-title" data-testid="dialog-dashboard-platform-picker" style={{ position: 'fixed', inset: 0, zIndex: 900, display: 'grid', placeItems: 'center', padding: 16, background: 'rgba(0,0,0,.76)' }}>
+     {approvalPost && <div role="dialog" aria-modal="true" aria-labelledby="dashboard-approval-title" data-testid="dialog-dashboard-platform-picker" style={{ position: 'fixed', inset: 0, zIndex: 900, display: 'grid', placeItems: 'center', padding: 16, background: 'rgba(0,0,0,.76)' }}>
       <section className="settings-card" style={{ width: 'min(520px, 100%)' }}>
-        <div className="panel-head"><h2 id="dashboard-approval-title">Choose platforms</h2><button className="btn btn-quiet" type="button" onClick={() => setApprovalPost(null)}>Cancel</button></div>
+         <div className="panel-head"><h2 id="dashboard-approval-title">Choose destinations</h2><button className="btn btn-quiet" type="button" onClick={() => { setApprovalPost(null); approvalSelectionPending.current = null; }}>Cancel</button></div>
         <p className="subcopy">Select where “{approvalPost.title}” should be scheduled. The next available 09:00, 13:00, or 18:00 Kampala slot will be assigned after confirmation.</p>
         <PlatformPicker selected={approvalPlatforms} onToggle={toggleApprovalPlatform} />
-        {approvalPlatforms.length === 0 && <p className="form-error" role="alert">Select at least one platform. The post will not be scheduled without a destination.</p>}
+         <div className="setting-field full" style={{ marginTop: 14 }}><label>Connected accounts for this post</label>
+           {socialAccounts.isLoading ? <span className="setting-help" role="status">Loading connected accounts…</span> : socialAccounts.isError ? <span className="form-error" role="alert">Connected accounts could not be loaded. Try again in Settings before approving.</span> : <AccountPicker accounts={socialAccounts.data || []} selected={approvalAccountIds} platforms={approvalPlatforms} onToggle={toggleApprovalAccount} />}
+         </div>
+         {(approvalPlatforms.length === 0 || approvalAccountIds.length === 0) && <p className="form-error" role="alert">Select at least one platform and one connected account. You can save defaults in Settings.</p>}
         <div className="settings-actions" style={{ marginTop: 16 }}>
-          <button className="btn btn-primary" type="button" onClick={confirmApproval} disabled={updateStatus.isPending || approvalPlatforms.length === 0} data-testid="button-confirm-dashboard-approval">{updateStatus.isPending ? 'Scheduling…' : 'Confirm approval'}</button>
+           <button className="btn btn-primary" type="button" onClick={confirmApproval} disabled={updateStatus.isPending || approvalPlatforms.length === 0 || approvalAccountIds.length === 0 || socialAccounts.isLoading || socialAccounts.isError} data-testid="button-confirm-dashboard-approval">{updateStatus.isPending ? 'Scheduling…' : 'Confirm approval'}</button>
         </div>
       </section>
     </div>}
@@ -555,7 +644,7 @@ function SettingsContent() {
   const deleteSocial = useDeleteSocialAccount({ request: cookieRequest });
   const publishTestPost = usePublishSocialTestPost({ request: cookieRequest });
   const queryClient = useQueryClient();
-  const [form, setForm] = useState({ businessName: '', whatsappNumber: '', location: '', website1: '', website2: '', logoUrl: '', timezone: 'Africa/Kampala', brandColors: [paletteOptions[0], paletteOptions[1]] as string[], platforms: [] as SocialPlatform[] });
+  const [form, setForm] = useState({ businessName: '', whatsappNumber: '', location: '', website1: '', website2: '', logoUrl: '', timezone: 'Africa/Kampala', brandColors: [paletteOptions[0], paletteOptions[1]] as string[], platforms: [] as SocialPlatform[], defaultSocialAccountIds: [] as string[] });
   const [saved, setSaved] = useState('');
   const [socialMessage, setSocialMessage] = useState('');
   const [testPostId, setTestPostId] = useState('');
@@ -567,7 +656,7 @@ function SettingsContent() {
     const data = profile.data;
     if (data && initializedId.current !== data.id) {
       initializedId.current = data.id;
-       setForm({ businessName: data.businessName || '', whatsappNumber: data.whatsappNumber || data.phone || '', location: data.location || '', website1: data.website1 || '', website2: data.website2 || '', logoUrl: data.logoUrl || '', timezone: data.timezone || 'Africa/Kampala', brandColors: data.brandColors?.length ? data.brandColors : [paletteOptions[0], paletteOptions[1]], platforms: data.platforms || [] });
+       setForm({ businessName: data.businessName || '', whatsappNumber: data.whatsappNumber || data.phone || '', location: data.location || '', website1: data.website1 || '', website2: data.website2 || '', logoUrl: data.logoUrl || '', timezone: data.timezone || 'Africa/Kampala', brandColors: data.brandColors?.length ? data.brandColors : [paletteOptions[0], paletteOptions[1]], platforms: data.platforms || [], defaultSocialAccountIds: data.defaultSocialAccountIds || [] });
     }
   }, [profile.data]);
 
@@ -599,6 +688,10 @@ function SettingsContent() {
     deleteSocial.mutate({ id: account.id }, {
       onSuccess: () => {
         setSocialMessage(`${account.accountName} was disconnected from this workspace.`);
+        setForm((current) => ({
+          ...current,
+          defaultSocialAccountIds: current.defaultSocialAccountIds.filter((id) => id !== account.id),
+        }));
         refreshSocialData();
       },
       onError: (error) => setSocialMessage(errorMessage(error, 'The account could not be disconnected.')),
@@ -645,6 +738,15 @@ function SettingsContent() {
         : [...current.platforms, platform],
     }));
   };
+  const toggleDefaultAccount = (id: string) => {
+    setSaved('');
+    setForm((current) => ({
+      ...current,
+      defaultSocialAccountIds: current.defaultSocialAccountIds.includes(id)
+        ? current.defaultSocialAccountIds.filter((item) => item !== id)
+        : [...current.defaultSocialAccountIds, id],
+    }));
+  };
   const submit = (event: FormEvent) => {
     event.preventDefault();
     setSaved('');
@@ -658,6 +760,7 @@ function SettingsContent() {
       timezone: form.timezone,
       brandColors: form.brandColors,
       platforms: form.platforms,
+      defaultSocialAccountIds: form.defaultSocialAccountIds,
     };
     update.mutate({ data: body }, {
       onSuccess: (data) => {
@@ -684,6 +787,7 @@ function SettingsContent() {
           <div className="setting-field"><label htmlFor="timezone">Time zone</label><select className="field" id="timezone" value={form.timezone} onChange={(event) => setField('timezone', event.target.value)} data-testid="select-timezone"><option value="Africa/Kampala">East Africa Time · Kampala</option><option value="Africa/Nairobi">East Africa Time · Nairobi</option><option value="Africa/Lagos">West Africa Time · Lagos</option><option value="Africa/Accra">Greenwich Mean Time · Accra</option><option value="Africa/Johannesburg">South Africa Standard Time · Johannesburg</option><option value="UTC">Coordinated Universal Time</option></select></div>
           <div className="setting-field"><label>Brand colours</label><div className="color-row">{paletteOptions.map((color) => <button className={`color-chip${form.brandColors.includes(color) ? ' selected' : ''}`} style={{ background: color }} type="button" title={`${color}${form.brandColors.includes(color) ? ', selected' : ''}`} aria-label={`Toggle brand colour ${color}`} aria-pressed={form.brandColors.includes(color)} onClick={() => toggleColor(color)} key={color} data-testid={`color-${color.slice(1).toLowerCase()}`} />)}</div><span className="setting-help">{selectedCount ? `${selectedCount} colours selected` : 'Choose any colours that feel like your brand.'}</span></div>
           <div className="setting-field full"><label>My Platforms</label><PlatformPicker selected={form.platforms} onToggle={togglePlatform} /><span className="setting-help">Choose where your approved posts should be shared. You can change destinations for each post.</span></div>
+          <div className="setting-field full"><label>Default post destinations</label><AccountPicker accounts={socialAccounts.data || []} selected={form.defaultSocialAccountIds} onToggle={toggleDefaultAccount} /><span className="setting-help">These accounts are preselected when you approve a post. If you save no defaults, all connected accounts for its selected platforms are used.</span></div>
         </div>
         <div className="settings-actions">{saved && <span className="save-message" role="status" data-testid="status-profile-saved">{saved}</span>}{update.isError && <span className="save-message fail">Not saved</span>}<button className="btn btn-primary" disabled={update.isPending} type="submit" data-testid="button-save-profile">{update.isPending ? 'Saving details…' : 'Save changes'} <Check size={14} /></button></div>
       </form>
@@ -760,6 +864,7 @@ function CreatePostContent() {
   const updatePost = useUpdatePost({ request: cookieRequest });
   const updateStatus = useUpdatePostStatus({ request: cookieRequest });
   const profile = useGetProfile({ query: { queryKey: getGetProfileQueryKey(), retry: false }, request: cookieRequest });
+  const socialAccounts = useListSocialAccounts({ query: { queryKey: getListSocialAccountsQueryKey(), refetchOnMount: 'always', retry: false }, request: cookieRequest });
   const queryClient = useQueryClient();
   const fileInput = useRef<HTMLInputElement>(null);
   const [topic, setTopic] = useState('');
@@ -776,6 +881,7 @@ function CreatePostContent() {
   const [mediaName, setMediaName] = useState('');
   const [mediaEditorOpen, setMediaEditorOpen] = useState(false);
   const [platformPickerOpen, setPlatformPickerOpen] = useState(false);
+  const [selectedSocialAccountIds, setSelectedSocialAccountIds] = useState<string[]>([]);
   const [generationWarning, setGenerationWarning] = useState('');
   const [captionDraft, setCaptionDraft] = useState('');
   const [hashtagsDraft, setHashtagsDraft] = useState('');
@@ -920,7 +1026,14 @@ function CreatePostContent() {
     if (status === 'REJECTED' && !window.confirm('Reject this post? It will stay in your workspace as rejected.')) return;
     if (status === 'APPROVED') {
       setPlatformPickerOpen(true);
-      setSelectedPlatforms((current) => current.length ? current : profile.data?.platforms || []);
+      const platforms = selectedPlatforms.length ? selectedPlatforms : profile.data?.platforms || [];
+      setSelectedPlatforms(platforms);
+      setSelectedSocialAccountIds(getInitialAccountIds(
+        post.socialAccountIds,
+        platforms,
+        socialAccounts.data || [],
+        profile.data?.defaultSocialAccountIds || [],
+      ));
       return;
     }
     updateStatus.mutate({ id: post.id, data: { status, platforms: selectedPlatforms } }, {
@@ -935,20 +1048,31 @@ function CreatePostContent() {
   };
 
   const confirmApproval = () => {
-    if (!post || selectedPlatforms.length === 0) {
-      setError('Select at least one platform before confirming approval.');
+    if (!post || selectedPlatforms.length === 0 || selectedSocialAccountIds.length === 0) {
+      setError('Select at least one platform and one connected account before confirming approval.');
       return;
     }
-    updateStatus.mutate({ id: post.id, data: { status: 'APPROVED', platforms: selectedPlatforms } }, {
+    updateStatus.mutate({ id: post.id, data: { status: 'APPROVED', platforms: selectedPlatforms, socialAccountIds: selectedSocialAccountIds } }, {
       onSuccess: (updated) => {
         setPost(updated);
         setSelectedPlatforms(updated.platforms);
+        setSelectedSocialAccountIds(updated.socialAccountIds || []);
         setPlatformPickerOpen(false);
         setError('');
         invalidate();
       },
       onError: (reason) => setError(errorMessage(reason, 'The post could not be scheduled.')),
     });
+  };
+  const toggleSelectedSocialAccount = (id: string) => {
+    setSelectedSocialAccountIds((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
+  };
+  const toggleSelectedPlatform = (platform: SocialPlatform) => {
+    if (selectedPlatforms.includes(platform)) {
+      const removedIds = new Set((socialAccounts.data || []).filter((account) => account.platform === platform).map((account) => account.id));
+      setSelectedSocialAccountIds((current) => current.filter((id) => !removedIds.has(id)));
+    }
+    setSelectedPlatforms((current) => current.includes(platform) ? current.filter((item) => item !== platform) : [...current, platform]);
   };
 
   const previewCaption = post ? captionDraft : '';
@@ -1002,6 +1126,7 @@ function CreatePostContent() {
         {post && <article className="identity-card" data-testid="generated-post-preview">
           <div className="panel-head"><h3>Instagram preview</h3><span>{post.qualityScore ?? 0}/100</span></div>
           <div className="setting-help" style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '8px 0' }}>Post destinations <PlatformBadges platforms={selectedPlatforms} /></div>
+          {post.socialAccountIds?.length ? <div className="setting-help">Selected accounts: {post.socialAccountIds.map((id) => socialAccounts.data?.find((account) => account.id === id)?.accountName || 'Saved account').join(', ')}</div> : null}
           <div style={{ border: '1px solid #34323a', borderRadius: 12, overflow: 'hidden', marginTop: 10 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 9, padding: '10px 12px' }}>
               <span className="identity-icon" style={{ width: 28, height: 28, margin: 0 }}><Store size={14} /></span>
@@ -1020,7 +1145,7 @@ function CreatePostContent() {
           </div>
           {post.status === 'SCHEDULED' && post.scheduledAt && <p className="setting-help" role="status">Scheduled for {new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Kampala' }).format(new Date(post.scheduledAt))} EAT.</p>}
           <div className="settings-fields" style={{ marginTop: 12 }}>
-            <div className="setting-field full"><label>Platforms for this post</label><PlatformPicker selected={selectedPlatforms} onToggle={(platform) => setSelectedPlatforms((current) => current.includes(platform) ? current.filter((item) => item !== platform) : [...current, platform])} /><span className="setting-help">If none are selected, all platforms saved in your profile will be used.</span></div>
+            <div className="setting-field full"><label>Platforms for this post</label><PlatformPicker selected={selectedPlatforms} onToggle={toggleSelectedPlatform} /><span className="setting-help">If none are selected, all platforms saved in your profile will be used.</span></div>
             <div className="setting-field full"><label htmlFor="preview-caption">Caption</label><textarea className="field" id="preview-caption" value={captionDraft} onChange={(event) => setCaptionDraft(event.target.value)} rows={5} maxLength={2200} style={{ height: 'auto', minHeight: 105, padding: 12, lineHeight: 1.5 }} /></div>
             <div className="setting-field full"><label htmlFor="preview-hashtags">Hashtags · 8–12</label><textarea className="field" id="preview-hashtags" value={hashtagsDraft} onChange={(event) => setHashtagsDraft(event.target.value)} rows={2} style={{ height: 'auto', minHeight: 56, padding: 12, lineHeight: 1.5 }} /></div>
             <div className="setting-field full"><label htmlFor="preview-cta">Call to action</label><input className="field" id="preview-cta" value={ctaDraft} onChange={(event) => setCtaDraft(event.target.value)} maxLength={250} /></div>
@@ -1031,7 +1156,7 @@ function CreatePostContent() {
            {generationWarning && <div className="form-error" role="alert" data-testid="status-generation-warning">{generationWarning}</div>}
           <div className="settings-actions" style={{ flexWrap: 'wrap' }}>
             <button className="btn btn-secondary" type="button" disabled={!canReview || updatePost.isPending || previewTags.length < 8 || previewTags.length > 12 || !captionDraft.trim() || !ctaDraft.trim()} onClick={savePreview} data-testid="button-save-preview">Save edits <Check size={13} /></button>
-            <button className="btn btn-primary" type="button" disabled={!canReview || updateStatus.isPending || updatePost.isPending || post.qualityStatus === 'BLOCKED'} onClick={() => changePostStatus('APPROVED')} data-testid="button-approve-preview">Approve <Check size={13} /></button>
+            <button className="btn btn-primary" type="button" disabled={!canReview || updateStatus.isPending || updatePost.isPending || profile.isLoading || socialAccounts.isLoading || post.qualityStatus === 'BLOCKED'} onClick={() => changePostStatus('APPROVED')} data-testid="button-approve-preview">Approve <Check size={13} /></button>
             <button className="btn btn-quiet" type="button" disabled={!canReview || updateStatus.isPending} onClick={() => changePostStatus('REJECTED')} data-testid="button-reject-preview">Reject</button>
           </div>
           <Link className="text-link" href="/dashboard">Review on dashboard <ArrowRight size={13} /></Link>
@@ -1040,12 +1165,15 @@ function CreatePostContent() {
     </div>
     {platformPickerOpen && post && <div role="dialog" aria-modal="true" aria-labelledby="create-platform-picker-title" data-testid="dialog-create-platform-picker" style={{ position: 'fixed', inset: 0, zIndex: 900, display: 'grid', placeItems: 'center', padding: 16, background: 'rgba(0,0,0,.76)' }}>
       <section className="settings-card" style={{ width: 'min(520px, 100%)' }}>
-        <div className="panel-head"><h2 id="create-platform-picker-title">Choose platforms</h2><button className="btn btn-quiet" type="button" onClick={() => setPlatformPickerOpen(false)}>Cancel</button></div>
+        <div className="panel-head"><h2 id="create-platform-picker-title">Choose destinations</h2><button className="btn btn-quiet" type="button" onClick={() => setPlatformPickerOpen(false)}>Cancel</button></div>
         <p className="subcopy">Choose where this post should be shared. We will assign the next 09:00, 13:00, or 18:00 Kampala slot after you confirm.</p>
-        <PlatformPicker selected={selectedPlatforms} onToggle={(platform) => setSelectedPlatforms((current) => current.includes(platform) ? current.filter((item) => item !== platform) : [...current, platform])} />
-        {selectedPlatforms.length === 0 && <p className="form-error" role="alert">Select at least one platform. This post will not be scheduled without a destination.</p>}
+        <PlatformPicker selected={selectedPlatforms} onToggle={toggleSelectedPlatform} />
+        <div className="setting-field full" style={{ marginTop: 14 }}><label>Connected accounts for this post</label>
+          {socialAccounts.isLoading ? <span className="setting-help" role="status">Loading connected accounts…</span> : socialAccounts.isError ? <span className="form-error" role="alert">Connected accounts could not be loaded. Try again in Settings before approving.</span> : <AccountPicker accounts={socialAccounts.data || []} selected={selectedSocialAccountIds} platforms={selectedPlatforms} onToggle={toggleSelectedSocialAccount} />}
+        </div>
+        {(selectedPlatforms.length === 0 || selectedSocialAccountIds.length === 0) && <p className="form-error" role="alert">Select at least one platform and one connected account.</p>}
         <div className="settings-actions" style={{ marginTop: 16 }}>
-          <button className="btn btn-primary" type="button" disabled={updateStatus.isPending || selectedPlatforms.length === 0} onClick={confirmApproval} data-testid="button-confirm-post-approval">{updateStatus.isPending ? 'Scheduling…' : 'Confirm approval'}</button>
+          <button className="btn btn-primary" type="button" disabled={updateStatus.isPending || selectedPlatforms.length === 0 || selectedSocialAccountIds.length === 0 || socialAccounts.isLoading || socialAccounts.isError} onClick={confirmApproval} data-testid="button-confirm-post-approval">{updateStatus.isPending ? 'Scheduling…' : 'Confirm approval'}</button>
         </div>
       </section>
     </div>}

@@ -11,4 +11,5 @@ import type { SocialPlatform } from './socialPlatform';
 export interface PostStatusUpdate {
   status: PostStatusUpdateStatus;
   platforms?: SocialPlatform[];
+  socialAccountIds?: string[];
 }

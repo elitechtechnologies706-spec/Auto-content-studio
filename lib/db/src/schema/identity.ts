@@ -48,6 +48,7 @@ export const usersTable = pgTable("users", {
   logoUrl: text("logo_url"),
   brandColors: jsonb("brand_colors").$type<string[]>().notNull().default([]),
   platforms: jsonb("platforms").$type<SocialPlatform[]>().notNull().default([]),
+  defaultSocialAccountIds: uuid("default_social_account_ids").array().notNull().default([]),
   timezone: text("timezone").notNull().default("Africa/Kampala"),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()

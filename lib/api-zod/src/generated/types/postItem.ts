@@ -17,6 +17,8 @@ export interface PostItem {
   caption: string | null;
   hashtags: string[];
   platforms: SocialPlatform[];
+  /** @nullable */
+  socialAccountIds: string[] | null;
   publishedPlatforms: SocialPlatform[];
   /** @nullable */
   ctaText: string | null;

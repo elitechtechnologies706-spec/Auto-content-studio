@@ -30,6 +30,7 @@ import { evaluatePostQuality } from "../lib/post-quality";
 import { getOwnedMediaFile } from "../lib/app-storage";
 import { scheduleApprovedPost } from "../lib/content-scheduler";
 import { selectPostPlatforms } from "../lib/platforms";
+import { validateSocialAccountIds } from "../lib/social-account-selection";
 import { requireAuthenticatedUser } from "../lib/supabase-auth";
 
 const router: IRouter = Router();
@@ -238,6 +239,7 @@ router.patch("/posts/:id", async (req, res): Promise<void> => {
       ctaText: contentPiecesTable.ctaText,
       title: contentPiecesTable.title,
       platforms: contentPiecesTable.platforms,
+      socialAccountIds: contentPiecesTable.socialAccountIds,
       mediaUrl: contentPiecesTable.mediaUrl,
       mediaType: contentPiecesTable.mediaType,
       originalMediaUrl: contentPiecesTable.originalMediaUrl,
@@ -265,6 +267,7 @@ router.patch("/posts/:id", async (req, res): Promise<void> => {
     body.data.hashtags === undefined &&
     body.data.ctaText === undefined &&
     body.data.platforms === undefined &&
+    body.data.socialAccountIds === undefined &&
     body.data.mediaUrl === undefined &&
     body.data.mediaType === undefined &&
     body.data.originalMediaUrl === undefined &&
@@ -289,6 +292,17 @@ router.patch("/posts/:id", async (req, res): Promise<void> => {
   const hashtags = hashtagsForTopic(body.data.hashtags ?? owner.hashtags, owner.title);
   const ctaText = body.data.ctaText?.trim() ?? owner.ctaText ?? "";
   const platforms = selectPostPlatforms(body.data.platforms, profile?.platforms, owner.platforms);
+  if (body.data.socialAccountIds !== undefined) {
+    const accountError = await validateSocialAccountIds(
+      authUser.id,
+      body.data.socialAccountIds,
+      platforms,
+    );
+    if (accountError) {
+      res.status(400).json({ error: accountError });
+      return;
+    }
+  }
   const quality = evaluatePostQuality(caption, hashtags, "REVIEW");
   const userMediaPrefix = `/api/storage/objects/uploads/${authUser.id}/`;
   const checkMediaUrl = async (url: string | null | undefined): Promise<boolean> => {
@@ -344,6 +358,7 @@ router.patch("/posts/:id", async (req, res): Promise<void> => {
       hashtags,
       ctaText,
       platforms,
+      socialAccountIds: body.data.socialAccountIds ?? owner.socialAccountIds,
       mediaUrl,
       mediaType,
       originalMediaUrl: body.data.originalMediaUrl ?? owner.originalMediaUrl ?? owner.mediaUrl,
@@ -405,6 +420,7 @@ router.patch("/posts/:id/status", async (req, res): Promise<void> => {
       qualityStatus: contentPiecesTable.qualityStatus,
       title: contentPiecesTable.title,
       platforms: contentPiecesTable.platforms,
+      socialAccountIds: contentPiecesTable.socialAccountIds,
     })
     .from(contentPiecesTable)
     .where(eq(contentPiecesTable.id, params.data.id))
@@ -436,10 +452,30 @@ router.patch("/posts/:id/status", async (req, res): Promise<void> => {
     res.status(400).json({ error: "Select at least one platform before confirming approval." });
     return;
   }
+  if (body.data.socialAccountIds !== undefined) {
+    if (body.data.status === "APPROVED" && body.data.socialAccountIds.length === 0) {
+      res.status(400).json({ error: "Choose at least one connected account before confirming approval." });
+      return;
+    }
+    const accountError = await validateSocialAccountIds(
+      authUser.id,
+      body.data.socialAccountIds,
+      platforms,
+    );
+    if (accountError) {
+      res.status(400).json({ error: accountError });
+      return;
+    }
+  }
 
   const [post] = await db
     .update(contentPiecesTable)
-    .set({ status: body.data.status, platforms, updatedAt: new Date() })
+    .set({
+      status: body.data.status,
+      platforms,
+      socialAccountIds: body.data.socialAccountIds ?? owner.socialAccountIds,
+      updatedAt: new Date(),
+    })
     .where(
       and(
         eq(contentPiecesTable.id, params.data.id),

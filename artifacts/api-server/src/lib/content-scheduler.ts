@@ -14,6 +14,7 @@ import { generateNextPlanPost } from "./content-generation";
 import { logger } from "./logger";
 import { publishToPlatform } from "./platform-publisher";
 import { selectPostPlatforms } from "./platforms";
+import { selectPublishAccounts } from "./social-account-selection";
 
 const KAMPALA_TIME_ZONE = "Africa/Kampala";
 const DAILY_SLOTS = [9, 13, 18] as const;
@@ -164,7 +165,10 @@ async function publishDueJobs(): Promise<void> {
       if (!post) throw new Error("Scheduled post no longer exists.");
 
       const [profile] = await db
-        .select({ platforms: usersTable.platforms })
+        .select({
+          platforms: usersTable.platforms,
+          defaultSocialAccountIds: usersTable.defaultSocialAccountIds,
+        })
         .from(usersTable)
         .where(eq(usersTable.id, job.userId))
         .limit(1);
@@ -174,6 +178,12 @@ async function publishDueJobs(): Promise<void> {
         .from(socialAccountsTable)
         .where(eq(socialAccountsTable.userId, job.userId))
         .orderBy(desc(socialAccountsTable.connectedAt));
+      const publishAccounts = selectPublishAccounts({
+        postAccountIds: post.socialAccountIds,
+        defaultAccountIds: profile?.defaultSocialAccountIds ?? [],
+        platforms: targetPlatforms,
+        accounts,
+      });
 
       type Attempt = {
         platform: SocialPlatform | null;
@@ -193,8 +203,8 @@ async function publishDueJobs(): Promise<void> {
         });
       }
       for (const platform of targetPlatforms) {
-        const platformAccounts = accounts.filter(
-          (item) => item.platform === platform && item.status !== "disconnected",
+        const platformAccounts = publishAccounts.filter(
+          (item) => item.platform === platform,
         );
         if (platformAccounts.length === 0) {
           attempts.push({

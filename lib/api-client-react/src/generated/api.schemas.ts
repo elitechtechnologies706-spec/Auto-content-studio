@@ -87,6 +87,7 @@ export interface UserProfile {
   logoUrl?: string | null;
   brandColors: string[];
   platforms: SocialPlatform[];
+  defaultSocialAccountIds: string[];
   timezone: string;
   createdAt: string;
 }
@@ -114,6 +115,7 @@ export interface UserProfileUpdate {
   logoUrl?: string | null;
   brandColors?: string[];
   platforms?: SocialPlatform[];
+  defaultSocialAccountIds?: string[];
   timezone?: string;
 }
 
@@ -196,6 +198,7 @@ export interface PostUpdate {
      */
   websiteLink?: string | null;
   platforms?: SocialPlatform[];
+  socialAccountIds?: string[];
 }
 
 export interface UploadUrlRequest {
@@ -247,6 +250,7 @@ export const PostStatusUpdateStatus = {
 export interface PostStatusUpdate {
   status: PostStatusUpdateStatus;
   platforms?: SocialPlatform[];
+  socialAccountIds?: string[];
 }
 
 export interface ContentPlanItem {
@@ -296,6 +300,8 @@ export interface PostItem {
   caption: string | null;
   hashtags: string[];
   platforms: SocialPlatform[];
+  /** @nullable */
+  socialAccountIds: string[] | null;
   publishedPlatforms: SocialPlatform[];
   /** @nullable */
   ctaText: string | null;

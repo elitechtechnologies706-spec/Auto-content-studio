@@ -48,4 +48,5 @@ export interface PostUpdate {
      */
   websiteLink?: string | null;
   platforms?: SocialPlatform[];
+  socialAccountIds?: string[];
 }

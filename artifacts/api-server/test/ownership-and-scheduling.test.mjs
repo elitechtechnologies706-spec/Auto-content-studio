@@ -21,11 +21,11 @@ function makeTable(name, fields) {
 }
 
 const tables = {
-  usersTable: makeTable("users", ["id", "userId", "businessName", "platforms", "whatsappNumber", "phone"]),
+  usersTable: makeTable("users", ["id", "userId", "businessName", "platforms", "defaultSocialAccountIds", "whatsappNumber", "phone"]),
   brandProfilesTable: makeTable("brand_profiles", ["id", "userId", "brandBrain", "tone"]),
   contentPiecesTable: makeTable("content_pieces", [
     "id", "userId", "status", "qualityStatus", "qualityReport", "qualityScore",
-    "title", "caption", "hashtags", "ctaText", "platforms", "mediaUrl", "mediaType",
+    "title", "caption", "hashtags", "ctaText", "platforms", "socialAccountIds", "mediaUrl", "mediaType",
     "originalMediaUrl", "thumbnailUrl", "aiAnalysis", "websiteLink", "scheduledAt",
     "publishedAt", "createdAt", "updatedAt",
   ]),
@@ -64,6 +64,7 @@ function defaults(table, values) {
       caption: null,
       hashtags: [],
       platforms: [],
+      socialAccountIds: null,
       ctaText: null,
       mediaUrl: null,
       mediaType: null,
@@ -204,6 +205,7 @@ const [{ default: profileRouter }, { default: contentRouter }, { default: storag
     import("../src/routes/storage.ts"),
   ]);
 const { nextKampalaSlot } = await import("../src/lib/content-scheduler.ts");
+const { selectPublishAccounts } = await import("../src/lib/social-account-selection.ts");
 
 const app = express();
 app.use(express.json());
@@ -257,6 +259,7 @@ beforeEach(() => {
       logoUrl: null,
       brandColors: [],
       platforms: [],
+      defaultSocialAccountIds: [],
       timezone: "Africa/Kampala",
       createdAt: new Date("2026-01-01T00:00:00.000Z"),
     },
@@ -272,6 +275,7 @@ beforeEach(() => {
       logoUrl: null,
       brandColors: [],
       platforms: [],
+      defaultSocialAccountIds: [],
       timezone: "Africa/Kampala",
       createdAt: new Date("2026-01-01T00:00:00.000Z"),
     },
@@ -295,6 +299,7 @@ test("profile reads are scoped to the authenticated business account", async () 
   const profile = await response.json();
   assert.equal(profile.id, ownerId);
   assert.equal(profile.businessName, "Owner Business");
+  assert.deepEqual(profile.defaultSocialAccountIds, []);
 
   const otherProfileResponse = await request("/profile", "other-token");
   assert.equal(otherProfileResponse.status, 200);
@@ -304,6 +309,23 @@ test("profile reads are scoped to the authenticated business account", async () 
 
   const unauthenticated = await request("/profile");
   assert.equal(unauthenticated.status, 401);
+});
+
+test("profile defaults reject accounts that belong to another business", async () => {
+  const otherAccountId = "77777777-7777-4777-8777-777777777777";
+  rows.social_accounts.push({
+    id: otherAccountId,
+    userId: otherId,
+    platform: "facebook",
+    status: "connected",
+  });
+  const response = await request("/profile", "owner-token", {
+    method: "PATCH",
+    body: JSON.stringify({ defaultSocialAccountIds: [otherAccountId] }),
+  });
+  assert.equal(response.status, 400);
+  assert.match((await response.json()).error, /connected to this business/);
+  assert.deepEqual(rows.users[0].defaultSocialAccountIds, []);
 });
 
 test("a user receives 403 when editing another account's post", async () => {
@@ -399,6 +421,77 @@ test("approval without a confirmed platform returns 400 and does not schedule", 
   assert.equal(response.status, 400);
   assert.equal(rows.content_pieces[0].status, "DRAFT");
   assert.equal(rows.publish_jobs.length, 0);
+});
+
+test("post destination selection rejects accounts owned by another business", async () => {
+  const otherAccountId = "66666666-6666-4666-8666-666666666666";
+  rows.social_accounts.push({
+    id: otherAccountId,
+    userId: otherId,
+    platform: "instagram",
+    status: "connected",
+  });
+  rows.content_pieces.push({
+    id: postId,
+    userId: ownerId,
+    status: "DRAFT",
+    qualityStatus: "HUMAN_REVIEW",
+    title: "Account ownership check",
+    platforms: ["instagram"],
+    socialAccountIds: null,
+    scheduledAt: null,
+  });
+
+  const response = await request(`/posts/${postId}/status`, "owner-token", {
+    method: "PATCH",
+    body: JSON.stringify({
+      status: "APPROVED",
+      platforms: ["instagram"],
+      socialAccountIds: [otherAccountId],
+    }),
+  });
+  assert.equal(response.status, 400);
+  assert.match((await response.json()).error, /connected to this business/);
+  assert.equal(rows.content_pieces[0].status, "DRAFT");
+  assert.equal(rows.publish_jobs.length, 0);
+});
+
+test("legacy posts use saved account defaults, or all platform accounts when no defaults exist", () => {
+  const accounts = [
+    { id: "fb-one", platform: "facebook", status: "connected" },
+    { id: "fb-two", platform: "facebook", status: "connected" },
+    { id: "ig-one", platform: "instagram", status: "connected" },
+    { id: "fb-offline", platform: "facebook", status: "disconnected" },
+  ];
+  const platforms = ["facebook", "instagram"];
+
+  assert.deepEqual(
+    selectPublishAccounts({
+      postAccountIds: null,
+      defaultAccountIds: ["fb-two"],
+      platforms,
+      accounts,
+    }).map((account) => account.id),
+    ["fb-two"],
+  );
+  assert.deepEqual(
+    selectPublishAccounts({
+      postAccountIds: null,
+      defaultAccountIds: [],
+      platforms,
+      accounts,
+    }).map((account) => account.id),
+    ["fb-one", "fb-two", "ig-one"],
+  );
+  assert.deepEqual(
+    selectPublishAccounts({
+      postAccountIds: ["ig-one"],
+      defaultAccountIds: ["fb-two"],
+      platforms,
+      accounts,
+    }).map((account) => account.id),
+    ["ig-one"],
+  );
 });
 
 test("next schedule slots are 09:00, 13:00, and 18:00 in Africa/Kampala", () => {

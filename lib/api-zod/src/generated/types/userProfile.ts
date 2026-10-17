@@ -29,6 +29,7 @@ export interface UserProfile {
   logoUrl?: string | null;
   brandColors: string[];
   platforms: SocialPlatform[];
+  defaultSocialAccountIds: string[];
   timezone: string;
   createdAt: Date;
 }

@@ -22,5 +22,6 @@ export interface UserProfileUpdate {
   logoUrl?: string | null;
   brandColors?: string[];
   platforms?: SocialPlatform[];
+  defaultSocialAccountIds?: string[];
   timezone?: string;
 }

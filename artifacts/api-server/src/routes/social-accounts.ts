@@ -14,6 +14,7 @@ import {
   contentPiecesTable,
   db,
   socialAccountsTable,
+  usersTable,
 } from "@workspace/db";
 import { getOwnedMediaFile } from "../lib/app-storage";
 import { toPostResponse } from "../lib/content-response";
@@ -105,12 +106,28 @@ router.delete("/social-accounts/:id", async (req, res): Promise<void> => {
     res.status(400).json({ error: "The social account ID is invalid." });
     return;
   }
-  const [removed] = await db.delete(socialAccountsTable)
-    .where(and(
-      eq(socialAccountsTable.id, params.data.id),
-      eq(socialAccountsTable.userId, authUser.id),
-    ))
-    .returning({ id: socialAccountsTable.id });
+  const removed = await db.transaction(async (tx) => {
+    const [account] = await tx.delete(socialAccountsTable)
+      .where(and(
+        eq(socialAccountsTable.id, params.data.id),
+        eq(socialAccountsTable.userId, authUser.id),
+      ))
+      .returning({ id: socialAccountsTable.id });
+    if (!account) return null;
+
+    const [profile] = await tx.select({
+      defaultSocialAccountIds: usersTable.defaultSocialAccountIds,
+    }).from(usersTable).where(eq(usersTable.id, authUser.id)).limit(1);
+    if (profile) {
+      await tx.update(usersTable)
+        .set({
+          defaultSocialAccountIds: profile.defaultSocialAccountIds.filter((id) => id !== account.id),
+          updatedAt: new Date(),
+        })
+        .where(eq(usersTable.id, authUser.id));
+    }
+    return account;
+  });
   if (!removed) {
     res.status(404).json({ error: "Social account not found." });
     return;
