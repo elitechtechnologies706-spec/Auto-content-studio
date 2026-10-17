@@ -50,6 +50,10 @@ const tables = {
   ]),
   clientsTable: makeTable("clients", ["id", "userId", "name", "createdAt"]),
   mediaAssetsTable: makeTable("media_assets", ["id", "userId", "objectPath", "metadata"]),
+  subscriptionsTable: makeTable("subscriptions", [
+    "id", "userId", "status", "plan", "demosUsed", "demoUnlocked", "lifetimeAccess",
+    "lifetimeGrantedAt", "lifetimeGrantedBy", "currentPeriodEnd", "createdAt", "updatedAt",
+  ]),
   activityLogsTable: makeTable("activity_logs", ["id", "userId", "action", "message"]),
   contentPlansTable: makeTable("content_plans", ["id", "userId", "title", "summary", "items", "createdAt"]),
   analyticsTable: makeTable("analytics", [
@@ -79,6 +83,13 @@ function matches(row, condition) {
   if (condition.op === "and") return condition.conditions.every((item) => matches(row, item));
   if (condition.op === "eq") return row[condition.column.name] === condition.value;
   if (condition.op === "in") return condition.values.includes(row[condition.column.name]);
+  if (condition.op === "lt" || condition.op === "gt") {
+    const left = row[condition.column.name];
+    const right = condition.value;
+    const leftValue = left instanceof Date ? left.getTime() : Number(left);
+    const rightValue = right instanceof Date ? right.getTime() : Number(right);
+    return condition.op === "lt" ? leftValue < rightValue : leftValue > rightValue;
+  }
   if (condition.op === "lte") {
     return new Date(row[condition.column.name]).getTime() <= new Date(condition.value).getTime();
   }
@@ -176,7 +187,13 @@ class UpdateQuery {
     const updated = [];
     for (const row of rows[this.table.__tableName] ?? []) {
       if (!matches(row, this.condition)) continue;
-      Object.assign(row, this.values);
+      const values = { ...this.values };
+      if (values.demosUsed?.__operation === "increment") {
+        values.demosUsed = (row.demosUsed ?? 0) + 1;
+      } else if (values.demosUsed?.__operation === "decrement") {
+        values.demosUsed = Math.max(0, (row.demosUsed ?? 0) - 1);
+      }
+      Object.assign(row, values);
       updated.push({ ...row });
     }
     return updated;
@@ -198,6 +215,11 @@ function and(...conditions) {
 }
 function inArray(column, values) { return { op: "in", column, values }; }
 function lte(column, value) { return { op: "lte", column, value }; }
+function lt(column, value) { return { op: "lt", column, value }; }
+function gt(column, value) { return { op: "gt", column, value }; }
+function sql(strings) {
+  return { __operation: strings.join(" ").toLowerCase().includes("greatest") ? "decrement" : "increment" };
+}
 
 mock.module(import.meta.resolve("@workspace/db"), {
   namedExports: {
@@ -214,6 +236,9 @@ mock.module(import.meta.resolve("drizzle-orm"), {
     asc: (column) => column,
     desc: (column) => column,
     lte,
+    lt,
+    gt,
+    sql,
     gte: (column, value) => ({ op: "gte", column, value }),
   },
 });
@@ -391,6 +416,36 @@ beforeEach(() => {
       defaultSocialAccountIds: [],
       timezone: "Africa/Kampala",
       createdAt: new Date("2026-01-01T00:00:00.000Z"),
+    },
+  );
+  rows.subscriptions.push(
+    {
+      id: randomUUID(),
+      userId: ownerId,
+      status: "active",
+      plan: "STARTER",
+      demosUsed: 0,
+      demoUnlocked: true,
+      lifetimeAccess: false,
+      lifetimeGrantedAt: null,
+      lifetimeGrantedBy: null,
+      currentPeriodEnd: null,
+      createdAt: new Date("2026-01-01T00:00:00.000Z"),
+      updatedAt: new Date("2026-01-01T00:00:00.000Z"),
+    },
+    {
+      id: randomUUID(),
+      userId: otherId,
+      status: "active",
+      plan: "STARTER",
+      demosUsed: 0,
+      demoUnlocked: true,
+      lifetimeAccess: false,
+      lifetimeGrantedAt: null,
+      lifetimeGrantedBy: null,
+      currentPeriodEnd: null,
+      createdAt: new Date("2026-01-01T00:00:00.000Z"),
+      updatedAt: new Date("2026-01-01T00:00:00.000Z"),
     },
   );
   rows.brand_profiles.push(
@@ -747,6 +802,32 @@ test("Vision failure saves one DRAFT and retry updates that same draft", async (
   assert.equal(retryPost.id, firstPost.id);
   assert.equal(retryPost.status, "DRAFT");
   assert.equal(retryPost.title, "Fresh mango baskets this week");
+  assert.equal(rows.content_pieces.length, 1);
+});
+
+test("a normal account can save one demo post and is then blocked from generating another", async () => {
+  const subscription = rows.subscriptions.find((row) => row.userId === ownerId);
+  Object.assign(subscription, {
+    status: "free_demo",
+    demoUnlocked: false,
+    lifetimeAccess: false,
+    demosUsed: 0,
+    createdAt: new Date(Date.now() - 1000),
+  });
+
+  const first = await request("/posts/generate", "owner-token", {
+    method: "POST",
+    body: JSON.stringify({ topic: "Fresh coffee beans for local cafes" }),
+  });
+  assert.equal(first.status, 201);
+  assert.equal(subscription.demosUsed, 1);
+
+  const second = await request("/posts/generate", "owner-token", {
+    method: "POST",
+    body: JSON.stringify({ topic: "Another coffee post" }),
+  });
+  assert.equal(second.status, 402);
+  assert.match((await second.json()).error, /free post has been used/i);
   assert.equal(rows.content_pieces.length, 1);
 });
 

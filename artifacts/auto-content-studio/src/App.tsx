@@ -14,6 +14,7 @@ import {
   useCompleteMediaUpload, useGeneratePost, useGetDashboardContent, useGetDashboardSummary,
   useGetProfile, useHealthCheck, useRequestMediaUploadUrl,
   getListSocialAccountsQueryKey, useListSocialAccounts, useUpdatePost, useUpdatePostStatus, useUpdateProfile,
+  getAdminWorkspaceId, setAdminWorkspaceId,
 } from '@workspace/api-client-react';
 import { Link, Route, Switch, useLocation, Router as WouterRouter } from 'wouter';
 import PhoneInput, { isPossiblePhoneNumber, type Value } from 'react-phone-number-input';
@@ -27,6 +28,7 @@ import { GoogleOAuthCallback } from '@/features/auth/google-oauth-callback';
 import { AUTH_SESSION_QUERY_KEY, useAuthSession } from '@/lib/auth-session';
 import { requireSupabase } from '@/lib/supabase';
 import { ErrorBoundary } from '@/components/error-boundary';
+import { AdminHub } from '@/features/admin/AdminHub';
 import { MediaEditor } from '@/components/media-editor';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -408,18 +410,32 @@ function AuthRequired() {
   return <main className="unauth"><div className="unauth-card"><span className="brand-mark"><ShieldCheck size={18} /></span><h1>Your workspace is private</h1><p>Sign in with Google, email, or phone to see your business dashboard.</p><Link href="/login" className="btn btn-primary">Log in to continue <ArrowRight size={14} /></Link></div></main>;
 }
 
-function AppNavigation({ profile }: { profile?: { businessName?: string | null; phone?: string | null; email?: string | null } }) {
+function AppNavigation({ profile }: { profile?: { businessName?: string | null; phone?: string | null; email?: string | null; isAdmin?: boolean } }) {
   const queryClient = useQueryClient();
   const [, setLocation] = useLocation();
   const [logoutError, setLogoutError] = useState('');
   const [logoutPending, setLogoutPending] = useState(false);
+  const [workspaceId, setWorkspaceId] = useState(() => getAdminWorkspaceId());
+  useEffect(() => {
+    const syncWorkspaceScope = () => setWorkspaceId(getAdminWorkspaceId());
+    window.addEventListener('acs:admin-workspace-changed', syncWorkspaceScope);
+    return () => window.removeEventListener('acs:admin-workspace-changed', syncWorkspaceScope);
+  }, []);
   const initial = profile?.businessName?.trim().slice(0, 1).toUpperCase() || 'M';
+  const exitClientWorkspace = () => {
+    setAdminWorkspaceId(null);
+    setWorkspaceId(null);
+    queryClient.clear();
+    setLocation('/admin');
+  };
   const signOut = async () => {
     setLogoutError('');
     setLogoutPending(true);
     try {
       const { error } = await requireSupabase().auth.signOut();
       if (error) throw error;
+      setAdminWorkspaceId(null);
+      setWorkspaceId(null);
       queryClient.clear();
       setLocation('/');
     } catch (error) {
@@ -431,15 +447,15 @@ function AppNavigation({ profile }: { profile?: { businessName?: string | null; 
   return <>
     <aside className="side-nav">
       <Link href="/dashboard" aria-label="Auto Content Studio dashboard"><Brand /></Link>
-      <ClientSwitcher />
-      <Phase2NavigationLinks />
+      {workspaceId ? <div className="admin-scope-indicator"><span>ADMIN VIEW</span><strong>{profile?.businessName || 'Client workspace'}</strong><button type="button" onClick={exitClientWorkspace}>Return to Admin</button></div> : <ClientSwitcher />}
+      <Phase2NavigationLinks isAdmin={profile?.isAdmin} />
       <div className="nav-bottom">
         <div className="nav-section-label">Here to help</div>
         <div className="profile-chip"><span className="profile-avatar">{initial}</span><div className="profile-copy"><strong>{profile?.businessName || 'Your business'}</strong><span>{logoutError || profile?.phone || profile?.email || 'Business account'}</span></div><button aria-label="Log out" title={logoutError || 'Log out'} className="signout" onClick={signOut} disabled={logoutPending} data-testid="button-logout"><LogOut size={14} /></button></div>
       </div>
     </aside>
-    <header className="mobile-top"><Link href="/dashboard"><Brand /></Link><ClientSwitcher /><div style={{ display: 'flex', alignItems: 'center', gap: 11 }}><Link href="/settings" aria-label="Business profile"><span className="profile-avatar">{initial}</span></Link><button aria-label="Log out" title={logoutError || 'Log out'} className="signout" onClick={signOut} disabled={logoutPending} data-testid="button-logout-mobile"><LogOut size={16} /></button></div></header>
-    <Phase2NavigationLinks mobileOnly />
+    <header className="mobile-top"><Link href="/dashboard"><Brand /></Link>{workspaceId ? <button type="button" className="admin-mobile-exit" onClick={exitClientWorkspace}>Exit client view</button> : <ClientSwitcher />}<div style={{ display: 'flex', alignItems: 'center', gap: 11 }}><Link href="/settings" aria-label="Business profile"><span className="profile-avatar">{initial}</span></Link><button aria-label="Log out" title={logoutError || 'Log out'} className="signout" onClick={signOut} disabled={logoutPending} data-testid="button-logout-mobile"><LogOut size={16} /></button></div></header>
+    <Phase2NavigationLinks mobileOnly isAdmin={profile?.isAdmin} />
   </>;
 }
 
@@ -479,6 +495,7 @@ function DashboardContent() {
   const loading = summary.isLoading;
   return <Workspace>
     <div className="page-heading"><div><h1>Your workspace</h1><p>A little progress, one post at a time.</p></div><div className="date-stamp"><CalendarDays size={13} />{new Date().toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</div></div>
+    {profile.data?.isLifetimeMember && <div className="lifetime-member-badge" data-testid="badge-lifetime-member"><ShieldCheck size={13} /> Lifetime member</div>}
     {summary.isError && <div className="error-state" role="alert"><span>{errorMessage(summary.error, 'We couldn’t load your dashboard summary.')}</span><button onClick={() => summary.refetch()} data-testid="button-retry-summary">Try again</button></div>}
     {profile.isError && <div className="error-state" role="alert" style={{ marginBottom: 14 }}><span>{errorMessage(profile.error, 'We couldn’t load your business profile.')}</span><button onClick={() => profile.refetch()} data-testid="button-retry-dashboard-profile">Try again</button></div>}
     <section className="welcome-panel"><div className="welcome-content"><span className="eyebrow"><i className="eyebrow-dot" /> A good day to show up</span><h2>{first ? `Good to see you, ${first}.` : 'Welcome to your workspace.'}</h2><p>Your business is the story. We’re here to help you share it.</p></div></section>
@@ -814,7 +831,7 @@ function SettingsContent() {
   };
   const selectedCount = useMemo(() => form.brandColors.length, [form.brandColors]);
 
-  return <Workspace><div className="page-heading"><div><h1>Business profile</h1><p>A few details help Auto Content Studio feel more like your business.</p></div></div>
+  return <Workspace><div className="page-heading"><div><h1>Business profile</h1><p>A few details help Auto Content Studio feel more like your business.</p></div>{profile.data?.isLifetimeMember && <span className="lifetime-member-badge" data-testid="badge-lifetime-member"><ShieldCheck size={13} /> Lifetime member</span>}</div>
     {profile.isLoading ? <div className="settings-card"><div className="skeleton" style={{ height: 26, width: '45%', marginBottom: 20 }} /><div className="skeleton" style={{ height: 46, marginBottom: 15 }} /><div className="skeleton" style={{ height: 46 }} /></div> : profile.isError ? <div className="error-state" role="alert"><span>{errorMessage(profile.error, 'We couldn’t load your profile.')}</span><button onClick={() => profile.refetch()} data-testid="button-retry-profile">Try again</button></div> : <div className="settings-layout">
       <form className="settings-card" onSubmit={submit}>
         <h2>The essentials</h2><p className="subcopy">Your details stay in your workspace and help shape a more useful experience.</p>
@@ -932,6 +949,7 @@ function CreatePostContent() {
   const updatePost = useUpdatePost({ request: cookieRequest });
   const updateStatus = useUpdatePostStatus({ request: cookieRequest });
   const profile = useGetProfile({ query: { queryKey: getGetProfileQueryKey(), retry: false }, request: cookieRequest });
+  const accessSummary = useGetDashboardSummary(undefined, { query: { queryKey: getGetDashboardSummaryQueryKey(), retry: false }, request: cookieRequest });
   const socialAccounts = useListSocialAccounts({ query: { queryKey: getListSocialAccountsQueryKey(), refetchOnMount: 'always', retry: false }, request: cookieRequest });
   const queryClient = useQueryClient();
   const fileInput = useRef<HTMLInputElement>(null);
@@ -1038,6 +1056,10 @@ function CreatePostContent() {
 
   const generateDraft = (replaceDraftId?: string) => {
     setError('');
+    if (accessSummary.data?.canCreateContent === false) {
+      setError(accessSummary.data.paywallReason || 'Content generation is unavailable for this account right now.');
+      return;
+    }
     const requestedTopic = topic.trim();
     const hasUploadedMedia = Boolean(mediaUrl?.startsWith('/api/storage/objects/uploads/'));
     if (!requestedTopic && !hasUploadedMedia) {
@@ -1162,6 +1184,7 @@ function CreatePostContent() {
 
   return <Workspace>
     <div className="page-heading"><div><h1>Create a post</h1><p>Add a topic, or upload media and let the AI write from what it shows. Your draft stays private until you approve it.</p></div></div>
+    {accessSummary.data?.canCreateContent === false && <div className="admin-paywall" role="status" data-testid="status-create-paywall"><ShieldCheck size={17} /><div><strong>Generation is paused for this account</strong><span>{accessSummary.data.paywallReason || 'Content generation is unavailable for this account right now.'}</span></div></div>}
     <CreatePipeline />
     <div className="settings-layout">
       <form className="settings-card" onSubmit={submit}>
@@ -1200,7 +1223,7 @@ function CreatePostContent() {
         </div>
         <div className="settings-actions">
           {generationWarning && post && <button className="btn btn-secondary" type="button" disabled={generate.isPending} onClick={() => generateDraft(post.id)} data-testid="button-retry-generation">{generate.isPending ? 'Retrying…' : 'Retry AI'}</button>}
-          <button className="btn btn-primary" type="submit" disabled={generate.isPending || (topic.trim().length < 3 && !mediaUrl?.startsWith('/api/storage/objects/uploads/'))} data-testid="button-generate-post">{generate.isPending ? 'Generating draft…' : 'Generate draft'} <WandSparkles size={14} /></button>
+          <button className="btn btn-primary" type="submit" disabled={accessSummary.data?.canCreateContent === false || generate.isPending || (topic.trim().length < 3 && !mediaUrl?.startsWith('/api/storage/objects/uploads/'))} data-testid="button-generate-post">{generate.isPending ? 'Generating draft…' : 'Generate draft'} <WandSparkles size={14} /></button>
         </div>
       </form>
       <aside className="settings-aside">
@@ -1288,6 +1311,7 @@ function AppRouter() {
     <Route path="/approvals"><Workspace><Phase2Approvals /></Workspace></Route>
     <Route path="/analytics"><Workspace><Phase2Analytics /></Workspace></Route>
     <Route path="/integrations"><Workspace><Phase2Integrations /></Workspace></Route>
+    <Route path="/admin"><Workspace><AdminHub /></Workspace></Route>
     <Route path="/create" component={CreatePostContent} />
     <Route path="/settings" component={SettingsContent} />
     <Route component={NotFound} />

@@ -1,4 +1,5 @@
 import type { Request, Response } from "express";
+import { resolveAdminWorkspaceScope } from "./admin-access";
 import { upsertWorkspaceUser } from "./workspace-user";
 
 const ACCESS_COOKIE = "acs_access";
@@ -9,6 +10,8 @@ export interface AuthenticatedUser {
   id: string;
   phone: string | null;
   email: string | null;
+  actorId?: string;
+  isAdmin?: boolean;
 }
 
 interface AuthTokens {
@@ -143,7 +146,7 @@ export async function requireAuthenticatedUser(
       email: user.email ?? null,
     };
     await upsertWorkspaceUser(authenticatedUser.id, authenticatedUser);
-    return authenticatedUser;
+    return applyAdminWorkspaceScope(request, response, authenticatedUser);
   }
 
   const cookies = request.signedCookies as Record<string, unknown> | undefined;
@@ -151,7 +154,7 @@ export async function requireAuthenticatedUser(
   const refreshToken = cookies?.[REFRESH_COOKIE];
   if (typeof accessToken === "string") {
     const user = await fetchSupabaseUser(settings, accessToken);
-    if (user) return user;
+    if (user) return applyAdminWorkspaceScope(request, response, user);
   }
 
   if (typeof refreshToken === "string") {
@@ -162,11 +165,11 @@ export async function requireAuthenticatedUser(
         tokens.user ??
         (await fetchSupabaseUser(settings, tokens.access_token));
       if (user && (user.phone || user.email)) {
-        return {
+        return applyAdminWorkspaceScope(request, response, {
           id: user.id,
           phone: user.phone ?? null,
           email: user.email ?? null,
-        };
+        });
       }
     }
   }
@@ -174,6 +177,47 @@ export async function requireAuthenticatedUser(
   clearSessionCookies(response);
   response.status(401).json({ error: "Authentication required." });
   return null;
+}
+
+function applyAdminWorkspaceScope(
+  request: Request,
+  response: Response,
+  user: AuthenticatedUser,
+): AuthenticatedUser | null {
+  const requestedWorkspaceId = request.get("x-admin-workspace-id")?.trim();
+  const pathname = request.originalUrl
+    .split("?", 1)[0]
+    .replace(/^\/api(?:\/|$)/, "/");
+  const identityOrAdminRoute =
+    pathname.startsWith("/auth") || pathname.startsWith("/admin");
+  const scope = resolveAdminWorkspaceScope(
+    user.id,
+    user.email,
+    requestedWorkspaceId,
+    identityOrAdminRoute,
+  );
+  if (!scope.allowed) {
+    response.status(scope.statusCode).json({ error: scope.error });
+    return null;
+  }
+
+  if (scope.workspaceUserId !== scope.actorUserId) {
+    request.log.info(
+      {
+        adminUserId: scope.actorUserId,
+        workspaceUserId: scope.workspaceUserId,
+        method: request.method,
+        path: pathname,
+      },
+      "Administrator accessed a client workspace",
+    );
+  }
+  return {
+    ...user,
+    id: scope.workspaceUserId,
+    actorId: scope.actorUserId,
+    isAdmin: scope.isAdmin,
+  };
 }
 
 export function getSupabaseConfig(): SupabaseConfig | null {

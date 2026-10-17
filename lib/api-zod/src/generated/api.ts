@@ -327,6 +327,38 @@ export const ListClientPostsResponse = zod.array(ListClientPostsResponseItem)
 
 
 /**
+ * @summary Get global account, post, and subscription metrics
+ */
+export const GetAdminOverviewResponse = zod.object({
+  "accounts": zod.number().int(),
+  "lifetimeMembers": zod.number().int(),
+  "demoAccounts": zod.number().int(),
+  "totalPosts": zod.number().int(),
+  "drafts": zod.number().int(),
+  "awaitingApproval": zod.number().int(),
+  "scheduled": zod.number().int(),
+  "published": zod.number().int(),
+  "failed": zod.number().int()
+})
+
+
+/**
+ * @summary List recent activity across client accounts
+ */
+export const ListAdminActivityResponse = zod.object({
+  "activity": zod.array(zod.object({
+  "id": zod.string().uuid(),
+  "accountId": zod.string().uuid(),
+  "businessName": zod.string().nullable(),
+  "email": zod.string().nullable(),
+  "action": zod.string(),
+  "message": zod.string(),
+  "createdAt": zod.coerce.date()
+}))
+})
+
+
+/**
  * @summary List client accounts for an administrator
  */
 export const ListAdminClientsResponse = zod.object({
@@ -335,6 +367,7 @@ export const ListAdminClientsResponse = zod.object({
   "businessName": zod.string().nullable(),
   "email": zod.string().nullable(),
   "phone": zod.string().nullable(),
+  "isAdmin": zod.boolean(),
   "subscriptionStatus": zod.string(),
   "plan": zod.string().nullable(),
   "demosUsed": zod.number().int(),
@@ -361,6 +394,7 @@ export const UpdateAdminClientLifetimeAccessResponse = zod.object({
   "businessName": zod.string().nullable(),
   "email": zod.string().nullable(),
   "phone": zod.string().nullable(),
+  "isAdmin": zod.boolean(),
   "subscriptionStatus": zod.string(),
   "plan": zod.string().nullable(),
   "demosUsed": zod.number().int(),

@@ -106,7 +106,11 @@ router.get("/dashboard/summary", async (req, res): Promise<void> => {
     ]);
 
   const subscriptionRow = subscription[0];
-  const access = getContentAccess(subscriptionRow);
+  const access = getContentAccess(
+    subscriptionRow,
+    new Date(),
+    authUser.isAdmin === true && authUser.actorId === authUser.id,
+  );
   res.json(
     GetDashboardSummaryResponse.parse({
       drafts,

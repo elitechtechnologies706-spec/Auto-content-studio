@@ -26,7 +26,18 @@ function validDate(value: Date | string | null | undefined): Date | null {
 export function getContentAccess(
   subscription: SubscriptionAccessRecord | null | undefined,
   now = new Date(),
+  administratorOverride = false,
 ): ContentAccess {
+  if (administratorOverride) {
+    const start = validDate(subscription?.createdAt);
+    return {
+      allowed: true,
+      isLifetimeMember: subscription?.lifetimeAccess === true,
+      subscriptionStatus: subscription?.status?.trim().toLowerCase() || "admin",
+      trialEndsAt: start ? new Date(start.getTime() + TRIAL_DURATION_MS) : null,
+      paywallReason: null,
+    };
+  }
   if (!subscription) {
     return {
       allowed: false,

@@ -4,3 +4,4 @@
 - [GitHub push fallback](github-push-fallback.md) — when shell Git auth fails, the GitHub API can publish the same tree but may create a different commit SHA.
 - [FFmpeg pipe encoding](ffmpeg-pipe-encoding.md) — streamed MP4 output needs fragmented-muxer flags; test the exact graph on short clips.
 - [Sales-led captions](sales-led-captions.md) — every caption should encourage a purchase or inquiry using verified business and media facts, never invented offers or prices.
+- [Admin workspace scope](admin-workspace-scope.md) — verify admin access server-side, keep credentials hidden, and preserve client-specific entitlements when switching workspaces.

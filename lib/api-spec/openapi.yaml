@@ -262,6 +262,38 @@ paths:
           description: Authentication required
         "403":
           description: Client belongs to another workspace
+  /admin/overview:
+    get:
+      operationId: getAdminOverview
+      tags: [admin]
+      summary: Get global account, post, and subscription metrics
+      responses:
+        "200":
+          description: Workspace-wide metrics for administrators
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminOverview"
+        "401":
+          description: Authentication required
+        "403":
+          description: Administrator access required
+  /admin/activity:
+    get:
+      operationId: listAdminActivity
+      tags: [admin]
+      summary: List recent activity across client accounts
+      responses:
+        "200":
+          description: Recent system activity
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminActivityResponse"
+        "401":
+          description: Authentication required
+        "403":
+          description: Administrator access required
   /admin/clients:
     get:
       operationId: listAdminClients
@@ -514,6 +546,8 @@ paths:
                 $ref: "#/components/schemas/PostItem"
         "400":
           description: Topic or brand profile is invalid
+        "402":
+          description: The demo or subscription does not allow another post
         "401":
           description: Authentication required
   /storage/uploads/request-url:
@@ -1114,6 +1148,8 @@ components:
           type: ["string", "null"]
         phone:
           type: ["string", "null"]
+        isAdmin:
+          type: boolean
         subscriptionStatus:
           type: string
         plan:
@@ -1128,7 +1164,7 @@ components:
         createdAt:
           type: string
           format: date-time
-      required: [id, businessName, email, phone, subscriptionStatus, plan, demosUsed, lifetimeAccess, trialEndsAt, createdAt]
+      required: [id, businessName, email, phone, isAdmin, subscriptionStatus, plan, demosUsed, lifetimeAccess, trialEndsAt, createdAt]
     AdminClientsResponse:
       type: object
       properties:
@@ -1137,6 +1173,57 @@ components:
           items:
             $ref: "#/components/schemas/AdminClient"
       required: [clients]
+    AdminOverview:
+      type: object
+      properties:
+        accounts:
+          type: integer
+        lifetimeMembers:
+          type: integer
+        demoAccounts:
+          type: integer
+        totalPosts:
+          type: integer
+        drafts:
+          type: integer
+        awaitingApproval:
+          type: integer
+        scheduled:
+          type: integer
+        published:
+          type: integer
+        failed:
+          type: integer
+      required: [accounts, lifetimeMembers, demoAccounts, totalPosts, drafts, awaitingApproval, scheduled, published, failed]
+    AdminActivityItem:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        accountId:
+          type: string
+          format: uuid
+        businessName:
+          type: ["string", "null"]
+        email:
+          type: ["string", "null"]
+        action:
+          type: string
+        message:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+      required: [id, accountId, businessName, email, action, message, createdAt]
+    AdminActivityResponse:
+      type: object
+      properties:
+        activity:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminActivityItem"
+      required: [activity]
     LifetimeAccessUpdate:
       type: object
       properties:

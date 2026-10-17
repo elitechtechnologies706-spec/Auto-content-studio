@@ -5,14 +5,15 @@ import { Link, useLocation } from 'wouter';
 import {
   Activity, ArrowRight, BarChart3, CalendarDays, Check, CheckCircle2, Clock3,
   FileText, Instagram, LayoutDashboard, Plus, RefreshCw, Send,
-  Settings2, Sparkles, Users, X,
+  Settings2, Shield, Sparkles, Users, X,
 } from 'lucide-react';
 import {
   getGetDashboardActivityQueryKey, getGetDashboardContentQueryKey,
   getGetDashboardSummaryQueryKey, getGetPlatformResultsQueryKey,
+  getGetProfileQueryKey,
   getListClientPostsQueryKey, getListClientsQueryKey, getListSocialAccountsQueryKey,
   useGetDashboardActivity, useGetDashboardContent, useGetDashboardSummary,
-  useGetPlatformResults, useInitializeClients, useListClientPosts, useListClients,
+  useGetPlatformResults, useGetProfile, useInitializeClients, useListClientPosts, useListClients,
   useListSocialAccounts, useUpdatePost, useUpdatePostStatus,
 } from '@workspace/api-client-react';
 import type { Client, PlatformPublishResult, PostItem, SocialAccountSummary } from '@workspace/api-client-react';
@@ -99,21 +100,21 @@ export function ClientSwitcher() {
   </label>;
 }
 
-export function Phase2NavigationLinks({ mobileOnly = false }: { mobileOnly?: boolean }) {
+export function Phase2NavigationLinks({ mobileOnly = false, isAdmin = false }: { mobileOnly?: boolean; isAdmin?: boolean }) {
   const [location] = useLocation();
-  const mobileItems = [
+  const items = [
     ...navItems.slice(0, 5),
     { path: '/create', label: 'Create', icon: Plus },
     ...navItems.slice(5),
+    ...(isAdmin ? [{ path: '/admin', label: 'Admin', icon: Shield }] : []),
   ];
   return <>
     {!mobileOnly && <nav className="p2-desktop-nav" aria-label="Workspace navigation">
-      {navItems.map(({ path, label, icon: Icon }) =>
+      {items.map(({ path, label, icon: Icon }) =>
         <Link key={path} href={path} className={`side-link${location === path ? ' active' : ''}`} aria-current={location === path ? 'page' : undefined}><Icon size={16} />{label}</Link>)}
-      <Link href="/create" className={`side-link${location === '/create' ? ' active' : ''}`} aria-current={location === '/create' ? 'page' : undefined}><Plus size={16} />Create</Link>
     </nav>}
     {mobileOnly && <nav className="p2-mobile-nav" aria-label="Mobile workspace navigation">
-      {mobileItems.map(({ path, label, icon: Icon }) =>
+      {items.map(({ path, label, icon: Icon }) =>
         <Link key={path} href={path} className={location === path ? 'active' : ''} aria-current={location === path ? 'page' : undefined}><Icon size={14} /><span>{label}</span></Link>)}
     </nav>}
   </>;
@@ -175,6 +176,7 @@ function WorkspaceDataState({ scope }: { scope: ReturnType<typeof useClientScope
 export function Phase2Dashboard() {
   const scope = useClientScope();
   const clientId = scope.selectedClientId;
+  const profile = useGetProfile({ query: { queryKey: getGetProfileQueryKey(), enabled: !!clientId }, request: cookieRequest });
   const summary = useGetDashboardSummary({ clientId }, { query: { queryKey: getGetDashboardSummaryQueryKey({ clientId }), enabled: !!clientId }, request: cookieRequest });
   const content = useGetDashboardContent({ clientId }, { query: { queryKey: getGetDashboardContentQueryKey({ clientId }), enabled: !!clientId }, request: cookieRequest });
   const activity = useGetDashboardActivity({ query: { queryKey: getGetDashboardActivityQueryKey(), enabled: !!clientId }, request: cookieRequest });
@@ -184,6 +186,7 @@ export function Phase2Dashboard() {
   if (workspaceState) return <PageFrame title="Dashboard" intro="The pulse of your content workspace">{workspaceState}</PageFrame>;
   const counts = summary.data;
   return <PageFrame title="Dashboard" intro={`A clear view of ${scope.selectedClient?.name || 'your client'} and what is moving.`} action={<ClientBadge name={scope.selectedClient?.name || ''} />}>
+    {profile.data?.isLifetimeMember && <div className="lifetime-member-badge" data-testid="badge-lifetime-member"><Shield size={13} /> Lifetime member</div>}
     <div className="p2-client-pills" role="group" aria-label="Choose a client workspace">
       {scope.clients.map((client) => <button type="button" className={scope.selectedClientId === client.id ? 'active' : ''} aria-pressed={scope.selectedClientId === client.id} onClick={() => scope.selectClient(client.id)} key={client.id}>{client.name}</button>)}
     </div>

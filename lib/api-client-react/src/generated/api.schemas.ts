@@ -379,6 +379,7 @@ export interface AdminClient {
   email: string | null;
   /** @nullable */
   phone: string | null;
+  isAdmin: boolean;
   subscriptionStatus: string;
   /** @nullable */
   plan: string | null;
@@ -391,6 +392,34 @@ export interface AdminClient {
 
 export interface AdminClientsResponse {
   clients: AdminClient[];
+}
+
+export interface AdminOverview {
+  accounts: number;
+  lifetimeMembers: number;
+  demoAccounts: number;
+  totalPosts: number;
+  drafts: number;
+  awaitingApproval: number;
+  scheduled: number;
+  published: number;
+  failed: number;
+}
+
+export interface AdminActivityItem {
+  id: string;
+  accountId: string;
+  /** @nullable */
+  businessName: string | null;
+  /** @nullable */
+  email: string | null;
+  action: string;
+  message: string;
+  createdAt: string;
+}
+
+export interface AdminActivityResponse {
+  activity: AdminActivityItem[];
 }
 
 export interface LifetimeAccessUpdate {

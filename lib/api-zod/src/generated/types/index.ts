@@ -7,8 +7,11 @@
  */
 
 export * from './activityItem';
+export * from './adminActivityItem';
+export * from './adminActivityResponse';
 export * from './adminClient';
 export * from './adminClientsResponse';
+export * from './adminOverview';
 export * from './client';
 export * from './completeUploadRequest';
 export * from './completeUploadResponse';

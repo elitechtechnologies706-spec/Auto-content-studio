@@ -1,6 +1,8 @@
-import { desc, eq } from "drizzle-orm";
+import { count, desc, eq } from "drizzle-orm";
 import { Router, type IRouter } from "express";
 import {
+  GetAdminOverviewResponse,
+  ListAdminActivityResponse,
   ListAdminClientsResponse,
   UpdateAdminClientLifetimeAccessBody,
   UpdateAdminClientLifetimeAccessParams,
@@ -9,6 +11,7 @@ import {
 } from "@workspace/api-zod";
 import {
   activityLogsTable,
+  contentPiecesTable,
   db,
   subscriptionsTable,
   usersTable,
@@ -18,6 +21,16 @@ import { requireAuthenticatedUser } from "../lib/supabase-auth";
 
 const router: IRouter = Router();
 const TRIAL_DURATION_MS = 7 * 24 * 60 * 60 * 1000;
+
+async function requireAdmin(req: Parameters<typeof requireAuthenticatedUser>[0], res: Parameters<typeof requireAuthenticatedUser>[1]) {
+  const authUser = await requireAuthenticatedUser(req, res);
+  if (!authUser) return null;
+  if (!isAdminEmail(authUser.email)) {
+    res.status(403).json({ error: "Administrator access is required." });
+    return null;
+  }
+  return authUser;
+}
 
 function adminClient(row: {
   id: string;
@@ -37,12 +50,13 @@ function adminClient(row: {
     businessName: row.businessName,
     email: row.email,
     phone: row.phone,
+    isAdmin: isAdminEmail(row.email),
     subscriptionStatus: row.subscriptionStatus ?? "missing",
     plan: row.plan,
     demosUsed: row.demosUsed ?? 0,
     lifetimeAccess: row.lifetimeAccess ?? false,
-    trialEndsAt: new Date(trialStart.getTime() + TRIAL_DURATION_MS).toISOString(),
-    createdAt: row.createdAt.toISOString(),
+    trialEndsAt: new Date(trialStart.getTime() + TRIAL_DURATION_MS),
+    createdAt: row.createdAt,
   };
 }
 
@@ -68,13 +82,72 @@ async function findAdminClient(id: string): Promise<AdminClient | null> {
   return row ? adminClient(row) : null;
 }
 
-router.get("/admin/clients", async (req, res): Promise<void> => {
-  const authUser = await requireAuthenticatedUser(req, res);
+router.get("/admin/overview", async (req, res): Promise<void> => {
+  const authUser = await requireAdmin(req, res);
   if (!authUser) return;
-  if (!isAdminEmail(authUser.email)) {
-    res.status(403).json({ error: "Administrator access is required." });
-    return;
-  }
+
+  const [
+    accounts,
+    lifetimeMembers,
+    demoAccounts,
+    totalPosts,
+    drafts,
+    awaitingApproval,
+    scheduled,
+    published,
+    failed,
+  ] = await Promise.all([
+    db.select({ value: count() }).from(usersTable),
+    db.select({ value: count() }).from(subscriptionsTable).where(eq(subscriptionsTable.lifetimeAccess, true)),
+    db.select({ value: count() }).from(subscriptionsTable).where(eq(subscriptionsTable.status, "free_demo")),
+    db.select({ value: count() }).from(contentPiecesTable),
+    db.select({ value: count() }).from(contentPiecesTable).where(eq(contentPiecesTable.status, "DRAFT")),
+    db.select({ value: count() }).from(contentPiecesTable).where(eq(contentPiecesTable.status, "REVIEW")),
+    db.select({ value: count() }).from(contentPiecesTable).where(eq(contentPiecesTable.status, "SCHEDULED")),
+    db.select({ value: count() }).from(contentPiecesTable).where(eq(contentPiecesTable.status, "PUBLISHED")),
+    db.select({ value: count() }).from(contentPiecesTable).where(eq(contentPiecesTable.status, "FAILED")),
+  ]);
+
+  res.json(
+    GetAdminOverviewResponse.parse({
+      accounts: accounts[0]?.value ?? 0,
+      lifetimeMembers: lifetimeMembers[0]?.value ?? 0,
+      demoAccounts: demoAccounts[0]?.value ?? 0,
+      totalPosts: totalPosts[0]?.value ?? 0,
+      drafts: drafts[0]?.value ?? 0,
+      awaitingApproval: awaitingApproval[0]?.value ?? 0,
+      scheduled: scheduled[0]?.value ?? 0,
+      published: published[0]?.value ?? 0,
+      failed: failed[0]?.value ?? 0,
+    }),
+  );
+});
+
+router.get("/admin/activity", async (req, res): Promise<void> => {
+  const authUser = await requireAdmin(req, res);
+  if (!authUser) return;
+
+  const activity = await db
+    .select({
+      id: activityLogsTable.id,
+      accountId: usersTable.id,
+      businessName: usersTable.businessName,
+      email: usersTable.email,
+      action: activityLogsTable.action,
+      message: activityLogsTable.message,
+      createdAt: activityLogsTable.createdAt,
+    })
+    .from(activityLogsTable)
+    .innerJoin(usersTable, eq(activityLogsTable.userId, usersTable.id))
+    .orderBy(desc(activityLogsTable.createdAt))
+    .limit(30);
+
+  res.json(ListAdminActivityResponse.parse({ activity }));
+});
+
+router.get("/admin/clients", async (req, res): Promise<void> => {
+  const authUser = await requireAdmin(req, res);
+  if (!authUser) return;
 
   const rows = await db
     .select({
@@ -97,12 +170,8 @@ router.get("/admin/clients", async (req, res): Promise<void> => {
 });
 
 router.patch("/admin/clients/:clientId/lifetime-access", async (req, res): Promise<void> => {
-  const authUser = await requireAuthenticatedUser(req, res);
+  const authUser = await requireAdmin(req, res);
   if (!authUser) return;
-  if (!isAdminEmail(authUser.email)) {
-    res.status(403).json({ error: "Administrator access is required." });
-    return;
-  }
 
   const params = UpdateAdminClientLifetimeAccessParams.safeParse(req.params);
   const body = UpdateAdminClientLifetimeAccessBody.safeParse(req.body);

@@ -18,6 +18,31 @@ const DEFAULT_JSON_ACCEPT = "application/json, application/problem+json";
 let _baseUrl: string | null = null;
 let _authTokenGetter: AuthTokenGetter | null = null;
 
+const ADMIN_WORKSPACE_KEY = "acs-admin-workspace-id";
+
+export function setAdminWorkspaceId(id: string | null): void {
+  try {
+    if (id) {
+      sessionStorage.setItem(ADMIN_WORKSPACE_KEY, id);
+    } else {
+      sessionStorage.removeItem(ADMIN_WORKSPACE_KEY);
+    }
+  } catch {
+    // Session storage can be unavailable in restricted browser contexts.
+  }
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event("acs:admin-workspace-changed"));
+  }
+}
+
+export function getAdminWorkspaceId(): string | null {
+  try {
+    return sessionStorage.getItem(ADMIN_WORKSPACE_KEY);
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Set a base URL that is prepended to every relative request URL
  * (i.e. paths that start with `/`).
@@ -357,6 +382,11 @@ export async function customFetch<T = unknown>(
     if (token) {
       headers.set("authorization", `Bearer ${token}`);
     }
+  }
+
+  const adminWorkspaceId = getAdminWorkspaceId();
+  if (adminWorkspaceId && !headers.has("x-admin-workspace-id")) {
+    headers.set("x-admin-workspace-id", adminWorkspaceId);
   }
 
   const requestInfo = { method, url: resolveUrl(input) };

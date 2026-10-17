@@ -14,6 +14,7 @@ export interface AdminClient {
   email: string | null;
   /** @nullable */
   phone: string | null;
+  isAdmin: boolean;
   subscriptionStatus: string;
   /** @nullable */
   plan: string | null;

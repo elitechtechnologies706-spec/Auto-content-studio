@@ -136,7 +136,9 @@ router.post("/posts/generate", async (req, res): Promise<void> => {
     .from(subscriptionsTable)
     .where(eq(subscriptionsTable.userId, authUser.id))
     .limit(1);
-  const access = getContentAccess(subscription);
+  const administratorOwnAccount =
+    authUser.isAdmin === true && authUser.actorId === authUser.id;
+  const access = getContentAccess(subscription, new Date(), administratorOwnAccount);
   const canRetryUsedDemo =
     Boolean(input.data.replaceDraftId) &&
     access.paywallReason === "demo_post_used" &&
@@ -226,6 +228,7 @@ router.post("/posts/generate", async (req, res): Promise<void> => {
     if (
       access.allowed &&
       access.subscriptionStatus === "free_demo" &&
+      !administratorOwnAccount &&
       !input.data.replaceDraftId &&
       !subscription?.demoUnlocked &&
       !subscription?.lifetimeAccess
