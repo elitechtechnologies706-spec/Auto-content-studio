@@ -1037,7 +1037,7 @@ function CreatePostContent() {
         setHashtagsDraft(result.hashtags.join(' '));
         setCtaDraft(result.ctaText || '');
         setGenerationWarning(result.generationWarning || '');
-        setError(result.generationWarning ? `Draft saved with fallback content. ${result.generationWarning}` : '');
+        setError('');
         invalidate();
       },
       onError: (reason) => setError(errorMessage(reason, 'The draft request failed.')),

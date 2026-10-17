@@ -365,15 +365,23 @@ export async function generatePost(input: {
     if (!normalizedPhone) {
       throw new Error("Add a valid WhatsApp number in your business profile before generating a video.");
     }
-    const endedVideo = await appendWhatsAppEndCard(
-      input.userId,
-      mediaUrl,
-      mediaType,
-      businessName,
-      normalizedPhone,
-    );
-    mediaUrl = endedVideo.mediaUrl;
-    mediaType = endedVideo.mediaType;
+    try {
+      const endedVideo = await appendWhatsAppEndCard(
+        input.userId,
+        mediaUrl,
+        mediaType,
+        businessName,
+        normalizedPhone,
+      );
+      mediaUrl = endedVideo.mediaUrl;
+      mediaType = endedVideo.mediaType;
+    } catch (error) {
+      logger.error(
+        { err: error, userId: input.userId, mediaUrl },
+        "Video end-card processing failed; preserving the uploaded video and continuing draft generation.",
+      );
+      generationWarnings.push("Video processing was unavailable, so the original uploaded video was kept.");
+    }
   }
   const baseCaption = generated?.caption?.trim() ||
     `${businessName} in ${location} - ${input.topic.trim()}. Message us on WhatsApp: ${phoneText}`;

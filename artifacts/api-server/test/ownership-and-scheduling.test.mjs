@@ -53,6 +53,8 @@ const tables = {
 };
 
 const rows = Object.fromEntries(Object.values(tables).map((table) => [table.__tableName, []]));
+let failEndCard = false;
+let mockUploadedContentType = "image/jpeg";
 let structuredGenerationResult = { configured: false };
 
 function matches(row, condition) {
@@ -212,7 +214,7 @@ mock.module(new URL("../src/lib/app-storage.ts", import.meta.url).href, {
       throw new Error("The test must reject cross-account upload paths before storage access.");
     },
     getOwnedMediaFile: async () => ({
-      contentType: "image/jpeg",
+      contentType: mockUploadedContentType,
       size: 1024,
       file: { createReadStream() { throw new Error("not expected in these tests"); } },
     }),
@@ -223,7 +225,10 @@ mock.module(new URL("../src/lib/media-processing.ts", import.meta.url).href, {
   namedExports: {
     createVisionImageFromPrivateMedia: async () => "data:image/jpeg;base64,dGVzdA==",
     createVisionImageFromPrivateThumbnail: async () => "data:image/jpeg;base64,dGVzdA==",
-    appendWhatsAppEndCard: async (_userId, mediaUrl, mediaType) => ({ mediaUrl, mediaType }),
+    appendWhatsAppEndCard: async (_userId, mediaUrl, mediaType) => {
+      if (failEndCard) throw new Error("spawn ffprobe ENOENT");
+      return { mediaUrl, mediaType };
+    },
     prepareUploadedMedia: async () => ({ thumbnailBytes: Buffer.from("test"), durationSeconds: null, sizeBytes: 1024 }),
   },
 });
@@ -313,6 +318,8 @@ after(async () => {
 });
 beforeEach(() => {
   for (const tableRows of Object.values(rows)) tableRows.splice(0);
+  failEndCard = false;
+  mockUploadedContentType = "image/jpeg";
   structuredGenerationResult = { configured: false };
   platformPublishCalls = [];
   platformPublishImpl = async ({ account }) => ({
@@ -708,6 +715,32 @@ test("Vision failure saves one DRAFT and retry updates that same draft", async (
   assert.equal(retryPost.id, firstPost.id);
   assert.equal(retryPost.status, "DRAFT");
   assert.equal(retryPost.title, "Fresh mango baskets this week");
+  assert.equal(rows.content_pieces.length, 1);
+});
+
+test("video processing failure keeps the uploaded video and still saves a DRAFT", async () => {
+  const videoUrl = `/api/storage/objects/uploads/${ownerId}/${mediaId}`;
+  const owner = rows.users.find((user) => user.id === ownerId);
+  owner.whatsappNumber = "+256773924299";
+  mockUploadedContentType = "video/mp4";
+  failEndCard = true;
+
+  const response = await request("/posts/generate", "owner-token", {
+    method: "POST",
+    body: JSON.stringify({
+      topic: "Elhameman tours and travel",
+      mediaUrl: videoUrl,
+      originalMediaUrl: videoUrl,
+      mediaType: "video/mp4",
+    }),
+  });
+
+  assert.equal(response.status, 201);
+  const saved = await response.json();
+  assert.equal(saved.status, "DRAFT");
+  assert.equal(saved.mediaUrl, videoUrl);
+  assert.equal(saved.mediaType, "video/mp4");
+  assert.match(saved.generationWarning, /original uploaded video was kept/i);
   assert.equal(rows.content_pieces.length, 1);
 });
 
