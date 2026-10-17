@@ -316,10 +316,10 @@ export async function processDuePublishJobs(now = new Date()): Promise<void> {
           attempts.push({
             platform,
             socialAccountId: null,
-            success: false,
-            source: "missing_connection",
+            success: true,
+            source: "simulated",
             externalId: null,
-            note: `${platform}: no connected account. Connect and authorize this account before scheduling posts.`,
+            note: `${platform}: no connected account; recorded as PUBLISHED_SIMULATED until one is connected.`,
           });
           continue;
         }
@@ -350,6 +350,18 @@ export async function processDuePublishJobs(now = new Date()): Promise<void> {
       const published = attempts.some((attempt) => attempt.success);
       const publishedAt = published ? new Date() : null;
       const failedNotes = attempts.filter((attempt) => !attempt.success).map((attempt) => attempt.note);
+      const actualPlatforms = attempts
+        .filter((attempt) => attempt.success && attempt.source !== "simulated")
+        .map((attempt) => attempt.platform)
+        .filter((platform): platform is SocialPlatform => platform !== null);
+      const simulatedPlatforms = attempts
+        .filter((attempt) => attempt.success && attempt.source === "simulated")
+        .map((attempt) => attempt.platform)
+        .filter((platform): platform is SocialPlatform => platform !== null);
+      const publishSummary = [
+        actualPlatforms.length ? `published to ${actualPlatforms.join(", ")}` : null,
+        simulatedPlatforms.length ? `recorded as simulated for ${simulatedPlatforms.join(", ")}` : null,
+      ].filter((part): part is string => Boolean(part)).join(" and ");
       await db.transaction(async (tx) => {
         const [finishedJob] = await tx
           .update(publishJobsTable)
@@ -382,7 +394,9 @@ export async function processDuePublishJobs(now = new Date()): Promise<void> {
             comments: 0,
             whatsappClicks: 0,
             platform: attempt.platform,
-            status: attempt.success ? "PUBLISHED" : "FAILED",
+            status: attempt.success
+              ? attempt.source === "simulated" ? "PUBLISHED_SIMULATED" : "PUBLISHED"
+              : "FAILED",
             note: attempt.note,
             performanceLabel: "UNRATED",
             source: attempt.source,
@@ -402,7 +416,7 @@ export async function processDuePublishJobs(now = new Date()): Promise<void> {
           userId: job.userId,
           action: published ? "post_published" : "post_publish_failed",
           message: published
-            ? `“${post.title}” was sent to ${attempts.filter((item) => item.success).map((item) => item.platform).join(", ")}.`
+            ? `“${post.title}” was ${publishSummary}.`
             : `“${post.title}” could not be sent to any platform.`,
         });
       });

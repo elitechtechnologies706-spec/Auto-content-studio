@@ -763,6 +763,34 @@ test("approval without a confirmed platform returns 400 and does not schedule", 
   assert.equal(rows.publish_jobs.length, 0);
 });
 
+test("approval schedules selected platforms even when no social account is connected", async () => {
+  rows.users[0].platforms = ["instagram"];
+  rows.content_pieces.push(defaults(tables.contentPiecesTable, {
+    id: postId,
+    userId: ownerId,
+    status: "DRAFT",
+    qualityStatus: "HUMAN_REVIEW",
+    title: "Schedule without account",
+  }));
+
+  const response = await request(`/posts/${postId}/status`, "owner-token", {
+    method: "PATCH",
+    body: JSON.stringify({
+      status: "APPROVED",
+      platforms: ["instagram"],
+      socialAccountIds: [],
+    }),
+  });
+
+  assert.equal(response.status, 200);
+  const scheduled = await response.json();
+  assert.equal(scheduled.status, "SCHEDULED");
+  assert.deepEqual(scheduled.platforms, ["instagram"]);
+  assert.equal(scheduled.socialAccountIds, null);
+  assert.equal(rows.content_pieces[0].status, "SCHEDULED");
+  assert.equal(rows.publish_jobs.length, 1);
+});
+
 test("request changes returns a review post to the queue with the owner's note", async () => {
   const id = "77777777-7777-4777-8777-777777777777";
   rows.content_pieces.push(defaults(tables.contentPiecesTable, {
@@ -936,6 +964,41 @@ test("failed publish jobs and duplicate jobs are not sent again on a later sched
     rows.publish_jobs.map((job) => job.status),
     ["published", "failed", "failed"],
   );
+});
+
+test("scheduled platforms without accounts are logged as successful simulated publishes", async () => {
+  const now = new Date("2026-10-17T10:00:00.000Z");
+  const simulatedPostId = "abababab-1212-4212-8212-abababababab";
+  rows.users[0].platforms = ["instagram"];
+  rows.content_pieces.push(defaults(tables.contentPiecesTable, {
+    id: simulatedPostId,
+    userId: ownerId,
+    status: "SCHEDULED",
+    title: "Simulated Instagram post",
+    caption: "A Kampala business update.",
+    platforms: ["instagram"],
+    socialAccountIds: null,
+    scheduledAt: new Date("2026-10-17T09:00:00.000Z"),
+  }));
+  rows.publish_jobs.push(defaults(tables.publishJobsTable, {
+    id: "cdcdcdcd-1212-4212-8212-cdcdcdcdcdcd",
+    userId: ownerId,
+    contentPieceId: simulatedPostId,
+    status: "queued",
+    scheduledAt: new Date("2026-10-17T09:00:00.000Z"),
+    updatedAt: now,
+  }));
+
+  await processDuePublishJobs(now);
+
+  assert.equal(platformPublishCalls.length, 0);
+  assert.equal(rows.content_pieces[0].status, "PUBLISHED");
+  assert.equal(rows.publish_jobs[0].status, "published");
+  const event = rows.analytics.find((item) => item.contentPieceId === simulatedPostId);
+  assert.equal(event.status, "PUBLISHED_SIMULATED");
+  assert.equal(event.platform, "instagram");
+  assert.equal(event.source, "simulated");
+  assert.match(event.note, /no connected account/i);
 });
 
 test("an interrupted publish attempt is finalized as failed and is not retried", async () => {

@@ -489,10 +489,6 @@ router.patch("/posts/:id/status", async (req, res): Promise<void> => {
     return;
   }
   if (body.data.socialAccountIds !== undefined) {
-    if (body.data.status === "APPROVED" && body.data.socialAccountIds.length === 0) {
-      res.status(400).json({ error: "Choose at least one connected account before confirming approval." });
-      return;
-    }
     const accountError = await validateSocialAccountIds(
       authUser.id,
       body.data.socialAccountIds,
@@ -511,7 +507,11 @@ router.patch("/posts/:id/status", async (req, res): Promise<void> => {
     .set({
       status: persistedStatus,
       platforms,
-      socialAccountIds: body.data.socialAccountIds ?? owner.socialAccountIds,
+      socialAccountIds: body.data.socialAccountIds === undefined
+        ? owner.socialAccountIds
+        : body.data.socialAccountIds.length
+          ? body.data.socialAccountIds
+          : null,
       ...(body.data.status === "REQUEST_CHANGES"
         ? {
             qualityReport: {

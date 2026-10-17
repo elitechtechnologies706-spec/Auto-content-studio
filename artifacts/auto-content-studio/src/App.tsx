@@ -530,8 +530,8 @@ function ContentWorkspacePanels({ content }: { content: { data: DashboardContent
     });
   };
   const confirmApproval = () => {
-    if (!approvalPost || approvalPlatforms.length === 0 || approvalAccountIds.length === 0) {
-      setActionError('Select at least one platform and one connected account before confirming approval.');
+    if (!approvalPost || approvalPlatforms.length === 0) {
+      setActionError('Select at least one platform before confirming approval.');
       return;
     }
     setActionError('');
@@ -577,6 +577,9 @@ function ContentWorkspacePanels({ content }: { content: { data: DashboardContent
     account.status === 'needs_permissions' ||
     (account.status === 'connected' && account.expiresSoon),
   );
+  const approvalPlatformsWithoutAccounts = socialAccounts.data
+    ? approvalPlatforms.filter((platform) => !socialAccounts.data?.some((account) => account.platform === platform && account.status !== 'disconnected'))
+    : [];
 
   return <>
     {accountAccessAlerts.length > 0 && <aside role="alert" data-testid="notice-social-account-expiry" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', marginTop: 15, padding: '13px 15px', border: '1px solid rgba(255,190,96,.35)', borderRadius: 12, background: 'rgba(149,94,24,.13)', color: '#ffe0ad' }}>
@@ -646,9 +649,10 @@ function ContentWorkspacePanels({ content }: { content: { data: DashboardContent
          <div className="setting-field full" style={{ marginTop: 14 }}><label>Connected accounts for this post</label>
            {socialAccounts.isLoading ? <span className="setting-help" role="status">Loading connected accounts…</span> : socialAccounts.isError ? <span className="form-error" role="alert">Connected accounts could not be loaded. Try again in Settings before approving.</span> : <AccountPicker accounts={socialAccounts.data || []} selected={approvalAccountIds} platforms={approvalPlatforms} onToggle={toggleApprovalAccount} />}
          </div>
-         {(approvalPlatforms.length === 0 || approvalAccountIds.length === 0) && <p className="form-error" role="alert">Select at least one platform and one connected account. You can save defaults in Settings.</p>}
+          {approvalPlatforms.length === 0 && <p className="form-error" role="alert">Select at least one platform before confirming approval.</p>}
+          {socialAccounts.data && approvalPlatformsWithoutAccounts.length > 0 && <p className="setting-help" role="status">{approvalPlatformsWithoutAccounts.map((platform) => PLATFORM_OPTIONS.find((item) => item.id === platform)?.label || platform).join(', ')} {approvalPlatformsWithoutAccounts.length === 1 ? 'has' : 'have'} no connected account and {approvalPlatformsWithoutAccounts.length === 1 ? 'will' : 'will'} be recorded as simulated until you connect one. The post can still be scheduled.</p>}
         <div className="settings-actions" style={{ marginTop: 16 }}>
-           <button className="btn btn-primary" type="button" onClick={confirmApproval} disabled={updateStatus.isPending || approvalPlatforms.length === 0 || approvalAccountIds.length === 0 || socialAccounts.isLoading || socialAccounts.isError} data-testid="button-confirm-dashboard-approval">{updateStatus.isPending ? 'Scheduling…' : 'Confirm approval'}</button>
+            <button className="btn btn-primary" type="button" onClick={confirmApproval} disabled={updateStatus.isPending || approvalPlatforms.length === 0 || socialAccounts.isLoading || socialAccounts.isError} data-testid="button-confirm-dashboard-approval">{updateStatus.isPending ? 'Scheduling…' : 'Confirm approval'}</button>
         </div>
       </section>
     </div>}
@@ -669,6 +673,7 @@ function SettingsContent() {
   const [form, setForm] = useState({ businessName: '', whatsappNumber: '', location: '', website1: '', website2: '', logoUrl: '', timezone: 'Africa/Kampala', brandColors: [paletteOptions[0], paletteOptions[1]] as string[], platforms: [] as SocialPlatform[], defaultSocialAccountIds: [] as string[] });
   const [saved, setSaved] = useState('');
   const [socialMessage, setSocialMessage] = useState('');
+  const [connectingPlatform, setConnectingPlatform] = useState<SocialPlatform | null>(null);
   const [testPostId, setTestPostId] = useState('');
   const [testAccountId, setTestAccountId] = useState('');
   const [confirmTest, setConfirmTest] = useState(false);
@@ -699,10 +704,13 @@ function SettingsContent() {
     void queryClient.invalidateQueries({ queryKey: getGetPlatformResultsQueryKey() });
   };
   const connectPlatform = (platform: SocialPlatform) => {
+    if (connectSocial.isPending) return;
+    setConnectingPlatform(platform);
     setSocialMessage('');
     connectSocial.mutate({ platform }, {
       onSuccess: ({ authorizationUrl }) => window.location.assign(authorizationUrl),
       onError: (error) => setSocialMessage(errorMessage(error, 'This platform could not be connected.')),
+      onSettled: () => setConnectingPlatform(null),
     });
   };
   const disconnectAccount = (account: SocialAccountSummary) => {
@@ -846,8 +854,8 @@ function SettingsContent() {
               })}
               {accounts.length === 0 && <span className="setting-help" style={{ margin: 0 }}>Authorize the account you want this workspace to publish to.</span>}
             </div>
-            <button type="button" className="btn btn-secondary" disabled={connectSocial.isPending} onClick={() => connectPlatform(id)} data-testid={`button-connect-${id}`}>
-              {connectSocial.isPending ? 'Opening…' : needsReconnect ? 'Reconnect account' : accounts.length ? 'Connect another' : 'Connect account'} <ChevronRight size={13} />
+            <button type="button" className="btn btn-secondary" disabled={connectingPlatform !== null} onClick={() => connectPlatform(id)} data-testid={`button-connect-${id}`}>
+              {connectingPlatform === id ? 'Opening…' : needsReconnect ? 'Reconnect account' : accounts.length ? 'Connect another' : 'Connect account'} <ChevronRight size={13} />
             </button>
           </article>;
         })}
@@ -1096,8 +1104,8 @@ function CreatePostContent() {
   };
 
   const confirmApproval = () => {
-    if (!post || selectedPlatforms.length === 0 || selectedSocialAccountIds.length === 0) {
-      setError('Select at least one platform and one connected account before confirming approval.');
+    if (!post || selectedPlatforms.length === 0) {
+      setError('Select at least one platform before confirming approval.');
       return;
     }
     updateStatus.mutate({ id: post.id, data: { status: 'APPROVED', platforms: selectedPlatforms, socialAccountIds: selectedSocialAccountIds } }, {
@@ -1126,6 +1134,9 @@ function CreatePostContent() {
   const previewCaption = post ? captionDraft : '';
   const previewTags = hashtagsDraft.split(/[,\n\s]+/).map((tag) => tag.trim()).filter(Boolean);
   const canReview = post?.status === 'DRAFT' || post?.status === 'AWAITING_APPROVAL';
+  const selectedPlatformsWithoutAccounts = socialAccounts.data
+    ? selectedPlatforms.filter((platform) => !socialAccounts.data?.some((account) => account.platform === platform && account.status !== 'disconnected'))
+    : [];
 
   return <Workspace>
     <div className="page-heading"><div><h1>Create a post</h1><p>Start with a topic. Your draft stays private until you approve it.</p></div></div>
@@ -1220,9 +1231,10 @@ function CreatePostContent() {
         <div className="setting-field full" style={{ marginTop: 14 }}><label>Connected accounts for this post</label>
           {socialAccounts.isLoading ? <span className="setting-help" role="status">Loading connected accounts…</span> : socialAccounts.isError ? <span className="form-error" role="alert">Connected accounts could not be loaded. Try again in Settings before approving.</span> : <AccountPicker accounts={socialAccounts.data || []} selected={selectedSocialAccountIds} platforms={selectedPlatforms} onToggle={toggleSelectedSocialAccount} />}
         </div>
-        {(selectedPlatforms.length === 0 || selectedSocialAccountIds.length === 0) && <p className="form-error" role="alert">Select at least one platform and one connected account.</p>}
+         {selectedPlatforms.length === 0 && <p className="form-error" role="alert">Select at least one platform before confirming approval.</p>}
+         {socialAccounts.data && selectedPlatformsWithoutAccounts.length > 0 && <p className="setting-help" role="status">{selectedPlatformsWithoutAccounts.map((platform) => PLATFORM_OPTIONS.find((item) => item.id === platform)?.label || platform).join(', ')} {selectedPlatformsWithoutAccounts.length === 1 ? 'has' : 'have'} no connected account and {selectedPlatformsWithoutAccounts.length === 1 ? 'will' : 'will'} be recorded as simulated until you connect one. The post can still be scheduled.</p>}
         <div className="settings-actions" style={{ marginTop: 16 }}>
-          <button className="btn btn-primary" type="button" disabled={updateStatus.isPending || selectedPlatforms.length === 0 || selectedSocialAccountIds.length === 0 || socialAccounts.isLoading || socialAccounts.isError} onClick={confirmApproval} data-testid="button-confirm-post-approval">{updateStatus.isPending ? 'Scheduling…' : 'Confirm approval'}</button>
+           <button className="btn btn-primary" type="button" disabled={updateStatus.isPending || selectedPlatforms.length === 0 || socialAccounts.isLoading || socialAccounts.isError} onClick={confirmApproval} data-testid="button-confirm-post-approval">{updateStatus.isPending ? 'Scheduling…' : 'Confirm approval'}</button>
         </div>
       </section>
     </div>}
