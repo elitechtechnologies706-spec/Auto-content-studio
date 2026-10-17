@@ -3,7 +3,7 @@ export type AiResult<T> =
   | { configured: true; data: T };
 
 const GROQ_URL = "https://api.groq.com/openai/v1/chat/completions";
-const TEXT_MODEL = process.env.AI_MODEL || "llama-3.1-8b-instant";
+const TEXT_MODEL = process.env.AI_MODEL || "openai/gpt-oss-20b";
 const VISION_MODEL =
   process.env.GROQ_VISION_MODEL || "meta-llama/llama-4-scout-17b-16e-instruct";
 

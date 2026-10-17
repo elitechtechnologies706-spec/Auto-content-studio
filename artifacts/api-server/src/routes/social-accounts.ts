@@ -28,6 +28,7 @@ import { getSocialAccountExpiryInfo } from "../lib/social-account-expiry";
 import {
   completeSocialOAuth,
   socialOAuthFailureRedirect,
+  missingSocialOAuthCredentials,
   socialPlatform,
   startSocialOAuth,
 } from "../lib/social-oauth";
@@ -80,8 +81,9 @@ router.post("/social-accounts/:platform/connect", async (req, res): Promise<void
   }
   const authorizationUrl = startSocialOAuth(req, res, authUser.id, platform);
   if (!authorizationUrl) {
+    const missingCredentials = missingSocialOAuthCredentials(platform);
     res.status(503).json({
-      error: `${platform} account connections are not configured yet. Add the platform's OAuth app credentials to workspace secrets.`,
+      error: `${platform} account connections need these server secrets: ${missingCredentials.join(", ")}.`,
     });
     return;
   }

@@ -73,6 +73,19 @@ function providerCredentials(platform: SocialPlatform): { clientId: string; clie
   return clientId ? { clientId, ...(clientSecret ? { clientSecret } : {}) } : null;
 }
 
+export function missingSocialOAuthCredentials(platform: SocialPlatform): string[] {
+  if (platform === "facebook" || platform === "instagram") {
+    return ["META_APP_ID", "META_APP_SECRET"].filter((key) => !process.env[key]);
+  }
+  if (platform === "tiktok") {
+    return ["TIKTOK_CLIENT_KEY", "TIKTOK_CLIENT_SECRET"].filter((key) => !process.env[key]);
+  }
+  if (platform === "linkedin") {
+    return ["LINKEDIN_CLIENT_ID", "LINKEDIN_CLIENT_SECRET"].filter((key) => !process.env[key]);
+  }
+  return process.env.X_CLIENT_ID ? [] : ["X_CLIENT_ID"];
+}
+
 export function socialPlatform(value: unknown): SocialPlatform | null {
   return value === "instagram" || value === "facebook" || value === "tiktok" ||
     value === "linkedin" || value === "x"
