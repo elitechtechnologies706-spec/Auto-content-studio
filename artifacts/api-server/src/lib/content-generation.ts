@@ -8,6 +8,7 @@ import {
   contentVariantsTable,
   db,
   mediaAssetsTable,
+  productsTable,
   subscriptionsTable,
   usersTable,
   type BrandBrainDocument,
@@ -102,11 +103,15 @@ export function formatUG(number: string | null): string | null {
   return value;
 }
 
-export function whatsappUrl(number: string | null, caption?: string | null): string | null {
+export function whatsappUrl(
+  number: string | null,
+  caption?: string | null,
+  context?: { businessName?: string | null; productName?: string | null; productPrice?: string | null },
+): string | null {
   const formatted = formatUG(number);
   if (!formatted) return null;
   const url = new URL(`https://wa.me/${formatted}`);
-  if (caption?.trim()) url.searchParams.set("text", whatsappEnquiryMessage(caption));
+  if (caption?.trim()) url.searchParams.set("text", whatsappEnquiryMessage(caption, context));
   return url.toString();
 }
 
@@ -506,7 +511,10 @@ export async function generateBrandPlan(input: {
           originalMediaUrl: item.mediaUrl,
           mediaType: item.mediaType,
           ctaText: item.callToAction,
-          whatsappCtaUrl: whatsappUrl(input.whatsappNumber, caption),
+          whatsappCtaUrl: whatsappUrl(input.whatsappNumber, caption, {
+            businessName: input.businessName,
+            productName: item.topic,
+          }),
           qualityScore: configured ? 72 : 58,
           qualityStatus: "HUMAN_REVIEW",
           qualityReport: {
@@ -615,6 +623,22 @@ export async function generatePost(input: {
 }> {
   const safeTopic = removeWhatsAppContactDetails(input.topic) || "Uploaded media";
   const safeMediaAnalysis = removeWhatsAppContactDetails(input.mediaAnalysis ?? null);
+  let savedProducts: Array<{ name: string; description: string | null; price: string | null; currency: string | null }> = [];
+  try {
+    savedProducts = await db.select({
+      name: productsTable.name,
+      description: productsTable.description,
+      price: productsTable.price,
+      currency: productsTable.currency,
+    }).from(productsTable).where(and(eq(productsTable.userId, input.userId), eq(productsTable.isActive, true)));
+  } catch (error) {
+    logger.warn({ err: error, userId: input.userId }, "Saved product details could not be loaded; content generation will continue without price claims.");
+  }
+  const topicLower = safeTopic.toLocaleLowerCase();
+  const matchedProduct = savedProducts.find((product) =>
+    topicLower.includes(product.name.toLocaleLowerCase()) ||
+    product.name.toLocaleLowerCase().includes(topicLower),
+  );
   const hasBrandBrain = Boolean(
     input.brandBrain &&
       Object.values(input.brandBrain).some((value) =>
@@ -655,6 +679,7 @@ export async function generatePost(input: {
           : "",
         "Tie any benefit and action to verified business facts, the topic, or visible media. For educational posts, connect the useful tip to a natural inquiry path.",
         "Never invent prices, discounts, stock, availability, results, guarantees, testimonials, products, or urgency.",
+        "If the topic clearly matches a saved product, use that exact product name and saved price when useful. Never use a price from any other product or invent one.",
         input.mediaAnalysis
           ? "Use the visible media description as the source for the caption and hashtags; hashtags must describe what is actually visible, not merely repeat the topic."
           : "No visual media description is available. Use the supplied topic and saved business profile to write the caption; do not claim to see or describe specific objects, people, actions, or places.",
@@ -676,6 +701,11 @@ export async function generatePost(input: {
         profile: profileFacts,
         mediaDescription: safeMediaAnalysis,
         topic: safeTopic,
+        verifiedProducts: savedProducts.map((product) => ({
+          name: product.name,
+          description: product.description,
+          ...(product.price ? { price: product.price, currency: product.currency } : {}),
+        })),
         categoryHint: input.categoryHint ?? null,
         campaign: input.campaignId
           ? {
@@ -747,16 +777,23 @@ export async function generatePost(input: {
     }
   }
   const fallbackSubject = (safeMediaAnalysis || safeTopic).replace(/\s+/g, " ").trim().slice(0, 160);
-  const baseCaption = ensureSalesAction(
-    generated?.caption?.trim() ||
-      `${businessName} in ${location} - ${fallbackSubject}. Contact us to explore the right option for you.`,
-  );
+  const fallbackCaption = input.language === "lg"
+    ? `${businessName} mu ${location} - ${fallbackSubject}. Tutukirire tukuyambe okufuna ekikugwanira.`
+    : `${businessName} in ${location} - ${fallbackSubject}. Contact us to explore the right option for you.`;
+  const baseCaption = ensureSalesAction(generated?.caption?.trim() || fallbackCaption);
   const captionParts = [baseCaption];
   if (websites.length) captionParts.push(`Website: ${websites.join(" · ")}`);
   const caption = ensureSalesAction(
     removeWhatsAppContactDetails(captionParts.join("\n\n")) || baseCaption,
   );
-  const ctaUrl = whatsappUrl(input.whatsappNumber, caption);
+  const matchedPrice = matchedProduct?.price
+    ? `${matchedProduct.currency || "UGX"} ${matchedProduct.price}`
+    : null;
+  const ctaUrl = whatsappUrl(input.whatsappNumber, caption, {
+    businessName,
+    productName: matchedProduct?.name ?? safeTopic,
+    productPrice: matchedPrice,
+  });
   const qualityChecks = evaluatePostQuality(
     caption,
     hashtags,

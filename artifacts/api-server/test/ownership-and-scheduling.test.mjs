@@ -3,7 +3,7 @@ import { after, before, beforeEach, mock, test } from "node:test";
 import express from "express";
 import cookieParser from "cookie-parser";
 import { randomUUID } from "node:crypto";
-import { removeWhatsAppContactDetails } from "../src/lib/whatsapp-copy.ts";
+import { removeWhatsAppContactDetails, whatsappEnquiryMessage } from "../src/lib/whatsapp-copy.ts";
 import { toPostResponse } from "../src/lib/content-response.ts";
 
 test("caption sanitization removes WhatsApp links and phone numbers from visible copy", () => {
@@ -15,6 +15,19 @@ test("caption sanitization removes WhatsApp links and phone numbers from visible
     removeWhatsAppContactDetails("Call us at +256 773 924 299 for details."),
     "Call us at for details.",
   );
+});
+
+test("WhatsApp order copy includes the business, matched product, verified price, and this post caption", () => {
+  const message = whatsappEnquiryMessage("Order today. Message us on WhatsApp: https://wa.me/256773924299", {
+    businessName: "Nile Eats",
+    productName: "Mango basket",
+    productPrice: "UGX 25,000",
+  });
+  assert.match(message, /Business: Nile Eats/);
+  assert.match(message, /Product: Mango basket/);
+  assert.match(message, /Saved price: UGX 25,000/);
+  assert.match(message, /Post caption:\nOrder today\./);
+  assert.doesNotMatch(message, /256773924299|wa\.me/i);
 });
 
 process.env.SUPABASE_URL = "https://auth.integration.test";
@@ -37,6 +50,9 @@ const tables = {
   usersTable: makeTable("users", [
     "id", "userId", "email", "businessName", "platforms", "defaultSocialAccountIds",
     "whatsappNumber", "phone", "location", "logoUrl", "brandColors", "updatedAt",
+  ]),
+  productsTable: makeTable("products", [
+    "id", "userId", "name", "description", "price", "currency", "imageUrl", "isActive", "createdAt",
   ]),
   brandProfilesTable: makeTable("brand_profiles", [
     "id", "userId", "brandBrain", "tone", "industry", "audience",
@@ -972,7 +988,10 @@ test("media-only image and video drafts use Vision without a written topic or vi
     assert.equal(saved.ctaText, "Chat on WhatsApp");
     const whatsappLink = new URL(saved.whatsappCtaUrl);
     assert.equal(whatsappLink.origin + whatsappLink.pathname, "https://wa.me/256773924299");
-    assert.equal(whatsappLink.searchParams.get("text"), `Hello! I'm interested in this post:\n${saved.caption}`);
+    assert.equal(
+      whatsappLink.searchParams.get("text"),
+      `Hello! I want to order from this business.\nBusiness: Owner Business\nProduct: ${saved.title}\nPost caption:\n${saved.caption}`,
+    );
     assert.doesNotMatch(saved.caption, /256773924299|wa\.me/i);
   }
 
@@ -1018,7 +1037,7 @@ test("saving a trimmed Create-flow video edit adds one ending and keeps the orig
   assert.equal(saved.originalMediaUrl, originalUrl);
   assert.equal(
     new URL(saved.whatsappCtaUrl).searchParams.get("text"),
-    `Hello! I'm interested in this post:\n${saved.caption}`,
+    `Hello! I want to order from this business.\nPost caption:\n${saved.caption}`,
   );
   assert.deepEqual(endCardCalls, [{
     userId: ownerId,

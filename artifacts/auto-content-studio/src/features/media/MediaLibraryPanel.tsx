@@ -1,5 +1,5 @@
 import { useRef, useState, type DragEvent } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, FileVideo2, ImagePlus, Upload } from "lucide-react";
 import {
   getListMediaAssetsQueryKey,
@@ -60,6 +60,16 @@ export function MediaLibraryPanel({
   });
   const requestUpload = useRequestMediaUploadUrl({ request: cookieRequest });
   const completeUpload = useCompleteMediaUpload({ request: cookieRequest });
+  const businessPhotos = useQuery({
+    queryKey: ["owner-features"],
+    enabled: businessOnly,
+    queryFn: async () => {
+      const response = await fetch("/api/owner-features", { credentials: "include" });
+      if (!response.ok) throw new Error("Saved business photos could not be loaded.");
+      return response.json() as Promise<{ businessPhotos: Array<{ id: string; mediaUrl: string; mediaType: string }> }>;
+    },
+    retry: false,
+  });
   const [dragging, setDragging] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState("");
@@ -67,7 +77,13 @@ export function MediaLibraryPanel({
   const [error, setError] = useState("");
 
   const uploadFiles = async (incoming: File[]) => {
-    const existingImages = (library.data ?? []).filter((asset) => asset.mediaType.startsWith("image/")).length;
+    const existingImages = businessOnly
+      ? (businessPhotos.data?.businessPhotos.length ?? 0)
+      : (library.data ?? []).filter((asset) => asset.mediaType.startsWith("image/")).length;
+    if (businessOnly && businessPhotos.isLoading) {
+      setError("Wait for your saved business photos to load, then try again.");
+      return;
+    }
     const remaining = maxItems === undefined ? incoming.length : Math.max(0, maxItems - existingImages);
     const files = incoming
       .filter((file) => file.size > 0 && (!businessOnly || file.type.startsWith("image/")))
@@ -106,6 +122,16 @@ export function MediaLibraryPanel({
         });
         if (!storageResponse.ok) throw new Error(`Storage rejected the upload (${storageResponse.status}).`);
         await completeUpload.mutateAsync({ data: { objectPath: signed.objectPath } });
+        if (businessOnly) {
+          const tagResponse = await fetch("/api/media-assets/business-photo", {
+            method: "POST",
+            credentials: "include",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ objectPath: signed.objectPath }),
+          });
+          const tagData = await tagResponse.json().catch(() => ({})) as { error?: string };
+          if (!tagResponse.ok) throw new Error(tagData.error || "The photo could not be saved as a business photo.");
+        }
         uploadedCount += 1;
       } catch (uploadError) {
         failures.push(`${file.name}: ${uploadError instanceof Error ? uploadError.message : "upload failed"}`);
@@ -117,6 +143,7 @@ export function MediaLibraryPanel({
     if (uploadedCount > 0) {
       setMessage(`${uploadedCount} ${uploadedCount === 1 ? "file was" : "files were"} added to your private library.`);
       await queryClient.invalidateQueries({ queryKey: getListMediaAssetsQueryKey() });
+      if (businessOnly) await queryClient.invalidateQueries({ queryKey: ["owner-features"] });
       onUploaded?.();
     }
     if (failures.length) {

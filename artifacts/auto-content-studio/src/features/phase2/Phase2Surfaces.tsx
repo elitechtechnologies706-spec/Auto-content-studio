@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { LucideIcon } from 'lucide-react';
 import { Link, useLocation } from 'wouter';
 import {
@@ -107,8 +107,19 @@ export function ClientSwitcher() {
 
 export function Phase2NavigationLinks({ mobileOnly = false, isAdmin = false }: { mobileOnly?: boolean; isAdmin?: boolean }) {
   const [location] = useLocation();
+  const session = useAuthSession();
+  const agentAccess = useQuery({
+    queryKey: ['owner-features'],
+    enabled: !!session.data?.user,
+    queryFn: async () => {
+      const response = await fetch('/api/owner-features', { credentials: 'include' });
+      if (!response.ok) throw new Error('Agent access could not be loaded.');
+      return response.json() as Promise<{ agent: { code: string; active: boolean } | null }>;
+    },
+    retry: false,
+  });
   const items = [
-    ...navItems,
+    ...navItems.filter((item) => item.path !== '/agent' || isAdmin || agentAccess.data?.agent?.active),
     ...(isAdmin ? [{ path: '/admin', label: 'Admin', icon: Shield }] : []),
   ];
   return <>

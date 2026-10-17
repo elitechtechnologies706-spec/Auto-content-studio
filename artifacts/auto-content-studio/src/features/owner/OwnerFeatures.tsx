@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BadgeDollarSign, BellRing, Copy, Link2, UserPlus, Users } from "lucide-react";
 import { Link } from "wouter";
@@ -58,7 +58,7 @@ export function SmartReminder() {
 export function BusinessPhotosPanel() {
   const queryClient = useQueryClient();
   return <section className="settings-card owner-photo-card">
-    <div className="panel-head"><div><h2>Your five business photos</h2><p className="subcopy">Add up to five real shop or product photos once. They stay private and are prioritized in future post plans before stock fallback.</p></div></div>
+    <div className="panel-head"><div><h2>Your five business photos</h2><p className="subcopy">Add up to five real shop or product photos once. They stay private and are prioritized in future post plans; unused images come first.</p></div></div>
     <MediaLibraryPanel
       businessOnly
       maxItems={5}

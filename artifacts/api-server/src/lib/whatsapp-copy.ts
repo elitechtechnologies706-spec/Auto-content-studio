@@ -12,9 +12,16 @@ export function removeWhatsAppContactDetails(text: string | null): string | null
     .trim();
 }
 
-export function whatsappEnquiryMessage(caption: string | null): string {
+export function whatsappEnquiryMessage(
+  caption: string | null,
+  context?: { businessName?: string | null; productName?: string | null; productPrice?: string | null },
+): string {
   const safeCaption = removeWhatsAppContactDetails(caption);
-  return safeCaption
-    ? `Hello! I'm interested in this post:\n${safeCaption}`
-    : "Hello! Can I get more information about this post?";
+  if (!safeCaption) return "Hello! Can I get more information about this post?";
+  const lines = ["Hello! I want to order from this business."];
+  if (context?.businessName?.trim()) lines.push(`Business: ${context.businessName.trim()}`);
+  if (context?.productName?.trim()) lines.push(`Product: ${context.productName.trim()}`);
+  if (context?.productPrice?.trim()) lines.push(`Saved price: ${context.productPrice.trim()}`);
+  lines.push("Post caption:", safeCaption);
+  return lines.join("\n");
 }

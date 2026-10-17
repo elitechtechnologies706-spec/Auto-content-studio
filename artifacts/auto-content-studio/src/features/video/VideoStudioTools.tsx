@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Film, ImagePlus, Music2, Scissors, Sparkles, WandSparkles } from "lucide-react";
 import {
@@ -27,7 +27,17 @@ function isPrivateVideo(url: string | null | undefined) {
   return Boolean(url?.startsWith("/api/storage/objects/uploads/"));
 }
 
-export function VideoStudioTools({ mediaUrl, mediaType }: { mediaUrl?: string | null; mediaType?: string | null }) {
+export function VideoStudioTools({
+  mediaUrl,
+  mediaType,
+  defaultText = "",
+  language = "en",
+}: {
+  mediaUrl?: string | null;
+  mediaType?: string | null;
+  defaultText?: string;
+  language?: "en" | "lg";
+}) {
   const queryClient = useQueryClient();
   const assets = useListMediaAssets({ request, query: { queryKey: getListMediaAssetsQueryKey(), retry: false } });
   const voiceover = useCreateVideoVoiceover({
@@ -62,6 +72,12 @@ export function VideoStudioTools({ mediaUrl, mediaType }: { mediaUrl?: string | 
   const [selectedImages, setSelectedImages] = useState<string[]>([]);
   const [outputUrl, setOutputUrl] = useState("");
   const [watermarkNotice, setWatermarkNotice] = useState("");
+  useEffect(() => {
+    if (defaultText.trim()) setNarration(defaultText.trim());
+  }, [defaultText]);
+  useEffect(() => {
+    setVoice(language === "lg" ? "lg-UG-Free" : "en-KE-AsiliaNeural");
+  }, [language]);
   const imageAssets = (assets.data ?? []).filter((asset: MediaAssetItem) => asset.mediaType.startsWith("image/"));
   const currentVideo = mediaUrl && isPrivateVideo(mediaUrl) && mediaType?.startsWith("video/") ? mediaUrl : "";
   const busy = voiceover.isPending || cut.isPending || motion.isPending;
@@ -80,6 +96,7 @@ export function VideoStudioTools({ mediaUrl, mediaType }: { mediaUrl?: string | 
     <div className="video-tool-block">
       <h3><WandSparkles size={15} /> Voiceover and original music</h3>
       <p>English and Swahili voices are native. Luganda uses the same Luganda narration text with a free Kenyan English reader because Edge TTS has no native free Luganda voice. Music is locally generated.</p>
+      {defaultText.trim() && <button type="button" className="btn btn-secondary" onClick={() => setNarration(defaultText.trim())}>Use the generated {language === "lg" ? "Luganda" : "English"} caption as narration</button>}
       <label>Narration <textarea value={narration} maxLength={3000} onChange={(event) => setNarration(event.target.value)} placeholder="Write the narration for this video…" rows={3} /></label>
       <div className="video-tool-controls">
         <label>Voice<select value={voice} onChange={(event) => setVoice(event.target.value as typeof voice)}>{VOICES.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>

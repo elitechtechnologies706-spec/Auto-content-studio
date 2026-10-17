@@ -6,7 +6,10 @@ export function whatsappCaptionUrl(url: string | null, caption: string | null): 
   try {
     const parsed = new URL(url);
     if (parsed.protocol !== "https:" || parsed.hostname !== "wa.me") return url;
-    parsed.searchParams.set("text", whatsappEnquiryMessage(caption));
+    const existing = parsed.searchParams.get("text") || "";
+    const marker = "Post caption:\n";
+    const prefix = existing.includes(marker) ? existing.slice(0, existing.indexOf(marker) + marker.length) : "Hello! I'm interested in this post:\n";
+    parsed.searchParams.set("text", `${prefix}${removeWhatsAppContactDetails(caption) || ""}`);
     return parsed.toString();
   } catch {
     return url;

@@ -36,20 +36,24 @@ router.get("/owner-features", async (req, res): Promise<void> => {
   if (!authUser) return;
   const now = new Date();
   const cutoff = new Date(now.getTime() - THREE_DAYS_MS);
-  const [[user], [recentPost], photos, [agent]] = await Promise.all([
-    db.select({ whatsappNumber: usersTable.whatsappNumber, phone: usersTable.phone })
+  const [[user], [recentPost], allPhotos, [agent]] = await Promise.all([
+    db.select({ whatsappNumber: usersTable.whatsappNumber, phone: usersTable.phone, createdAt: usersTable.createdAt })
       .from(usersTable).where(eq(usersTable.id, authUser.id)).limit(1),
     db.select({ id: contentPiecesTable.id }).from(contentPiecesTable)
-      .where(and(eq(contentPiecesTable.userId, authUser.id), gte(contentPiecesTable.createdAt, cutoff))).limit(1),
-    db.select({ id: mediaAssetsTable.id, objectPath: mediaAssetsTable.objectPath, mediaType: mediaAssetsTable.mediaType })
+      .where(and(
+        eq(contentPiecesTable.userId, authUser.id),
+        eq(contentPiecesTable.status, "PUBLISHED"),
+        gte(contentPiecesTable.publishedAt, cutoff),
+      )).limit(1),
+    db.select({ id: mediaAssetsTable.id, objectPath: mediaAssetsTable.objectPath, mediaType: mediaAssetsTable.mediaType, metadata: mediaAssetsTable.metadata })
       .from(mediaAssetsTable)
       .where(eq(mediaAssetsTable.userId, authUser.id))
-      .orderBy(desc(mediaAssetsTable.createdAt)).limit(5),
+      .orderBy(desc(mediaAssetsTable.createdAt)),
     db.select().from(agentsTable).where(eq(agentsTable.userId, authUser.id)).limit(1),
   ]);
 
   let reminder: { message: string; whatsappUrl: string | null; status: string } | null = null;
-  if (!recentPost) {
+  if (user && user.createdAt.getTime() <= cutoff.getTime() && !recentPost) {
     const dayStart = new Date(now);
     dayStart.setUTCHours(0, 0, 0, 0);
     const [existing] = await db.select().from(remindersTable)
@@ -73,7 +77,7 @@ router.get("/owner-features", async (req, res): Promise<void> => {
     };
   }
   res.json({
-    businessPhotos: photos.map((photo) => ({
+    businessPhotos: allPhotos.filter((photo) => photo.mediaType.startsWith("image/") && photo.metadata.businessPhoto === true).slice(0, 5).map((photo) => ({
       id: photo.id,
       mediaUrl: `/api/storage${photo.objectPath}`,
       mediaType: photo.mediaType,
@@ -82,6 +86,38 @@ router.get("/owner-features", async (req, res): Promise<void> => {
     reminder,
     agent: agent ? { code: agent.code, active: agent.active } : null,
   });
+});
+
+router.post("/media-assets/business-photo", async (req, res): Promise<void> => {
+  const authUser = await requireAuthenticatedUser(req, res);
+  if (!authUser) return;
+  const parsed = z.object({ objectPath: z.string().min(1).max(600) }).safeParse(req.body);
+  if (!parsed.success || !parsed.data.objectPath.startsWith(`/objects/uploads/${authUser.id}/`)) {
+    res.status(400).json({ error: "Choose a private image uploaded to this account." });
+    return;
+  }
+  const [asset] = await db.select().from(mediaAssetsTable).where(and(
+    eq(mediaAssetsTable.userId, authUser.id),
+    eq(mediaAssetsTable.objectPath, parsed.data.objectPath),
+  )).limit(1);
+  if (!asset || !asset.mediaType.startsWith("image/")) {
+    res.status(404).json({ error: "The uploaded image could not be found." });
+    return;
+  }
+  const tagged = asset.metadata.businessPhoto === true;
+  if (!tagged) {
+    const existing = await db.select({ metadata: mediaAssetsTable.metadata }).from(mediaAssetsTable)
+      .where(eq(mediaAssetsTable.userId, authUser.id));
+    const countBusinessPhotos = existing.filter((row) => row.metadata.businessPhoto === true).length;
+    if (countBusinessPhotos >= 5) {
+      res.status(409).json({ error: "Your five saved business photo slots are full." });
+      return;
+    }
+  }
+  await db.update(mediaAssetsTable)
+    .set({ metadata: { ...asset.metadata, businessPhoto: true } })
+    .where(and(eq(mediaAssetsTable.id, asset.id), eq(mediaAssetsTable.userId, authUser.id)));
+  res.json({ saved: true });
 });
 
 router.post("/agents/claim", async (req, res): Promise<void> => {
@@ -99,7 +135,7 @@ router.post("/agents/claim", async (req, res): Promise<void> => {
     return;
   }
   await db.insert(agentReferralsTable)
-    .values({ agentId: agent.id, clientUserId: authUser.id })
+    .values({ userId: agent.userId, agentId: agent.id, clientUserId: authUser.id })
     .onConflictDoNothing();
   res.json({ claimed: true });
 });

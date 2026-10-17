@@ -170,7 +170,10 @@ function whatsappCaptionUrl(href: string | null, caption: string) {
   try {
     const url = new URL(href);
     if (url.protocol !== 'https:' || url.hostname !== 'wa.me') return href;
-    url.searchParams.set('text', `Hello! I'm interested in this post:\n${caption.trim()}`);
+    const existing = url.searchParams.get('text') || '';
+    const marker = 'Post caption:\n';
+    const prefix = existing.includes(marker) ? existing.slice(0, existing.indexOf(marker) + marker.length) : "Hello! I'm interested in this post:\n";
+    url.searchParams.set('text', `${prefix}${caption.trim()}`);
     return url.toString();
   } catch {
     return href;
@@ -1409,7 +1412,7 @@ function CreatePostContent() {
         </div>
       </section>
     </div>}
-    {isVideoStudio && <VideoStudioTools mediaUrl={mediaUrl} mediaType={mediaType} />}
+    {isVideoStudio && <VideoStudioTools mediaUrl={mediaUrl} mediaType={mediaType} defaultText={captionDraft} language={contentLanguage} />}
     {mediaEditorOpen && mediaUrl && mediaType && <MediaEditor
       src={mediaUrl}
       mediaType={mediaType}
