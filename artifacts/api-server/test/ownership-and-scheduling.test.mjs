@@ -1,0 +1,420 @@
+import assert from "node:assert/strict";
+import { after, before, beforeEach, mock, test } from "node:test";
+import express from "express";
+import cookieParser from "cookie-parser";
+import { randomUUID } from "node:crypto";
+
+process.env.SUPABASE_URL = "https://auth.integration.test";
+process.env.SUPABASE_KEY = "integration-test-key";
+
+const ownerId = "11111111-1111-4111-8111-111111111111";
+const otherId = "22222222-2222-4222-8222-222222222222";
+const postId = "33333333-3333-4333-8333-333333333333";
+const mediaId = "44444444-4444-4444-8444-444444444444";
+const otherMediaId = "55555555-5555-4555-8555-555555555555";
+
+function makeTable(name, fields) {
+  return Object.assign(
+    { __tableName: name },
+    Object.fromEntries(fields.map((field) => [field, { table: name, name: field }])),
+  );
+}
+
+const tables = {
+  usersTable: makeTable("users", ["id", "userId", "businessName", "platforms"]),
+  brandProfilesTable: makeTable("brand_profiles", ["id", "userId", "brandBrain", "tone"]),
+  contentPiecesTable: makeTable("content_pieces", [
+    "id", "userId", "status", "qualityStatus", "qualityReport", "qualityScore",
+    "title", "caption", "hashtags", "ctaText", "platforms", "mediaUrl", "mediaType",
+    "originalMediaUrl", "thumbnailUrl", "aiAnalysis", "websiteLink", "scheduledAt",
+    "publishedAt", "createdAt", "updatedAt",
+  ]),
+  mediaAssetsTable: makeTable("media_assets", ["id", "userId", "objectPath", "metadata"]),
+  activityLogsTable: makeTable("activity_logs", ["id", "userId", "action", "message"]),
+  contentPlansTable: makeTable("content_plans", ["id", "userId", "createdAt"]),
+  analyticsTable: makeTable("analytics", ["id", "userId", "contentPieceId", "status"]),
+  publishJobsTable: makeTable("publish_jobs", ["id", "userId", "contentPieceId", "status"]),
+  socialAccountsTable: makeTable("social_accounts", ["id", "userId", "platform", "status"]),
+};
+
+const rows = Object.fromEntries(Object.values(tables).map((table) => [table.__tableName, []]));
+
+function matches(row, condition) {
+  if (!condition) return true;
+  if (condition.op === "and") return condition.conditions.every((item) => matches(row, item));
+  if (condition.op === "eq") return row[condition.column.name] === condition.value;
+  if (condition.op === "in") return condition.values.includes(row[condition.column.name]);
+  return true;
+}
+
+function project(row, projection) {
+  if (!projection) return { ...row };
+  return Object.fromEntries(
+    Object.entries(projection).map(([key, column]) => [key, row[column.name]]),
+  );
+}
+
+function defaults(table, values) {
+  const now = new Date();
+  if (table.__tableName === "content_pieces") {
+    return {
+      id: randomUUID(),
+      createdAt: now,
+      updatedAt: now,
+      caption: null,
+      hashtags: [],
+      platforms: [],
+      ctaText: null,
+      mediaUrl: null,
+      mediaType: null,
+      thumbnailUrl: null,
+      originalMediaUrl: null,
+      aiAnalysis: null,
+      websiteLink: null,
+      qualityScore: null,
+      qualityStatus: "HUMAN_REVIEW",
+      qualityReport: {},
+      whatsappCtaUrl: null,
+      scheduledAt: null,
+      publishedAt: null,
+      ...values,
+    };
+  }
+  return { id: randomUUID(), createdAt: now, ...values };
+}
+
+class SelectQuery {
+  constructor(projection) {
+    this.projection = projection;
+  }
+  from(table) { this.table = table; return this; }
+  where(condition) { this.condition = condition; return this; }
+  limit() { return this; }
+  orderBy() { return this; }
+  then(resolve, reject) {
+    const result = (rows[this.table.__tableName] ?? [])
+      .filter((row) => matches(row, this.condition))
+      .map((row) => project(row, this.projection));
+    return Promise.resolve(result).then(resolve, reject);
+  }
+}
+
+class InsertQuery {
+  constructor(table) { this.table = table; }
+  values(values) { this.insertValues = values; return this; }
+  onConflictDoUpdate() { return this; }
+  execute() {
+    if (this.result) return this.result;
+    const inserted = (Array.isArray(this.insertValues) ? this.insertValues : [this.insertValues])
+      .map((value) => defaults(this.table, value));
+    rows[this.table.__tableName].push(...inserted);
+    this.result = inserted;
+    return inserted;
+  }
+  returning() { return Promise.resolve(this.execute()); }
+  then(resolve, reject) { return Promise.resolve(this.execute()).then(resolve, reject); }
+}
+
+class UpdateQuery {
+  constructor(table) { this.table = table; }
+  set(values) { this.values = values; return this; }
+  where(condition) { this.condition = condition; return this; }
+  returning() {
+    const updated = [];
+    for (const row of rows[this.table.__tableName] ?? []) {
+      if (!matches(row, this.condition)) continue;
+      Object.assign(row, this.values);
+      updated.push({ ...row });
+    }
+    return Promise.resolve(updated);
+  }
+}
+
+const db = {
+  select: (projection) => new SelectQuery(projection),
+  insert: (table) => new InsertQuery(table),
+  update: (table) => new UpdateQuery(table),
+  transaction: (callback) => callback(db),
+};
+
+function eq(column, value) { return { op: "eq", column, value }; }
+function and(...conditions) {
+  return { op: "and", conditions: conditions.filter(Boolean) };
+}
+function inArray(column, values) { return { op: "in", column, values }; }
+
+mock.module(import.meta.resolve("@workspace/db"), {
+  namedExports: {
+    ...tables,
+    SOCIAL_PLATFORMS: ["instagram", "facebook", "tiktok", "linkedin", "x"],
+    db,
+  },
+});
+mock.module(import.meta.resolve("drizzle-orm"), {
+  namedExports: {
+    eq,
+    and,
+    inArray,
+    asc: (column) => column,
+    desc: (column) => column,
+    lte: (column, value) => ({ op: "lte", column, value }),
+    gte: (column, value) => ({ op: "gte", column, value }),
+  },
+});
+mock.module(new URL("../src/lib/workspace-user.ts", import.meta.url).href, {
+  namedExports: { upsertWorkspaceUser: async () => undefined },
+});
+mock.module(new URL("../src/lib/app-storage.ts", import.meta.url).href, {
+  namedExports: {
+    ALLOWED_MEDIA_TYPES: new Set(["image/jpeg", "image/png", "image/webp", "image/gif", "video/mp4", "video/webm"]),
+    createPrivateUpload: async (userId) => ({
+      uploadURL: "https://upload.integration.test/put",
+      objectPath: `/objects/uploads/${userId}/${mediaId}`,
+    }),
+    completePrivateUpload: async () => {
+      throw new Error("The test must reject cross-account upload paths before storage access.");
+    },
+    getOwnedMediaFile: async () => ({
+      contentType: "image/jpeg",
+      size: 1024,
+      file: { createReadStream() { throw new Error("not expected in these tests"); } },
+    }),
+    savePrivateDerivedMedia: async () => `/api/storage/objects/uploads/${ownerId}/${otherMediaId}`,
+  },
+});
+mock.module(new URL("../src/lib/media-processing.ts", import.meta.url).href, {
+  namedExports: {
+    createVisionImageFromPrivateMedia: async () => "data:image/jpeg;base64,dGVzdA==",
+    createVisionImageFromPrivateThumbnail: async () => "data:image/jpeg;base64,dGVzdA==",
+    prepareUploadedMedia: async () => ({ thumbnailBytes: Buffer.from("test"), durationSeconds: null, sizeBytes: 1024 }),
+  },
+});
+mock.module(new URL("../src/lib/ai-provider.ts", import.meta.url).href, {
+  namedExports: {
+    analyzeImage: async () => { throw new Error("Vision unavailable in this regression test."); },
+    generateStructured: async () => ({ configured: false }),
+  },
+});
+
+const [{ default: profileRouter }, { default: contentRouter }, { default: storageRouter }] =
+  await Promise.all([
+    import("../src/routes/profile.ts"),
+    import("../src/routes/content.ts"),
+    import("../src/routes/storage.ts"),
+  ]);
+const { nextKampalaSlot } = await import("../src/lib/content-scheduler.ts");
+
+const app = express();
+app.use(express.json());
+app.use(cookieParser("test-session-secret"));
+app.use((req, _res, next) => {
+  req.log = { error() {}, warn() {} };
+  next();
+});
+app.use("/api", profileRouter, contentRouter, storageRouter);
+
+const originalFetch = globalThis.fetch;
+globalThis.fetch = async (input, init) => {
+  const url = String(input);
+  if (url.startsWith(`${process.env.SUPABASE_URL}/auth/v1/user`)) {
+    const token = new Headers(init?.headers).get("authorization")?.replace(/^Bearer\s+/i, "");
+    const id = token === "owner-token" ? ownerId : token === "other-token" ? otherId : null;
+    return id
+      ? new Response(JSON.stringify({ id, email: `${id}@test.invalid` }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        })
+      : new Response("unauthorized", { status: 401 });
+  }
+  return originalFetch(input, init);
+};
+
+let server;
+let baseUrl;
+before(async () => {
+  server = await new Promise((resolve) => {
+    const listener = app.listen(0, "127.0.0.1", () => resolve(listener));
+  });
+  baseUrl = `http://127.0.0.1:${server.address().port}/api`;
+});
+after(async () => {
+  globalThis.fetch = originalFetch;
+  await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+});
+beforeEach(() => {
+  for (const tableRows of Object.values(rows)) tableRows.splice(0);
+  rows.users.push(
+    {
+      id: ownerId,
+      phone: null,
+      email: `${ownerId}@test.invalid`,
+      whatsappNumber: null,
+      businessName: "Owner Business",
+      location: "Kampala",
+      website1: null,
+      website2: null,
+      logoUrl: null,
+      brandColors: [],
+      platforms: [],
+      timezone: "Africa/Kampala",
+      createdAt: new Date("2026-01-01T00:00:00.000Z"),
+    },
+    {
+      id: otherId,
+      phone: null,
+      email: `${otherId}@test.invalid`,
+      whatsappNumber: null,
+      businessName: "Other Business",
+      location: "Entebbe",
+      website1: null,
+      website2: null,
+      logoUrl: null,
+      brandColors: [],
+      platforms: [],
+      timezone: "Africa/Kampala",
+      createdAt: new Date("2026-01-01T00:00:00.000Z"),
+    },
+  );
+});
+
+async function request(path, token, options = {}) {
+  return originalFetch(`${baseUrl}${path}`, {
+    ...options,
+    headers: {
+      ...(options.body ? { "content-type": "application/json" } : {}),
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
+      ...options.headers,
+    },
+  });
+}
+
+test("profile reads are scoped to the authenticated business account", async () => {
+  const response = await request("/profile", "owner-token");
+  assert.equal(response.status, 200);
+  const profile = await response.json();
+  assert.equal(profile.id, ownerId);
+  assert.equal(profile.businessName, "Owner Business");
+
+  const otherProfileResponse = await request("/profile", "other-token");
+  assert.equal(otherProfileResponse.status, 200);
+  const otherProfile = await otherProfileResponse.json();
+  assert.equal(otherProfile.id, otherId);
+  assert.equal(otherProfile.businessName, "Other Business");
+
+  const unauthenticated = await request("/profile");
+  assert.equal(unauthenticated.status, 401);
+});
+
+test("a user receives 403 when editing another account's post", async () => {
+  rows.content_pieces.push({
+    id: postId,
+    userId: otherId,
+    status: "DRAFT",
+    qualityStatus: "HUMAN_REVIEW",
+    title: "Other account post",
+    platforms: [],
+    scheduledAt: null,
+  });
+  const response = await request(`/posts/${postId}`, "owner-token", {
+    method: "PATCH",
+    body: JSON.stringify({ caption: "Unauthorized edit" }),
+  });
+  assert.equal(response.status, 403);
+  assert.equal(rows.content_pieces[0].title, "Other account post");
+});
+
+test("private thumbnails and upload completion reject another user's media with 403", async () => {
+  const thumbnail = await request(`/storage/objects/uploads/${otherId}/${otherMediaId}`, "owner-token");
+  assert.equal(thumbnail.status, 403);
+
+  const completion = await request("/storage/uploads/complete", "owner-token", {
+    method: "POST",
+    body: JSON.stringify({ objectPath: `/objects/uploads/${otherId}/${otherMediaId}` }),
+  });
+  assert.equal(completion.status, 403);
+
+  const ownUpload = await request("/storage/uploads/request-url", "owner-token", {
+    method: "POST",
+    body: JSON.stringify({ name: "photo.jpg", size: 1024, contentType: "image/jpeg" }),
+  });
+  assert.equal(ownUpload.status, 200);
+  assert.match((await ownUpload.json()).objectPath, new RegExp(`/uploads/${ownerId}/`));
+});
+
+test("generation rejects a media URL owned by another account", async () => {
+  const response = await request("/posts/generate", "owner-token", {
+    method: "POST",
+    body: JSON.stringify({
+      topic: "A fresh product launch",
+      mediaUrl: `/api/storage/objects/uploads/${otherId}/${otherMediaId}`,
+    }),
+  });
+  assert.equal(response.status, 403);
+  assert.equal(rows.content_pieces.length, 0);
+});
+
+test("Vision failure saves one DRAFT and retry updates that same draft", async () => {
+  const mediaUrl = `/api/storage/objects/uploads/${ownerId}/${mediaId}`;
+  const firstResponse = await request("/posts/generate", "owner-token", {
+    method: "POST",
+    body: JSON.stringify({ topic: "Seasonal fruit baskets", mediaUrl }),
+  });
+  assert.equal(firstResponse.status, 201);
+  const firstPost = await firstResponse.json();
+  assert.equal(firstPost.status, "DRAFT");
+  assert.match(firstPost.aiAnalysis, /^Vision failed:/);
+  assert.equal(rows.content_pieces.length, 1);
+
+  const retryResponse = await request("/posts/generate", "owner-token", {
+    method: "POST",
+    body: JSON.stringify({
+      topic: "Fresh mango baskets this week",
+      mediaUrl,
+      replaceDraftId: firstPost.id,
+    }),
+  });
+  assert.equal(retryResponse.status, 201);
+  const retryPost = await retryResponse.json();
+  assert.equal(retryPost.id, firstPost.id);
+  assert.equal(retryPost.status, "DRAFT");
+  assert.equal(retryPost.title, "Fresh mango baskets this week");
+  assert.equal(rows.content_pieces.length, 1);
+});
+
+test("approval without a confirmed platform returns 400 and does not schedule", async () => {
+  rows.content_pieces.push({
+    id: postId,
+    userId: ownerId,
+    status: "DRAFT",
+    qualityStatus: "HUMAN_REVIEW",
+    title: "Approval requires a platform",
+    platforms: [],
+    scheduledAt: null,
+  });
+  const response = await request(`/posts/${postId}/status`, "owner-token", {
+    method: "PATCH",
+    body: JSON.stringify({ status: "APPROVED", platforms: [] }),
+  });
+  assert.equal(response.status, 400);
+  assert.equal(rows.content_pieces[0].status, "DRAFT");
+  assert.equal(rows.publish_jobs.length, 0);
+});
+
+test("next schedule slots are 09:00, 13:00, and 18:00 in Africa/Kampala", () => {
+  const cases = [
+    ["2026-10-16T05:59:00.000Z", "2026-10-16T06:00:00.000Z", 9],
+    ["2026-10-16T06:00:00.000Z", "2026-10-16T10:00:00.000Z", 13],
+    ["2026-10-16T10:00:00.000Z", "2026-10-16T15:00:00.000Z", 18],
+    ["2026-10-16T15:00:00.000Z", "2026-10-17T06:00:00.000Z", 9],
+  ];
+  for (const [after, expected, localHour] of cases) {
+    const slot = nextKampalaSlot(new Date(after));
+    assert.equal(slot.toISOString(), expected);
+    const formattedHour = new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Africa/Kampala",
+      hour: "numeric",
+      hourCycle: "h23",
+    }).format(slot);
+    assert.equal(Number(formattedHour), localHour);
+  }
+});

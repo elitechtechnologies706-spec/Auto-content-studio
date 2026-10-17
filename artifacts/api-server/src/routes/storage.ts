@@ -54,6 +54,15 @@ router.post("/storage/uploads/complete", async (req, res): Promise<void> => {
     res.status(400).json({ error: "The uploaded media path is invalid." });
     return;
   }
+  const uploadPath = body.data.objectPath.match(/^\/objects\/uploads\/([^/]+)\/[0-9a-f-]{36}$/i);
+  if (!uploadPath) {
+    res.status(400).json({ error: "The uploaded media path is invalid." });
+    return;
+  }
+  if (uploadPath[1] !== user.id) {
+    res.status(403).json({ error: "You cannot complete another user's upload." });
+    return;
+  }
   try {
     const result = await completePrivateUpload(user.id, body.data.objectPath);
     let thumbnailUrl: string | null = null;
