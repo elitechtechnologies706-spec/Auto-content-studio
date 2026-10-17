@@ -23,6 +23,8 @@ export * from './otpRequestResult';
 export * from './phoneOtpRequest';
 export * from './phoneOtpVerify';
 export * from './platformPublishResult';
+export * from './platformPublishResultInsightsStatus';
+export * from './platformPublishResultUnsupportedMetricsItem';
 export * from './postItem';
 export * from './postItemQualityReport';
 export * from './postItemQualityStatus';

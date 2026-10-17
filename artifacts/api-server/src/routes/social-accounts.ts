@@ -2,6 +2,7 @@ import { and, desc, eq } from "drizzle-orm";
 import { Router, type IRouter } from "express";
 import {
   DeleteSocialAccountParams,
+  GetPlatformResultsResponse,
   PublishSocialTestPostBody,
   PublishSocialTestPostParams,
   PublishSocialTestPostResponse,
@@ -19,6 +20,8 @@ import {
 import { getOwnedMediaFile } from "../lib/app-storage";
 import { toPostResponse } from "../lib/content-response";
 import { publishToPlatform } from "../lib/platform-publisher";
+import { fetchPlatformInsights, PlatformInsightsError } from "../lib/platform-insights";
+import { accountWithUsableToken } from "../lib/social-account-tokens";
 import {
   completeSocialOAuth,
   socialOAuthFailureRedirect,
@@ -183,9 +186,13 @@ router.post("/social-accounts/:id/test", async (req, res): Promise<void> => {
     await tx.insert(analyticsTable).values({
       userId: authUser.id,
       contentPieceId: post.id,
+      socialAccountId: account.id,
+      externalPostId: result.success ? result.externalId : null,
       platform: account.platform,
       status: result.success ? "PUBLISHED" : "FAILED",
       note: result.note,
+      insightsStatus: result.success ? "pending" : "unavailable",
+      insightsNote: result.success ? null : "Insights are available only after a post is successfully published.",
       source: "platform_api_test",
       performanceLabel: "UNRATED",
     });
@@ -213,19 +220,139 @@ router.get("/analytics/platform-results", async (req, res): Promise<void> => {
   if (!authUser) return;
   const results = await db.select({
     id: analyticsTable.id,
+    socialAccountId: analyticsTable.socialAccountId,
+    externalPostId: analyticsTable.externalPostId,
     platform: analyticsTable.platform,
     status: analyticsTable.status,
     note: analyticsTable.note,
     source: analyticsTable.source,
     createdAt: analyticsTable.createdAt,
     title: contentPiecesTable.title,
+    reach: analyticsTable.reach,
+    views: analyticsTable.views,
+    likes: analyticsTable.likes,
+    comments: analyticsTable.comments,
+    unsupportedMetrics: analyticsTable.unsupportedMetrics,
+    insightsStatus: analyticsTable.insightsStatus,
+    insightsNote: analyticsTable.insightsNote,
+    metricsCheckedAt: analyticsTable.metricsCheckedAt,
+    metricsRefreshedAt: analyticsTable.metricsRefreshedAt,
   })
     .from(analyticsTable)
     .leftJoin(contentPiecesTable, eq(analyticsTable.contentPieceId, contentPiecesTable.id))
     .where(eq(analyticsTable.userId, authUser.id))
     .orderBy(desc(analyticsTable.createdAt))
     .limit(30);
-  res.json(results);
+  const accounts = await db.select().from(socialAccountsTable)
+    .where(eq(socialAccountsTable.userId, authUser.id));
+  const accountsById = new Map(accounts.map((account) => [account.id, account]));
+  const now = Date.now();
+  const refreshed = await Promise.all(results.map(async (result) => {
+    if (result.status !== "PUBLISHED" || !result.externalPostId || !result.socialAccountId) {
+      if (result.insightsStatus === "pending") {
+        const insightsNote = result.status === "PUBLISHED"
+          ? "The platform did not return a post ID, so insights cannot be fetched."
+          : "Insights are available only after a post is successfully published.";
+        await db.update(analyticsTable)
+          .set({ insightsStatus: "unavailable", insightsNote, metricsCheckedAt: new Date() })
+          .where(and(eq(analyticsTable.id, result.id), eq(analyticsTable.userId, authUser.id)));
+        return { ...result, insightsStatus: "unavailable", insightsNote, metricsCheckedAt: new Date() };
+      }
+      return result;
+    }
+
+    const account = accountsById.get(result.socialAccountId);
+    if (!account) {
+      const checkedAt = new Date();
+      const insightsNote = "The connected account is no longer available. Reconnect it to refresh post insights.";
+      await db.update(analyticsTable)
+        .set({ insightsStatus: "unavailable", insightsNote, metricsCheckedAt: checkedAt })
+        .where(and(eq(analyticsTable.id, result.id), eq(analyticsTable.userId, authUser.id)));
+      return { ...result, insightsStatus: "unavailable", insightsNote, metricsCheckedAt: checkedAt };
+    }
+    const checkIsFresh = result.metricsCheckedAt &&
+      now - result.metricsCheckedAt.getTime() < (result.insightsStatus === "unsupported" ? 24 : 6) * 60 * 60_000;
+    const permissionRestored = account.status === "connected" &&
+      (result.insightsStatus === "reconnect_required" || result.insightsStatus === "permissions_required");
+    if (checkIsFresh && !permissionRestored) return result;
+
+    const checkedAt = new Date();
+    try {
+      const usableAccount = await accountWithUsableToken(account);
+      const accessToken = usableAccount.accessToken?.trim();
+      if (!accessToken) throw new Error("Access token unavailable.");
+      const insights = await fetchPlatformInsights({
+        platform: account.platform as "facebook" | "instagram" | "tiktok" | "linkedin" | "x",
+        externalPostId: result.externalPostId,
+        accessToken,
+      });
+      const update = {
+        reach: insights.reach ?? 0,
+        views: insights.views ?? 0,
+        likes: insights.likes ?? 0,
+        comments: insights.comments ?? 0,
+        unsupportedMetrics: insights.unsupportedMetrics,
+        insightsStatus: "refreshed",
+        insightsNote: null,
+        metricsCheckedAt: checkedAt,
+        metricsRefreshedAt: checkedAt,
+      };
+      await db.update(analyticsTable)
+        .set(update)
+        .where(and(eq(analyticsTable.id, result.id), eq(analyticsTable.userId, authUser.id)));
+      return { ...result, ...update };
+    } catch (error) {
+      const statusCode = error instanceof PlatformInsightsError ? error.statusCode : null;
+      const errorMessage = error instanceof Error ? error.message.toLowerCase() : "";
+      const needsPermissions = statusCode === 403 || /permission|scope/.test(errorMessage);
+      const expired = statusCode === 401 || /expired|reconnect|unauthorized/.test(errorMessage);
+      const insightsStatus = needsPermissions ? "permissions_required" : expired ? "reconnect_required" : "unavailable";
+      const insightsNote = needsPermissions
+        ? "This account needs permission to read post insights. Reconnect it and approve the requested access."
+        : expired
+          ? "This account’s access has expired. Reconnect it to refresh post insights."
+          : "The platform could not provide post insights. Try again later.";
+      if (needsPermissions || expired) {
+        await db.update(socialAccountsTable)
+          .set({
+            status: needsPermissions ? "needs_permissions" : "expired",
+            metadata: {
+              ...(account.metadata ?? {}),
+              lastError: insightsNote,
+            },
+            updatedAt: checkedAt,
+          })
+          .where(and(eq(socialAccountsTable.id, account.id), eq(socialAccountsTable.userId, authUser.id)));
+      }
+      await db.update(analyticsTable)
+        .set({ insightsStatus, insightsNote, metricsCheckedAt: checkedAt })
+        .where(and(eq(analyticsTable.id, result.id), eq(analyticsTable.userId, authUser.id)));
+      return { ...result, insightsStatus, insightsNote, metricsCheckedAt: checkedAt };
+    }
+  }));
+
+  res.json(GetPlatformResultsResponse.parse(refreshed.map((result) => {
+    const unsupported = result.unsupportedMetrics ?? [];
+    const isReady = result.insightsStatus === "refreshed";
+    return {
+      id: result.id,
+      platform: result.platform,
+      status: result.status,
+      note: result.note,
+      source: result.source,
+      createdAt: result.createdAt,
+      title: result.title,
+      reach: isReady && !unsupported.includes("reach") ? result.reach : null,
+      views: isReady && !unsupported.includes("views") ? result.views : null,
+      likes: isReady && !unsupported.includes("likes") ? result.likes : null,
+      comments: isReady && !unsupported.includes("comments") ? result.comments : null,
+      unsupportedMetrics: unsupported,
+      insightsStatus: result.insightsStatus,
+      insightsNote: result.insightsNote,
+      metricsCheckedAt: result.metricsCheckedAt,
+      metricsRefreshedAt: result.metricsRefreshedAt,
+    };
+  })));
 });
 
 export default router;

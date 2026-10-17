@@ -1034,5 +1034,29 @@ components:
           format: date-time
         title:
           type: ["string", "null"]
-      required: [id, platform, status, note, source, createdAt, title]
+        reach:
+          type: ["integer", "null"]
+        views:
+          type: ["integer", "null"]
+        likes:
+          type: ["integer", "null"]
+        comments:
+          type: ["integer", "null"]
+        unsupportedMetrics:
+          type: array
+          items:
+            type: string
+            enum: [reach, views, likes, comments]
+        insightsStatus:
+          type: string
+          enum: [pending, refreshed, unavailable, unsupported, reconnect_required, permissions_required]
+        insightsNote:
+          type: ["string", "null"]
+        metricsCheckedAt:
+          type: ["string", "null"]
+          format: date-time
+        metricsRefreshedAt:
+          type: ["string", "null"]
+          format: date-time
+      required: [id, platform, status, note, source, createdAt, title, reach, views, likes, comments, unsupportedMetrics, insightsStatus, insightsNote, metricsCheckedAt, metricsRefreshedAt]
 

@@ -187,6 +187,7 @@ async function publishDueJobs(): Promise<void> {
 
       type Attempt = {
         platform: SocialPlatform | null;
+        socialAccountId: string | null;
         success: boolean;
         source: string;
         externalId: string | null;
@@ -196,6 +197,7 @@ async function publishDueJobs(): Promise<void> {
       if (targetPlatforms.length === 0) {
         attempts.push({
           platform: null,
+          socialAccountId: null,
           success: false,
           source: "scheduler",
           externalId: null,
@@ -209,6 +211,7 @@ async function publishDueJobs(): Promise<void> {
         if (platformAccounts.length === 0) {
           attempts.push({
             platform,
+            socialAccountId: null,
             success: false,
             source: "missing_connection",
             externalId: null,
@@ -220,6 +223,7 @@ async function publishDueJobs(): Promise<void> {
           const result = await publishToPlatform({ account, post, mediaReadUrl: null });
           attempts.push({
             platform,
+            socialAccountId: account.id,
             success: result.success,
             source: "platform_api",
             externalId: result.externalId,
@@ -236,6 +240,8 @@ async function publishDueJobs(): Promise<void> {
           await tx.insert(analyticsTable).values({
             userId: job.userId,
             contentPieceId: post.id,
+            socialAccountId: attempt.socialAccountId,
+            externalPostId: attempt.success ? attempt.externalId : null,
             reach: 0,
             views: 0,
             likes: 0,

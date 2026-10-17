@@ -63,6 +63,11 @@ export const analyticsTable = pgTable("analytics", {
   userId: uuid("user_id")
     .notNull()
     .references(() => usersTable.id, { onDelete: "cascade" }),
+  socialAccountId: uuid("social_account_id").references(
+    () => socialAccountsTable.id,
+    { onDelete: "set null" },
+  ),
+  externalPostId: text("external_post_id"),
   contentPieceId: uuid("content_piece_id").references(
     () => contentPiecesTable.id,
     { onDelete: "set null" },
@@ -75,6 +80,11 @@ export const analyticsTable = pgTable("analytics", {
   likes: integer("likes").notNull().default(0),
   comments: integer("comments").notNull().default(0),
   whatsappClicks: integer("whatsapp_clicks").notNull().default(0),
+  insightsStatus: text("insights_status").notNull().default("pending"),
+  insightsNote: text("insights_note"),
+  unsupportedMetrics: text("unsupported_metrics").array().notNull().default([]),
+  metricsCheckedAt: timestamp("metrics_checked_at", { withTimezone: true }),
+  metricsRefreshedAt: timestamp("metrics_refreshed_at", { withTimezone: true }),
   platform: text("platform"),
   status: text("status").notNull().default("PUBLISHED"),
   note: text("note"),

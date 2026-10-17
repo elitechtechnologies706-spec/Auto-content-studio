@@ -389,6 +389,28 @@ export interface SocialTestPostResult {
   publishedAt: string | null;
 }
 
+export type PlatformPublishResultUnsupportedMetricsItem = typeof PlatformPublishResultUnsupportedMetricsItem[keyof typeof PlatformPublishResultUnsupportedMetricsItem];
+
+
+export const PlatformPublishResultUnsupportedMetricsItem = {
+  reach: 'reach',
+  views: 'views',
+  likes: 'likes',
+  comments: 'comments',
+} as const;
+
+export type PlatformPublishResultInsightsStatus = typeof PlatformPublishResultInsightsStatus[keyof typeof PlatformPublishResultInsightsStatus];
+
+
+export const PlatformPublishResultInsightsStatus = {
+  pending: 'pending',
+  refreshed: 'refreshed',
+  unavailable: 'unavailable',
+  unsupported: 'unsupported',
+  reconnect_required: 'reconnect_required',
+  permissions_required: 'permissions_required',
+} as const;
+
 export interface PlatformPublishResult {
   id: string;
   /** @nullable */
@@ -400,5 +422,21 @@ export interface PlatformPublishResult {
   createdAt: string;
   /** @nullable */
   title: string | null;
+  /** @nullable */
+  reach: number | null;
+  /** @nullable */
+  views: number | null;
+  /** @nullable */
+  likes: number | null;
+  /** @nullable */
+  comments: number | null;
+  unsupportedMetrics: PlatformPublishResultUnsupportedMetricsItem[];
+  insightsStatus: PlatformPublishResultInsightsStatus;
+  /** @nullable */
+  insightsNote: string | null;
+  /** @nullable */
+  metricsCheckedAt: string | null;
+  /** @nullable */
+  metricsRefreshedAt: string | null;
 }
 

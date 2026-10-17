@@ -62,6 +62,13 @@ function PlatformBadges({ platforms, size = 14 }: { platforms: string[]; size?: 
   </span>;
 }
 
+const RESULT_METRICS = [
+  { key: 'reach', label: 'Reach' },
+  { key: 'views', label: 'Views' },
+  { key: 'likes', label: 'Likes' },
+  { key: 'comments', label: 'Comments' },
+] as const;
+
 function PlatformPicker({ selected, onToggle }: { selected: SocialPlatform[]; onToggle: (platform: SocialPlatform) => void }) {
   return <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
     {PLATFORM_OPTIONS.map(({ id, label, Icon }) => <label key={id} style={{ display: 'inline-flex', alignItems: 'center', gap: 7, border: '1px solid #34323a', borderRadius: 9, padding: '8px 10px', background: '#1E1E24', color: '#e8e6eb', cursor: 'pointer', fontSize: 11 }}>
@@ -849,7 +856,30 @@ function SettingsContent() {
         {platformResults.isLoading ? <span className="setting-help">Loading results…</span> : platformResults.isError ? <div className="setting-help" role="alert">Platform results could not be loaded.</div> : !platformResults.data?.length ? <span className="setting-help">No publishing results yet. Results from scheduled posts and test posts will appear here.</span> : <div style={{ display: 'grid', gap: 8 }}>
           {platformResults.data.slice(0, 12).map((result: PlatformPublishResult) => <article key={result.id} className="phone-static" style={{ display: 'grid', gridTemplateColumns: '95px 1fr', gap: 12, margin: 0, padding: 11 }}>
             <div><PlatformBadges platforms={result.platform ? [result.platform] : []} size={13} /><span className="activity-label" style={{ marginLeft: 6, color: result.status === 'PUBLISHED' ? '#83d5a2' : '#ff9a8c' }}>{result.status.replaceAll('_', ' ')}</span></div>
-            <div><strong style={{ color: '#ddd9e0', fontSize: 10 }}>{result.title || 'Platform publishing'}</strong><p style={{ margin: '4px 0', color: '#8e8b94', fontSize: 9, lineHeight: 1.5 }}>{result.note || 'No additional details.'}</p><time className="setting-help" dateTime={new Date(result.createdAt).toISOString()} style={{ margin: 0 }}>{relativeTime(result.createdAt)}</time></div>
+            <div>
+              <strong style={{ color: '#ddd9e0', fontSize: 10 }}>{result.title || 'Platform publishing'}</strong>
+              <p style={{ margin: '4px 0', color: '#8e8b94', fontSize: 9, lineHeight: 1.5 }}>{result.note || 'No additional details.'}</p>
+              <time className="setting-help" dateTime={new Date(result.createdAt).toISOString()} style={{ margin: 0 }}>{relativeTime(result.createdAt)}</time>
+              {result.status === 'PUBLISHED' && <>
+                <div aria-label="Post performance" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 7, marginTop: 10 }}>
+                  {RESULT_METRICS.map(({ key, label }) => {
+                    const value = result[key];
+                    const unavailable = result.unsupportedMetrics.includes(key);
+                    const shown = value === null
+                      ? unavailable ? 'Not provided' : result.insightsStatus === 'pending' ? 'Waiting' : '—'
+                      : new Intl.NumberFormat().format(value);
+                    return <div key={key} style={{ border: '1px solid #34323a', borderRadius: 7, padding: '7px 8px', minWidth: 0 }}>
+                      <span className="setting-help" style={{ display: 'block', margin: 0, fontSize: 8 }}>{label}</span>
+                      <strong style={{ display: 'block', marginTop: 3, color: unavailable ? '#a5a1aa' : '#e5e2e8', fontSize: 10, lineHeight: 1.35, overflowWrap: 'anywhere' }}>{shown}</strong>
+                    </div>;
+                  })}
+                </div>
+                {result.insightsNote && <p role="status" className="setting-help" style={{ margin: '7px 0 0' }}>{result.insightsNote}</p>}
+                {result.metricsRefreshedAt && <time className="setting-help" dateTime={result.metricsRefreshedAt} style={{ display: 'block', marginTop: 5 }}>Insights refreshed {relativeTime(result.metricsRefreshedAt)}</time>}
+                {!result.metricsRefreshedAt && result.metricsCheckedAt && <time className="setting-help" dateTime={result.metricsCheckedAt} style={{ display: 'block', marginTop: 5 }}>Last checked {relativeTime(result.metricsCheckedAt)}</time>}
+                {result.insightsStatus === 'refreshed' && result.unsupportedMetrics.length > 0 && <p className="setting-help" style={{ margin: '5px 0 0' }}>“Not provided” means this platform does not make that metric available for this post.</p>}
+              </>}
+            </div>
           </article>)}
         </div>}
       </div>

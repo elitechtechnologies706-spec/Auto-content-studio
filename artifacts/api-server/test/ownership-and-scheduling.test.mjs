@@ -32,9 +32,14 @@ const tables = {
   mediaAssetsTable: makeTable("media_assets", ["id", "userId", "objectPath", "metadata"]),
   activityLogsTable: makeTable("activity_logs", ["id", "userId", "action", "message"]),
   contentPlansTable: makeTable("content_plans", ["id", "userId", "createdAt"]),
-  analyticsTable: makeTable("analytics", ["id", "userId", "contentPieceId", "status"]),
+  analyticsTable: makeTable("analytics", [
+    "id", "userId", "socialAccountId", "externalPostId", "contentPieceId", "status",
+    "platform", "note", "source", "createdAt",
+    "reach", "views", "likes", "comments", "insightsStatus", "insightsNote",
+    "unsupportedMetrics", "metricsCheckedAt", "metricsRefreshedAt",
+  ]),
   publishJobsTable: makeTable("publish_jobs", ["id", "userId", "contentPieceId", "status"]),
-  socialAccountsTable: makeTable("social_accounts", ["id", "userId", "platform", "status"]),
+  socialAccountsTable: makeTable("social_accounts", ["id", "userId", "platform", "status", "accessToken", "metadata", "updatedAt"]),
 };
 
 const rows = Object.fromEntries(Object.values(tables).map((table) => [table.__tableName, []]));
@@ -90,6 +95,7 @@ class SelectQuery {
   }
   from(table) { this.table = table; return this; }
   where(condition) { this.condition = condition; return this; }
+  leftJoin() { return this; }
   limit() { return this; }
   orderBy() { return this; }
   then(resolve, reject) {
@@ -120,15 +126,17 @@ class UpdateQuery {
   constructor(table) { this.table = table; }
   set(values) { this.values = values; return this; }
   where(condition) { this.condition = condition; return this; }
-  returning() {
+  execute() {
     const updated = [];
     for (const row of rows[this.table.__tableName] ?? []) {
       if (!matches(row, this.condition)) continue;
       Object.assign(row, this.values);
       updated.push({ ...row });
     }
-    return Promise.resolve(updated);
+    return updated;
   }
+  returning() { return Promise.resolve(this.execute()); }
+  then(resolve, reject) { return Promise.resolve(this.execute()).then(resolve, reject); }
 }
 
 const db = {
@@ -197,12 +205,18 @@ mock.module(new URL("../src/lib/ai-provider.ts", import.meta.url).href, {
     generateStructured: async () => ({ configured: false }),
   },
 });
+mock.module(new URL("../src/lib/social-account-tokens.ts", import.meta.url).href, {
+  namedExports: {
+    accountWithUsableToken: async (account) => ({ ...account, accessToken: "owner-account-token" }),
+  },
+});
 
-const [{ default: profileRouter }, { default: contentRouter }, { default: storageRouter }] =
+const [{ default: profileRouter }, { default: contentRouter }, { default: storageRouter }, { default: socialAccountsRouter }] =
   await Promise.all([
     import("../src/routes/profile.ts"),
     import("../src/routes/content.ts"),
     import("../src/routes/storage.ts"),
+    import("../src/routes/social-accounts.ts"),
   ]);
 const { nextKampalaSlot } = await import("../src/lib/content-scheduler.ts");
 const { selectPublishAccounts } = await import("../src/lib/social-account-selection.ts");
@@ -214,7 +228,7 @@ app.use((req, _res, next) => {
   req.log = { error() {}, warn() {} };
   next();
 });
-app.use("/api", profileRouter, contentRouter, storageRouter);
+app.use("/api", profileRouter, contentRouter, storageRouter, socialAccountsRouter);
 
 const originalFetch = globalThis.fetch;
 globalThis.fetch = async (input, init) => {
@@ -228,6 +242,12 @@ globalThis.fetch = async (input, init) => {
           headers: { "content-type": "application/json" },
         })
       : new Response("unauthorized", { status: 401 });
+  }
+  if (url.startsWith("https://api.x.com/2/tweets/")) {
+    assert.equal(new Headers(init?.headers).get("authorization"), "Bearer owner-account-token");
+    return new Response(JSON.stringify({
+      data: { public_metrics: { impression_count: 82, like_count: 9, reply_count: 2 } },
+    }), { status: 200, headers: { "content-type": "application/json" } });
   }
   return originalFetch(input, init);
 };
@@ -309,6 +329,74 @@ test("profile reads are scoped to the authenticated business account", async () 
 
   const unauthenticated = await request("/profile");
   assert.equal(unauthenticated.status, 401);
+});
+
+test("platform result insights use only the owner's linked account and never return credentials", async () => {
+  const ownerAccountId = "88888888-8888-4888-8888-888888888888";
+  const otherAccountId = "99999999-9999-4999-8999-999999999999";
+  rows.social_accounts.push(
+    { id: ownerAccountId, userId: ownerId, platform: "x", status: "connected", accessToken: "encrypted-owner-token", metadata: {} },
+    { id: otherAccountId, userId: otherId, platform: "x", status: "connected", accessToken: "encrypted-other-token", metadata: {} },
+  );
+  rows.analytics.push(
+    {
+      id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      userId: ownerId,
+      socialAccountId: ownerAccountId,
+      externalPostId: "owner-post-id",
+      platform: "x",
+      status: "PUBLISHED",
+      note: "Published",
+      source: "platform_api",
+      createdAt: new Date("2026-10-17T00:00:00.000Z"),
+      title: "Owner post",
+      reach: 0,
+      views: 0,
+      likes: 0,
+      comments: 0,
+      unsupportedMetrics: [],
+      insightsStatus: "pending",
+      insightsNote: null,
+      metricsCheckedAt: null,
+      metricsRefreshedAt: null,
+    },
+    {
+      id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      userId: otherId,
+      socialAccountId: otherAccountId,
+      externalPostId: "other-post-id",
+      platform: "x",
+      status: "PUBLISHED",
+      note: "Published",
+      source: "platform_api",
+      createdAt: new Date("2026-10-17T00:00:00.000Z"),
+      title: "Other post",
+      reach: 0,
+      views: 0,
+      likes: 0,
+      comments: 0,
+      unsupportedMetrics: [],
+      insightsStatus: "pending",
+      insightsNote: null,
+      metricsCheckedAt: null,
+      metricsRefreshedAt: null,
+    },
+  );
+
+  const response = await request("/analytics/platform-results", "owner-token");
+  assert.equal(response.status, 200);
+  const results = await response.json();
+  assert.equal(results.length, 1);
+  assert.equal(results[0].id, "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
+  assert.deepEqual(
+    { reach: results[0].reach, views: results[0].views, likes: results[0].likes, comments: results[0].comments },
+    { reach: null, views: 82, likes: 9, comments: 2 },
+  );
+  assert.deepEqual(results[0].unsupportedMetrics, ["reach"]);
+  assert.ok(results[0].metricsRefreshedAt);
+  assert.equal(JSON.stringify(results).includes("owner-account-token"), false);
+  assert.equal(JSON.stringify(results).includes("owner-post-id"), false);
+  assert.equal(rows.analytics.find((row) => row.userId === ownerId).views, 82);
 });
 
 test("profile defaults reject accounts that belong to another business", async () => {

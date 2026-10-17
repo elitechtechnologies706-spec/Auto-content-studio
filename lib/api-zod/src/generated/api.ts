@@ -431,7 +431,16 @@ export const GetPlatformResultsResponseItem = zod.object({
   "note": zod.string().nullable(),
   "source": zod.string(),
   "createdAt": zod.coerce.date(),
-  "title": zod.string().nullable()
+  "title": zod.string().nullable(),
+  "reach": zod.number().int().nullable(),
+  "views": zod.number().int().nullable(),
+  "likes": zod.number().int().nullable(),
+  "comments": zod.number().int().nullable(),
+  "unsupportedMetrics": zod.array(zod.enum(['reach', 'views', 'likes', 'comments'])),
+  "insightsStatus": zod.enum(['pending', 'refreshed', 'unavailable', 'unsupported', 'reconnect_required', 'permissions_required']),
+  "insightsNote": zod.string().nullable(),
+  "metricsCheckedAt": zod.coerce.date().nullable(),
+  "metricsRefreshedAt": zod.coerce.date().nullable()
 })
 export const GetPlatformResultsResponse = zod.array(GetPlatformResultsResponseItem)
 

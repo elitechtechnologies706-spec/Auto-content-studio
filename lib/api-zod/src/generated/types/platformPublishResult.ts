@@ -5,6 +5,8 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { PlatformPublishResultInsightsStatus } from './platformPublishResultInsightsStatus';
+import type { PlatformPublishResultUnsupportedMetricsItem } from './platformPublishResultUnsupportedMetricsItem';
 
 export interface PlatformPublishResult {
   id: string;
@@ -17,4 +19,20 @@ export interface PlatformPublishResult {
   createdAt: Date;
   /** @nullable */
   title: string | null;
+  /** @nullable */
+  reach: number | null;
+  /** @nullable */
+  views: number | null;
+  /** @nullable */
+  likes: number | null;
+  /** @nullable */
+  comments: number | null;
+  unsupportedMetrics: PlatformPublishResultUnsupportedMetricsItem[];
+  insightsStatus: PlatformPublishResultInsightsStatus;
+  /** @nullable */
+  insightsNote: string | null;
+  /** @nullable */
+  metricsCheckedAt: Date | null;
+  /** @nullable */
+  metricsRefreshedAt: Date | null;
 }

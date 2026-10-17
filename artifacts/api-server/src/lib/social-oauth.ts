@@ -16,10 +16,10 @@ const FLOW_COOKIE = "social_oauth_flow";
 const FLOW_COOKIE_PATH = "/api/social-accounts/oauth/callback";
 const REQUIRED_SCOPES: Record<SocialPlatform, string[]> = {
   facebook: ["pages_show_list", "pages_read_engagement", "pages_manage_posts"],
-  instagram: ["pages_show_list", "instagram_basic", "instagram_content_publish"],
-  tiktok: ["user.info.basic", "video.publish", "video.upload"],
+  instagram: ["pages_show_list", "instagram_basic", "instagram_content_publish", "instagram_manage_insights"],
+  tiktok: ["user.info.basic", "video.publish", "video.upload", "video.list"],
   linkedin: ["openid", "profile", "w_member_social", "w_organization_social"],
-  x: ["users.read", "tweet.write", "media.write", "offline.access"],
+  x: ["users.read", "tweet.read", "tweet.write", "media.write", "offline.access"],
 };
 
 type OAuthFlow = {
