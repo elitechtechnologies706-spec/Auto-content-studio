@@ -153,6 +153,18 @@ function WhatsAppButton({ href }: { href: string | null }) {
   return <a className="btn btn-secondary" href={href} target="_blank" rel="noopener noreferrer" aria-label="Chat on WhatsApp" data-testid="button-whatsapp-cta" style={{ display: 'inline-flex', alignItems: 'center', gap: 7, background: '#25D366', color: '#0F0F0F', borderColor: '#25D366' }}><MessageCircle size={14} /> Chat on WhatsApp</a>;
 }
 
+function whatsappCaptionUrl(href: string | null, caption: string) {
+  if (!href || !caption.trim()) return href;
+  try {
+    const url = new URL(href);
+    if (url.protocol !== 'https:' || url.hostname !== 'wa.me') return href;
+    url.searchParams.set('text', caption.trim());
+    return url.toString();
+  } catch {
+    return href;
+  }
+}
+
 function formatBytes(bytes: number | null) {
   if (!bytes || bytes < 0) return '';
   if (bytes < 1024 * 1024) return `${Math.ceil(bytes / 1024)} KB`;
@@ -624,14 +636,14 @@ function ContentWorkspacePanels({ content }: { content: { data: DashboardContent
             </> : <>
               <p style={{ whiteSpace: 'pre-wrap' }}><LinkifiedText text={post.caption || 'No caption saved.'} /></p>
               {post.hashtags.length > 0 && <p className="setting-help" style={{ color: '#b8a8ff' }}>{post.hashtags.join(' ')}</p>}
-              {post.ctaText && <p className="setting-help">{post.whatsappCtaUrl ? <a href={post.whatsappCtaUrl} target="_blank" rel="noreferrer">{post.ctaText}</a> : post.ctaText}</p>}
+              {post.ctaText && <p className="setting-help">{post.whatsappCtaUrl ? <a href={whatsappCaptionUrl(post.whatsappCtaUrl, post.caption || '') || undefined} target="_blank" rel="noreferrer">{post.ctaText}</a> : post.ctaText}</p>}
             </>}
             <time>Quality: {post.qualityStatus.replaceAll('_', ' ')} · {post.qualityScore ?? 0}/100 · {relativeTime(post.createdAt)}</time>
             {post.status === 'SCHEDULED' && post.scheduledAt && <time>Scheduled for {new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Kampala' }).format(new Date(post.scheduledAt))} EAT.</time>}
             {post.socialAccountIds?.length ? <div className="setting-help">Posting to: {post.socialAccountIds.map((id) => socialAccounts.data?.find((account) => account.id === id)?.accountName || 'Saved account').join(', ')}</div> : post.socialAccountIds === null && <div className="setting-help">Destinations follow your saved defaults, or all connected accounts for the selected platforms if no defaults are set.</div>}
             {Array.isArray(notes) && notes.length > 0 && <div className="setting-help">{notes.filter((note): note is string => typeof note === 'string').join(' · ')}</div>}
             {post.websiteLink && <div className="setting-help"><a href={post.websiteLink} target="_blank" rel="noopener noreferrer">{post.websiteLink}</a></div>}
-            {post.whatsappCtaUrl && <div style={{ marginTop: 8 }}><WhatsAppButton href={post.whatsappCtaUrl} /></div>}
+             {post.whatsappCtaUrl && <div style={{ marginTop: 8 }}><WhatsAppButton href={whatsappCaptionUrl(post.whatsappCtaUrl, post.caption || '')} /></div>}
             {isEditing ? <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 9 }}><button className="btn btn-primary" type="button" disabled={updatePost.isPending || !editCaption.trim() || editHashtags.split(/[,\n\s]+/).filter(Boolean).length < 8 || editHashtags.split(/[,\n\s]+/).filter(Boolean).length > 12 || !editCtaText.trim()} onClick={saveEdit}>Save edit <Check size={13} /></button><button className="btn btn-secondary" type="button" onClick={() => { setEditingId(null); setEditCaption(''); setEditHashtags(''); setEditCtaText(''); }}>Cancel</button></div> : canReview && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 9 }}>
               <button className="btn btn-primary" type="button" disabled={updateStatus.isPending || post.qualityStatus === 'BLOCKED'} onClick={() => changeStatus(post, 'APPROVED')}>Approve <Check size={13} /></button>
                <button className="btn btn-secondary" type="button" onClick={() => { setEditingId(post.id); setEditCaption(post.caption || ''); setEditHashtags(post.hashtags.join(' ')); setEditCtaText(post.ctaText || ''); }}>Edit</button>
@@ -1209,7 +1221,7 @@ function CreatePostContent() {
                <p style={{ margin: '0 0 6px', whiteSpace: 'pre-wrap', fontSize: 12 }}><strong>{profile.data?.businessName || 'Your business'}</strong> <LinkifiedText text={previewCaption} /></p>
               <p style={{ margin: '0 0 8px', color: '#b8a8ff', fontSize: 11 }}>{previewTags.join(' ')}</p>
                {post.websiteLink && <a href={post.websiteLink} target="_blank" rel="noopener noreferrer" className="setting-help" style={{ display: 'block', marginBottom: 8 }}>{post.websiteLink}</a>}
-               <WhatsAppButton href={post.whatsappCtaUrl} />
+                <WhatsAppButton href={whatsappCaptionUrl(post.whatsappCtaUrl, previewCaption)} />
                {ctaDraft && !post.whatsappCtaUrl && <span className="text-link">{ctaDraft}</span>}
             </div>
           </div>

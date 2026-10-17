@@ -84,9 +84,12 @@ export function formatUG(number: string | null): string | null {
   return value;
 }
 
-export function whatsappUrl(number: string | null): string | null {
+export function whatsappUrl(number: string | null, caption?: string | null): string | null {
   const formatted = formatUG(number);
-  return formatted ? `https://wa.me/${formatted}` : null;
+  if (!formatted) return null;
+  const url = new URL(`https://wa.me/${formatted}`);
+  if (caption?.trim()) url.searchParams.set("text", caption.trim());
+  return url.toString();
 }
 
 function normalizeHashtags(tags: string[]): string[] {
@@ -367,7 +370,7 @@ export async function generatePost(input: {
   const hashtags = generated
     ? hashtagsFromVision(generated.hashtags, safeMediaAnalysis || safeTopic, safeTopic)
     : fallbackHashtags(safeMediaAnalysis || safeTopic);
-  const ctaUrl = whatsappUrl(input.whatsappNumber);
+  const hasWhatsApp = Boolean(whatsappUrl(input.whatsappNumber));
   const normalizedPhone = formatUG(input.whatsappNumber);
   const websites = [input.website1, input.website2]
     .map((url) => url?.trim())
@@ -375,7 +378,7 @@ export async function generatePost(input: {
   const websiteLink = websites[0] ?? null;
   const businessName = removeWhatsAppContactDetails(input.businessName?.trim() || "Your business") || "Your business";
   const location = removeWhatsAppContactDetails(input.location?.trim() || "Kampala") || "Kampala";
-  const ctaText = ctaUrl ? "Chat on WhatsApp" : `Contact ${businessName} for more information.`;
+  const ctaText = hasWhatsApp ? "Chat on WhatsApp" : `Contact ${businessName} for more information.`;
   let mediaUrl = input.mediaUrl?.trim() || topicPlaceholder(safeTopic);
   let mediaType = input.mediaType?.trim() || "image/svg+xml";
   if (mediaType.startsWith("video/")) {
@@ -411,6 +414,7 @@ export async function generatePost(input: {
   const caption = ensureSalesAction(
     removeWhatsAppContactDetails(captionParts.join("\n\n")) || baseCaption,
   );
+  const ctaUrl = whatsappUrl(input.whatsappNumber, caption);
   const qualityChecks = evaluatePostQuality(
     caption,
     hashtags,

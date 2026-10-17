@@ -4,6 +4,7 @@ import express from "express";
 import cookieParser from "cookie-parser";
 import { randomUUID } from "node:crypto";
 import { removeWhatsAppContactDetails } from "../src/lib/whatsapp-copy.ts";
+import { toPostResponse } from "../src/lib/content-response.ts";
 
 test("caption sanitization removes WhatsApp links and phone numbers from visible copy", () => {
   assert.equal(
@@ -841,7 +842,9 @@ test("media-only image and video drafts use Vision without a written topic or vi
     assert.match(saved.caption, /coffee|poured|beans/i);
     assert.ok(saved.hashtags.some((tag) => /coffee|beans/i.test(tag)));
     assert.equal(saved.ctaText, "Chat on WhatsApp");
-    assert.equal(saved.whatsappCtaUrl, "https://wa.me/256773924299");
+    const whatsappLink = new URL(saved.whatsappCtaUrl);
+    assert.equal(whatsappLink.origin + whatsappLink.pathname, "https://wa.me/256773924299");
+    assert.equal(whatsappLink.searchParams.get("text"), saved.caption);
     assert.doesNotMatch(saved.caption, /256773924299|wa\.me/i);
   }
 
@@ -885,6 +888,7 @@ test("saving a trimmed Create-flow video edit adds one ending and keeps the orig
   assert.equal(saved.mediaUrl, endedUrl);
   assert.equal(saved.mediaType, "video/mp4");
   assert.equal(saved.originalMediaUrl, originalUrl);
+  assert.equal(new URL(saved.whatsappCtaUrl).searchParams.get("text"), saved.caption);
   assert.deepEqual(endCardCalls, [{
     userId: ownerId,
     mediaUrl: editedUrl,
@@ -894,6 +898,18 @@ test("saving a trimmed Create-flow video edit adds one ending and keeps the orig
   }]);
   assert.equal(rows.content_pieces[0].mediaUrl, endedUrl);
   assert.equal(rows.content_pieces[0].originalMediaUrl, originalUrl);
+});
+
+test("legacy post responses prefill WhatsApp with that post's own sanitized caption", () => {
+  const response = toPostResponse(defaults(tables.contentPiecesTable, {
+    userId: ownerId,
+    title: "Fresh coffee",
+    caption: "Fresh coffee. Message us on WhatsApp: https://wa.me/256773924299",
+    whatsappCtaUrl: "https://wa.me/256773924299",
+  }));
+  const link = new URL(response.whatsappCtaUrl);
+  assert.equal(link.searchParams.get("text"), "Fresh coffee.");
+  assert.doesNotMatch(link.searchParams.get("text"), /wa\.me|256773924299/i);
 });
 
 test("approval without a confirmed platform returns 400 and does not schedule", async () => {

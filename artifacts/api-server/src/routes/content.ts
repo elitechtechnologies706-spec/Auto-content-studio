@@ -405,7 +405,7 @@ router.patch("/posts/:id", async (req, res): Promise<void> => {
       thumbnailUrl: body.data.thumbnailUrl === undefined ? owner.thumbnailUrl : body.data.thumbnailUrl,
       aiAnalysis: mediaChanged ? null : owner.aiAnalysis,
       websiteLink: body.data.websiteLink === undefined ? owner.websiteLink : body.data.websiteLink,
-      whatsappCtaUrl: whatsappUrl(profile?.whatsappNumber ?? profile?.phone ?? null),
+      whatsappCtaUrl: whatsappUrl(profile?.whatsappNumber ?? profile?.phone ?? null, caption),
       status: "DRAFT",
       qualityStatus: "HUMAN_REVIEW",
       qualityScore: quality.score,
