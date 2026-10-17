@@ -509,7 +509,7 @@ function DashboardContent() {
       <aside className="profile-progress"><div className="progress-head"><h3>Finish setting up your business</h3><span>{profile.data?.businessName && profile.data?.location ? 'Profile ready' : 'A few details'}</span></div><p>A few details help us keep ideas relevant to your business and your customers.</p><div className="progress-track"><span style={profile.data?.businessName && profile.data?.location ? { width: '100%' } : undefined} /></div><button className="btn btn-secondary btn-wide" onClick={() => setLocation('/settings')} data-testid="button-complete-profile">{profile.data?.businessName && profile.data?.location ? 'Review your profile' : 'Finish your profile'} <ChevronRight size={13} /></button></aside>
     </div>
     <ContentWorkspacePanels content={content} />
-    {summary.data && <div style={{ marginTop: 14, color: '#77757e', fontSize: 10 }} data-testid="text-demo-usage">Your starter space: {summary.data.demosUsed} of {summary.data.demoLimit} sample ideas explored · {content.data?.posts.length ?? 0} posts saved.</div>}
+    {summary.data && <div style={{ marginTop: 14, color: '#77757e', fontSize: 10 }} data-testid="text-demo-usage">{summary.data.isLifetimeMember ? 'Lifetime access: unlimited ideas' : `Your starter space: ${summary.data.demosUsed} of ${summary.data.demoLimit} sample ideas explored`} · {content.data?.posts.length ?? 0} posts saved.</div>}
   </Workspace>;
 }
 

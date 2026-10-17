@@ -56,7 +56,9 @@ router.get("/profile", async (req, res): Promise<void> => {
       ...user,
       brandVoice: readBrandVoice(brand),
       isAdmin: isAdminEmail(authUser.email),
-      isLifetimeMember: subscription?.lifetimeAccess ?? false,
+      isLifetimeMember:
+        subscription?.lifetimeAccess === true ||
+        (authUser.isAdmin === true && authUser.actorId === authUser.id),
     }),
   );
 });
@@ -173,7 +175,9 @@ router.patch("/profile", async (req, res): Promise<void> => {
         ...user,
         brandVoice: readBrandVoice(savedBrand),
         isAdmin: isAdminEmail(authUser.email),
-        isLifetimeMember: subscription?.lifetimeAccess ?? false,
+        isLifetimeMember:
+          subscription?.lifetimeAccess === true ||
+          (authUser.isAdmin === true && authUser.actorId === authUser.id),
       },
       planGenerated,
       planMessage,

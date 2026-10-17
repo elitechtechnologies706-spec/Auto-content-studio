@@ -18,6 +18,7 @@ import {
 } from "@workspace/db";
 import { isAdminEmail } from "../lib/admin-access";
 import { requireAuthenticatedUser } from "../lib/supabase-auth";
+import { statusAfterLifetimeRevocation } from "../lib/subscription-access";
 
 const router: IRouter = Router();
 const TRIAL_DURATION_MS = 7 * 24 * 60 * 60 * 1000;
@@ -199,18 +200,27 @@ router.patch("/admin/clients/:clientId/lifetime-access", async (req, res): Promi
     }
 
     const [current] = await db
-      .select({ lifetimeAccess: subscriptionsTable.lifetimeAccess })
+      .select({
+        lifetimeAccess: subscriptionsTable.lifetimeAccess,
+        status: subscriptionsTable.status,
+        currentPeriodEnd: subscriptionsTable.currentPeriodEnd,
+      })
       .from(subscriptionsTable)
       .where(eq(subscriptionsTable.userId, target.id))
       .limit(1);
     const changed = (current?.lifetimeAccess ?? false) !== body.data.lifetimeAccess;
     const timestamp = body.data.lifetimeAccess ? new Date() : null;
+    const status =
+      !body.data.lifetimeAccess && current?.lifetimeAccess
+        ? statusAfterLifetimeRevocation(current, new Date())
+        : current?.status ?? "free_demo";
 
     await db.transaction(async (tx) => {
       await tx
         .insert(subscriptionsTable)
         .values({
           userId: target.id,
+          status,
           lifetimeAccess: body.data.lifetimeAccess,
           lifetimeGrantedAt: timestamp,
           lifetimeGrantedBy: body.data.lifetimeAccess ? authUser.id : null,
@@ -218,6 +228,7 @@ router.patch("/admin/clients/:clientId/lifetime-access", async (req, res): Promi
         .onConflictDoUpdate({
           target: subscriptionsTable.userId,
           set: {
+            status,
             lifetimeAccess: body.data.lifetimeAccess,
             lifetimeGrantedAt: timestamp,
             lifetimeGrantedBy: body.data.lifetimeAccess ? authUser.id : null,

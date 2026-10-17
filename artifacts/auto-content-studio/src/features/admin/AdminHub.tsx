@@ -55,12 +55,12 @@ function ClientRow({ client, ownId }: { client: AdminClient; ownId: string | und
   };
   return <tr data-testid={`admin-client-${client.id}`}>
     <td><div className="admin-account-name"><span className="admin-account-avatar">{(client.businessName || client.email || 'B').slice(0, 1).toUpperCase()}</span><span><strong>{client.businessName || 'Unnamed business'}</strong><small>{client.email || client.phone || 'Contact not provided'}</small></span></div></td>
-    <td><span className={`admin-status admin-status-${client.subscriptionStatus.toLowerCase().replaceAll('_', '-')}`}>{client.subscriptionStatus.replaceAll('_', ' ')}</span>{client.plan && <small className="admin-plan">{client.plan}</small>}{client.isAdmin && <span className="admin-role"><Shield size={11} /> Admin</span>}</td>
-    <td><span className="admin-usage">{client.demosUsed} <small>uses</small></span><small className="admin-date">Trial ends {dateLabel(client.trialEndsAt)}</small></td>
+    <td><span className={`admin-status ${client.isAdmin ? 'admin-status-lifetime' : `admin-status-${client.subscriptionStatus.toLowerCase().replaceAll('_', '-')}`}`}>{client.isAdmin ? 'Admin access' : client.subscriptionStatus.replaceAll('_', ' ')}</span>{client.plan && <small className="admin-plan">{client.plan}</small>}{client.isAdmin && <span className="admin-role"><Shield size={11} /> Lifetime usage included</span>}</td>
+    <td><span className="admin-usage">{client.isAdmin ? 'Unlimited' : client.demosUsed} {!client.isAdmin && <small>uses</small>}</span><small className="admin-date">{client.isAdmin ? 'Free system access' : `Trial ends ${dateLabel(client.trialEndsAt)}`}</small></td>
     <td><label className={`admin-toggle${isOwn ? ' disabled' : ''}`} title={isOwn ? 'Lifetime access cannot be changed for your own account' : undefined}>
-      <input type="checkbox" checked={client.lifetimeAccess} disabled={isOwn || pending} onChange={(event) => lifetime.mutate({ clientId: client.id, data: { lifetimeAccess: event.target.checked } })} aria-label={`${client.lifetimeAccess ? 'Remove' : 'Grant'} lifetime access for ${client.businessName || client.email || 'account'}`} />
-      <span className="admin-toggle-track"><i /></span><span>{pending ? 'Saving…' : client.lifetimeAccess ? 'Lifetime' : 'Grant access'}</span>
-    </label>{isOwn && <small className="admin-own-note">Your account</small>}{lifetime.isError && lifetime.variables?.clientId === client.id && <small className="admin-mutation-error" role="alert">Could not update access. Try again.</small>}</td>
+      <input type="checkbox" checked={client.lifetimeAccess || (isOwn && client.isAdmin)} disabled={isOwn || pending} onChange={(event) => lifetime.mutate({ clientId: client.id, data: { lifetimeAccess: event.target.checked } })} aria-label={`${client.lifetimeAccess ? 'Remove' : 'Grant'} lifetime access for ${client.businessName || client.email || 'account'}`} />
+      <span className="admin-toggle-track"><i /></span><span>{pending ? 'Saving…' : isOwn && client.isAdmin ? 'Admin access' : client.lifetimeAccess ? 'Remove lifetime' : 'Grant access'}</span>
+    </label>{isOwn && <small className="admin-own-note">{client.isAdmin ? 'Your admin account · unlimited' : 'Your account'}</small>}{lifetime.isError && lifetime.variables?.clientId === client.id && <small className="admin-mutation-error" role="alert">Could not update access. Try again.</small>}</td>
     <td><button className="admin-open-button" type="button" onClick={openWorkspace}>Open workspace <ArrowUpRight size={13} /></button></td>
   </tr>;
 }

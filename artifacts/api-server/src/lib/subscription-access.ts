@@ -23,18 +23,29 @@ function validDate(value: Date | string | null | undefined): Date | null {
   return Number.isNaN(parsed.getTime()) ? null : parsed;
 }
 
+export function statusAfterLifetimeRevocation(
+  subscription: Pick<SubscriptionAccessRecord, "status" | "currentPeriodEnd">,
+  now = new Date(),
+): string {
+  const status = subscription.status.trim().toLowerCase();
+  if (!["active", "paid", "trialing"].includes(status)) return subscription.status;
+  const periodEnd = validDate(subscription.currentPeriodEnd);
+  return periodEnd && now.getTime() < periodEnd.getTime()
+    ? subscription.status
+    : "free_demo";
+}
+
 export function getContentAccess(
   subscription: SubscriptionAccessRecord | null | undefined,
   now = new Date(),
   administratorOverride = false,
 ): ContentAccess {
   if (administratorOverride) {
-    const start = validDate(subscription?.createdAt);
     return {
       allowed: true,
-      isLifetimeMember: subscription?.lifetimeAccess === true,
-      subscriptionStatus: subscription?.status?.trim().toLowerCase() || "admin",
-      trialEndsAt: start ? new Date(start.getTime() + TRIAL_DURATION_MS) : null,
+      isLifetimeMember: true,
+      subscriptionStatus: "admin",
+      trialEndsAt: null,
       paywallReason: null,
     };
   }

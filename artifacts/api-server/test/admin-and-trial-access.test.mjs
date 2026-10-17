@@ -4,7 +4,10 @@ import {
   isAdminEmail,
   resolveAdminWorkspaceScope,
 } from "../src/lib/admin-access.ts";
-import { getContentAccess } from "../src/lib/subscription-access.ts";
+import {
+  getContentAccess,
+  statusAfterLifetimeRevocation,
+} from "../src/lib/subscription-access.ts";
 
 function withAdminEmails(callback) {
   const previous = process.env.ADMIN_EMAILS;
@@ -85,8 +88,35 @@ test("lifetime membership bypasses trial and post limits", () => {
 test("administrator can use tools on their own account without a client plan", () => {
   const access = getContentAccess(null, new Date(), true);
   assert.equal(access.allowed, true);
+  assert.equal(access.isLifetimeMember, true);
   assert.equal(access.subscriptionStatus, "admin");
+  assert.equal(access.trialEndsAt, null);
   assert.equal(access.paywallReason, null);
+});
+
+test("revoking lifetime ends free access but preserves a valid paid subscription period", () => {
+  const now = new Date("2026-10-17T12:00:00.000Z");
+  assert.equal(
+    statusAfterLifetimeRevocation(
+      { status: "active", currentPeriodEnd: "2026-10-18T12:00:00.000Z" },
+      now,
+    ),
+    "active",
+  );
+  assert.equal(
+    statusAfterLifetimeRevocation(
+      { status: "active", currentPeriodEnd: null },
+      now,
+    ),
+    "free_demo",
+  );
+  assert.equal(
+    statusAfterLifetimeRevocation(
+      { status: "free_demo", currentPeriodEnd: null },
+      now,
+    ),
+    "free_demo",
+  );
 });
 
 test("normal demo permits one post for seven days, then blocks creation", () => {

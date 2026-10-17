@@ -831,6 +831,32 @@ test("a normal account can save one demo post and is then blocked from generatin
   assert.equal(rows.content_pieces.length, 1);
 });
 
+test("an administrator can generate on their own account without consuming the demo allowance", async () => {
+  const previousAllowlist = process.env.ADMIN_EMAILS;
+  process.env.ADMIN_EMAILS = `${ownerId}@test.invalid`;
+  const subscription = rows.subscriptions.find((row) => row.userId === ownerId);
+  Object.assign(subscription, {
+    status: "free_demo",
+    demoUnlocked: false,
+    lifetimeAccess: false,
+    demosUsed: 1,
+    createdAt: new Date(Date.now() - 10 * 24 * 60 * 60 * 1000),
+  });
+
+  try {
+    const response = await request("/posts/generate", "owner-token", {
+      method: "POST",
+      body: JSON.stringify({ topic: "A new product offer" }),
+    });
+    assert.equal(response.status, 201);
+    assert.equal(subscription.demosUsed, 1);
+    assert.equal(rows.content_pieces.length, 1);
+  } finally {
+    if (previousAllowlist === undefined) delete process.env.ADMIN_EMAILS;
+    else process.env.ADMIN_EMAILS = previousAllowlist;
+  }
+});
+
 test("Vision failure still attempts AI caption generation from the topic and profile", async () => {
   structuredGenerationResult = {
     configured: true,
