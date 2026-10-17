@@ -23,6 +23,7 @@ timeoutMs = 180000
 
 [userenv.shared]
 VITE_SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InF0YXFoZWFkbWdnd25xcWJzd2xpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTIwODYwNDIsImV4cCI6MjEwNzY2MjA0Mn0.5ZDlwKBPpr_G4EE5uc8eq4fBU0xCpZGwBh9k6x4Ud7w"
+ADMIN_EMAILS = "akolfrancis85@gmail.com,elitechtechnologies706@gmail.com,tesikol4@gmail.com,rockseal759@gmail.com"
 
 [userenv.production]
 VITE_SUPABASE_URL = "https://qtaqheadmggwnqqbswli.supabase.co"

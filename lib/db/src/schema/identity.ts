@@ -94,6 +94,11 @@ export const subscriptionsTable = pgTable(
     priceUsdCents: integer("price_usd_cents"),
     demosUsed: integer("demos_used").notNull().default(0),
     demoUnlocked: boolean("demo_unlocked").notNull().default(false),
+    lifetimeAccess: boolean("lifetime_access").notNull().default(false),
+    lifetimeGrantedAt: timestamp("lifetime_granted_at", { withTimezone: true }),
+    lifetimeGrantedBy: uuid("lifetime_granted_by").references(() => usersTable.id, {
+      onDelete: "set null",
+    }),
     currentPeriodStart: timestamp("current_period_start", {
       withTimezone: true,
     }),

@@ -262,6 +262,53 @@ paths:
           description: Authentication required
         "403":
           description: Client belongs to another workspace
+  /admin/clients:
+    get:
+      operationId: listAdminClients
+      tags: [admin]
+      summary: List client accounts for an administrator
+      responses:
+        "200":
+          description: Client accounts and lifetime status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminClientsResponse"
+        "401":
+          description: Authentication required
+        "403":
+          description: Administrator access required
+  /admin/clients/{clientId}/lifetime-access:
+    patch:
+      operationId: updateAdminClientLifetimeAccess
+      tags: [admin]
+      summary: Grant or remove lifetime access for a client account
+      parameters:
+        - name: clientId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LifetimeAccessUpdate"
+      responses:
+        "200":
+          description: Updated client lifetime access
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminClient"
+        "401":
+          description: Authentication required
+        "403":
+          description: Administrator access required
+        "404":
+          description: Client account not found
   /dashboard/summary:
     get:
       operationId: getDashboardSummary
@@ -685,6 +732,10 @@ components:
         id:
           type: string
           format: uuid
+        isAdmin:
+          type: boolean
+        isLifetimeMember:
+          type: boolean
         phone:
           type: ["string", "null"]
         email:
@@ -721,7 +772,7 @@ components:
         createdAt:
           type: string
           format: date-time
-      required: [id, phone, email, brandVoice, website1, website2, brandColors, platforms, defaultSocialAccountIds, timezone, createdAt]
+      required: [id, isAdmin, isLifetimeMember, phone, email, brandVoice, website1, website2, brandColors, platforms, defaultSocialAccountIds, timezone, createdAt]
     UserProfileUpdate:
       type: object
       properties:
@@ -1039,7 +1090,59 @@ components:
           type: integer
         demoLimit:
           type: integer
-      required: [drafts, needsReview, scheduled, failed, publishedThisMonth, demosUsed, demoLimit]
+        isLifetimeMember:
+          type: boolean
+        canCreateContent:
+          type: boolean
+        subscriptionStatus:
+          type: string
+        trialEndsAt:
+          type: ["string", "null"]
+          format: date-time
+        paywallReason:
+          type: ["string", "null"]
+      required: [drafts, needsReview, scheduled, failed, publishedThisMonth, demosUsed, demoLimit, isLifetimeMember, canCreateContent, subscriptionStatus, trialEndsAt, paywallReason]
+    AdminClient:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        businessName:
+          type: ["string", "null"]
+        email:
+          type: ["string", "null"]
+        phone:
+          type: ["string", "null"]
+        subscriptionStatus:
+          type: string
+        plan:
+          type: ["string", "null"]
+        demosUsed:
+          type: integer
+        lifetimeAccess:
+          type: boolean
+        trialEndsAt:
+          type: ["string", "null"]
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+      required: [id, businessName, email, phone, subscriptionStatus, plan, demosUsed, lifetimeAccess, trialEndsAt, createdAt]
+    AdminClientsResponse:
+      type: object
+      properties:
+        clients:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminClient"
+      required: [clients]
+    LifetimeAccessUpdate:
+      type: object
+      properties:
+        lifetimeAccess:
+          type: boolean
+      required: [lifetimeAccess]
     ActivityItem:
       type: object
       properties:

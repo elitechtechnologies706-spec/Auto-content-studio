@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, gt, inArray, lt, sql } from "drizzle-orm";
 import { Router, type IRouter } from "express";
 import {
   GeneratePostBody,
@@ -17,6 +17,7 @@ import {
   contentPiecesTable,
   db,
   mediaAssetsTable,
+  subscriptionsTable,
   usersTable,
 } from "@workspace/db";
 import { toPostResponse } from "../lib/content-response";
@@ -34,9 +35,25 @@ import { scheduleApprovedPost } from "../lib/content-scheduler";
 import { selectPostPlatforms } from "../lib/platforms";
 import { validateSocialAccountIds } from "../lib/social-account-selection";
 import { requireAuthenticatedUser } from "../lib/supabase-auth";
+import { getContentAccess, TRIAL_DURATION_MS } from "../lib/subscription-access";
 
 const router: IRouter = Router();
 const editableStatuses = ["DRAFT", "REVIEW"] as const;
+
+function paywallMessage(reason: string | null): string {
+  switch (reason) {
+    case "demo_post_used":
+      return "Your free post has been used. Choose a plan to continue creating content.";
+    case "trial_expired":
+      return "Your 7-day demo has ended. Choose a plan to continue creating content.";
+    case "payment_failed":
+      return "Your account is paused because payment needs attention.";
+    case "subscription_expired":
+      return "Your subscription has expired. Renew to continue creating content.";
+    default:
+      return "Choose a plan to continue creating content.";
+  }
+}
 
 router.post("/posts/generate", async (req, res): Promise<void> => {
   const authUser = await requireAuthenticatedUser(req, res);
@@ -78,12 +95,66 @@ router.post("/posts/generate", async (req, res): Promise<void> => {
     return;
   }
 
+  if (input.data.replaceDraftId) {
+    const [retryOwner] = await db
+      .select({
+        userId: contentPiecesTable.userId,
+        status: contentPiecesTable.status,
+        clientId: contentPiecesTable.clientId,
+      })
+      .from(contentPiecesTable)
+      .where(eq(contentPiecesTable.id, input.data.replaceDraftId))
+      .limit(1);
+    if (!retryOwner) {
+      res.status(404).json({ error: "Draft to retry was not found." });
+      return;
+    }
+    if (retryOwner.userId !== authUser.id) {
+      res.status(403).json({ error: "You cannot regenerate another user's draft." });
+      return;
+    }
+    if (!editableStatuses.includes(retryOwner.status as (typeof editableStatuses)[number])) {
+      res.status(409).json({ error: "Only a draft can be retried." });
+      return;
+    }
+    if (clientId && clientId !== retryOwner.clientId) {
+      res.status(400).json({ error: "A draft must stay with its original client." });
+      return;
+    }
+    clientId ??= retryOwner.clientId;
+  }
+
+  const [subscription] = await db
+    .select({
+      status: subscriptionsTable.status,
+      createdAt: subscriptionsTable.createdAt,
+      demosUsed: subscriptionsTable.demosUsed,
+      demoUnlocked: subscriptionsTable.demoUnlocked,
+      lifetimeAccess: subscriptionsTable.lifetimeAccess,
+      currentPeriodEnd: subscriptionsTable.currentPeriodEnd,
+    })
+    .from(subscriptionsTable)
+    .where(eq(subscriptionsTable.userId, authUser.id))
+    .limit(1);
+  const access = getContentAccess(subscription);
+  const canRetryUsedDemo =
+    Boolean(input.data.replaceDraftId) &&
+    access.paywallReason === "demo_post_used" &&
+    access.subscriptionStatus === "free_demo" &&
+    access.trialEndsAt !== null &&
+    Date.now() < access.trialEndsAt.getTime();
+  if (!access.allowed && !canRetryUsedDemo) {
+    res.status(402).json({ error: paywallMessage(access.paywallReason) });
+    return;
+  }
+
   const [brand] = await db
     .select()
     .from(brandProfilesTable)
     .where(eq(brandProfilesTable.userId, authUser.id))
     .limit(1);
 
+  let reservedDemoSlot = false;
   try {
     const userMediaPrefix = `/api/storage/objects/uploads/${authUser.id}/`;
     const mediaCandidate = input.data.mediaUrl?.trim() || null;
@@ -152,6 +223,53 @@ router.post("/posts/generate", async (req, res): Promise<void> => {
       if (typeof savedThumbnail === "string") thumbnailUrl = savedThumbnail;
     }
 
+    if (
+      access.allowed &&
+      access.subscriptionStatus === "free_demo" &&
+      !input.data.replaceDraftId &&
+      !subscription?.demoUnlocked &&
+      !subscription?.lifetimeAccess
+    ) {
+      const [reserved] = await db
+        .update(subscriptionsTable)
+        .set({
+          demosUsed: sql`${subscriptionsTable.demosUsed} + 1`,
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(subscriptionsTable.userId, authUser.id),
+            eq(subscriptionsTable.status, "free_demo"),
+            eq(subscriptionsTable.demoUnlocked, false),
+            eq(subscriptionsTable.lifetimeAccess, false),
+            lt(subscriptionsTable.demosUsed, 1),
+            gt(
+              subscriptionsTable.createdAt,
+              new Date(Date.now() - TRIAL_DURATION_MS),
+            ),
+          ),
+        )
+        .returning({ userId: subscriptionsTable.userId });
+      if (!reserved) {
+        const [latestSubscription] = await db
+          .select({
+            status: subscriptionsTable.status,
+            createdAt: subscriptionsTable.createdAt,
+            demosUsed: subscriptionsTable.demosUsed,
+            demoUnlocked: subscriptionsTable.demoUnlocked,
+            lifetimeAccess: subscriptionsTable.lifetimeAccess,
+            currentPeriodEnd: subscriptionsTable.currentPeriodEnd,
+          })
+          .from(subscriptionsTable)
+          .where(eq(subscriptionsTable.userId, authUser.id))
+          .limit(1);
+        const latestAccess = getContentAccess(latestSubscription);
+        res.status(402).json({ error: paywallMessage(latestAccess.paywallReason) });
+        return;
+      }
+      reservedDemoSlot = true;
+    }
+
     let mediaAnalysis: string | null = null;
     let aiAnalysis: string | null = null;
     let visionFailed = false;
@@ -176,33 +294,6 @@ router.post("/posts/generate", async (req, res): Promise<void> => {
       }
     }
 
-    if (input.data.replaceDraftId) {
-      const [retryOwner] = await db
-        .select({ userId: contentPiecesTable.userId, status: contentPiecesTable.status })
-        .from(contentPiecesTable)
-        .where(eq(contentPiecesTable.id, input.data.replaceDraftId))
-        .limit(1);
-      if (!retryOwner) {
-        res.status(404).json({ error: "Draft to retry was not found." });
-        return;
-      }
-      if (retryOwner.userId !== authUser.id) {
-        res.status(403).json({ error: "You cannot regenerate another user's draft." });
-        return;
-      }
-      if (!["DRAFT", "REVIEW"].includes(retryOwner.status)) {
-        res.status(409).json({ error: "Only a draft can be retried." });
-        return;
-      }
-      if (!clientId) {
-        const [existingDraft] = await db
-          .select({ clientId: contentPiecesTable.clientId })
-          .from(contentPiecesTable)
-          .where(eq(contentPiecesTable.id, input.data.replaceDraftId))
-          .limit(1);
-        clientId = existingDraft?.clientId ?? null;
-      }
-    }
     const topic = requestedTopic ||
       mediaAnalysis?.replace(/\s+/g, " ").trim().slice(0, 180) ||
       `Uploaded ${mediaType?.startsWith("video/") ? "video" : "image"}`;
@@ -237,6 +328,7 @@ router.post("/posts/generate", async (req, res): Promise<void> => {
       aiAnalysis,
       replaceDraftId: input.data.replaceDraftId ?? undefined,
     });
+    reservedDemoSlot = false;
     if (result.generationWarning) {
       req.log.warn(
         { userId: authUser.id, generationError: result.generationWarning },
@@ -250,6 +342,18 @@ router.post("/posts/generate", async (req, res): Promise<void> => {
       }),
     );
   } catch (error) {
+    if (reservedDemoSlot) {
+      await db
+        .update(subscriptionsTable)
+        .set({
+          demosUsed: sql`greatest(${subscriptionsTable.demosUsed} - 1, 0)`,
+          updatedAt: new Date(),
+        })
+        .where(eq(subscriptionsTable.userId, authUser.id))
+        .catch((releaseError: unknown) => {
+          req.log.error({ err: releaseError, userId: authUser.id }, "Demo reservation could not be released");
+        });
+    }
     req.log.error({ err: error, userId: authUser.id }, "Post draft could not be saved");
     res.status(500).json({ error: "The draft could not be saved. Please try again." });
   }

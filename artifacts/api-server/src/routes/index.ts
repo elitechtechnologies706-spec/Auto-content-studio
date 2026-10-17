@@ -7,6 +7,7 @@ import contentRouter from "./content";
 import storageRouter from "./storage";
 import socialAccountsRouter from "./social-accounts";
 import clientsRouter from "./clients";
+import adminRouter from "./admin";
 
 const router: IRouter = Router();
 
@@ -14,6 +15,7 @@ router.use(healthRouter);
 router.use(authRouter);
 router.use(profileRouter);
 router.use(clientsRouter);
+router.use(adminRouter);
 router.use(dashboardRouter);
 router.use(contentRouter);
 router.use(socialAccountsRouter);

@@ -9,8 +9,10 @@ import {
   activityLogsTable,
   brandProfilesTable,
   db,
+  subscriptionsTable,
   usersTable,
 } from "@workspace/db";
+import { isAdminEmail } from "../lib/admin-access";
 import { generateBrandPlan } from "../lib/content-generation";
 import { validateSocialAccountIds } from "../lib/social-account-selection";
 import { requireAuthenticatedUser } from "../lib/supabase-auth";
@@ -44,7 +46,19 @@ router.get("/profile", async (req, res): Promise<void> => {
     .from(brandProfilesTable)
     .where(eq(brandProfilesTable.userId, authUser.id))
     .limit(1);
-  res.json(GetProfileResponse.parse({ ...user, brandVoice: readBrandVoice(brand) }));
+  const [subscription] = await db
+    .select({ lifetimeAccess: subscriptionsTable.lifetimeAccess })
+    .from(subscriptionsTable)
+    .where(eq(subscriptionsTable.userId, authUser.id))
+    .limit(1);
+  res.json(
+    GetProfileResponse.parse({
+      ...user,
+      brandVoice: readBrandVoice(brand),
+      isAdmin: isAdminEmail(authUser.email),
+      isLifetimeMember: subscription?.lifetimeAccess ?? false,
+    }),
+  );
 });
 
 router.patch("/profile", async (req, res): Promise<void> => {
@@ -148,9 +162,19 @@ router.patch("/profile", async (req, res): Promise<void> => {
     .from(brandProfilesTable)
     .where(eq(brandProfilesTable.userId, authUser.id))
     .limit(1);
+  const [subscription] = await db
+    .select({ lifetimeAccess: subscriptionsTable.lifetimeAccess })
+    .from(subscriptionsTable)
+    .where(eq(subscriptionsTable.userId, authUser.id))
+    .limit(1);
   res.json(
     UpdateProfileResponse.parse({
-      profile: { ...user, brandVoice: readBrandVoice(savedBrand) },
+      profile: {
+        ...user,
+        brandVoice: readBrandVoice(savedBrand),
+        isAdmin: isAdminEmail(authUser.email),
+        isLifetimeMember: subscription?.lifetimeAccess ?? false,
+      },
       planGenerated,
       planMessage,
     }),

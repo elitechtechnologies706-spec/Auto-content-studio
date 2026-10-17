@@ -14,4 +14,11 @@ export interface DashboardSummary {
   publishedThisMonth: number;
   demosUsed: number;
   demoLimit: number;
+  isLifetimeMember: boolean;
+  canCreateContent: boolean;
+  subscriptionStatus: string;
+  /** @nullable */
+  trialEndsAt: Date | null;
+  /** @nullable */
+  paywallReason: string | null;
 }

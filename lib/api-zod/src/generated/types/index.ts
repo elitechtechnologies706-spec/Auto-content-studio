@@ -7,6 +7,8 @@
  */
 
 export * from './activityItem';
+export * from './adminClient';
+export * from './adminClientsResponse';
 export * from './client';
 export * from './completeUploadRequest';
 export * from './completeUploadResponse';
@@ -22,6 +24,7 @@ export * from './getDashboardSummaryParams';
 export * from './getPlatformResultsParams';
 export * from './googleAuthCompleteBody';
 export * from './healthStatus';
+export * from './lifetimeAccessUpdate';
 export * from './logoutResult';
 export * from './otpRequestResult';
 export * from './phoneOtpRequest';

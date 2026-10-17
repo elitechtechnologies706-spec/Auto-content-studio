@@ -9,6 +9,8 @@ import type { SocialPlatform } from './socialPlatform';
 
 export interface UserProfile {
   id: string;
+  isAdmin: boolean;
+  isLifetimeMember: boolean;
   /** @nullable */
   phone: string | null;
   /** @nullable */

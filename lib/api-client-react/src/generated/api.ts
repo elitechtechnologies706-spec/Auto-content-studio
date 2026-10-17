@@ -21,6 +21,8 @@ import type {
 
 import type {
   ActivityItem,
+  AdminClient,
+  AdminClientsResponse,
   Client,
   CompleteUploadRequest,
   CompleteUploadResponse,
@@ -34,6 +36,7 @@ import type {
   GetPlatformResultsParams,
   GoogleAuthCompleteBody,
   HealthStatus,
+  LifetimeAccessUpdate,
   LogoutResult,
   OtpRequestResult,
   PhoneOtpRequest,
@@ -1220,6 +1223,172 @@ export function useListClientPosts<TData = Awaited<ReturnType<typeof listClientP
 
 
 
+
+export const getListAdminClientsUrl = () => {
+
+
+
+
+  return `/api/admin/clients`
+}
+
+/**
+ * @summary List client accounts for an administrator
+ */
+export const listAdminClients = async ( options?: Parameters<typeof customFetch>[1]): Promise<AdminClientsResponse> => {
+
+  return customFetch<AdminClientsResponse>(getListAdminClientsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListAdminClientsQueryKey = () => {
+    return [
+    `/api/admin/clients`
+    ] as const;
+    }
+
+
+export const getListAdminClientsQueryOptions = <TData = Awaited<ReturnType<typeof listAdminClients>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listAdminClients>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListAdminClientsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listAdminClients>>> = ({ signal }) => listAdminClients({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listAdminClients>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListAdminClientsQueryResult = NonNullable<Awaited<ReturnType<typeof listAdminClients>>>
+export type ListAdminClientsQueryError = ErrorType<void>
+
+
+/**
+ * @summary List client accounts for an administrator
+ */
+
+export function useListAdminClients<TData = Awaited<ReturnType<typeof listAdminClients>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listAdminClients>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListAdminClientsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getUpdateAdminClientLifetimeAccessUrl = (clientId: string,) => {
+
+
+
+
+  return `/api/admin/clients/${clientId}/lifetime-access`
+}
+
+/**
+ * @summary Grant or remove lifetime access for a client account
+ */
+export const updateAdminClientLifetimeAccess = async (clientId: string,
+    lifetimeAccessUpdate: LifetimeAccessUpdate, options?: Parameters<typeof customFetch>[1]): Promise<AdminClient> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<AdminClient>(getUpdateAdminClientLifetimeAccessUrl(clientId),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(lifetimeAccessUpdate)
+  }
+);}
+
+
+
+
+
+export const getUpdateAdminClientLifetimeAccessMutationKey = () => ['updateAdminClientLifetimeAccess'] as const;
+
+export const getUpdateAdminClientLifetimeAccessMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAdminClientLifetimeAccess>>, TError,UpdateAdminClientLifetimeAccessMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateAdminClientLifetimeAccess>>, TError,UpdateAdminClientLifetimeAccessMutationVariables, TContext> => {
+
+const mutationKey = getUpdateAdminClientLifetimeAccessMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateAdminClientLifetimeAccess>>, UpdateAdminClientLifetimeAccessMutationVariables> = (props) => {
+          const {clientId,data} = props ?? {};
+
+          return  updateAdminClientLifetimeAccess(clientId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateAdminClientLifetimeAccessMutationResult = NonNullable<Awaited<ReturnType<typeof updateAdminClientLifetimeAccess>>>
+    export type UpdateAdminClientLifetimeAccessMutationBody = BodyType<LifetimeAccessUpdate>
+    export type UpdateAdminClientLifetimeAccessMutationError = ErrorType<void>
+    export type UpdateAdminClientLifetimeAccessMutationVariables = {clientId: string;data: BodyType<LifetimeAccessUpdate>}
+
+    /**
+ * @summary Grant or remove lifetime access for a client account
+ */
+export const useUpdateAdminClientLifetimeAccess = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAdminClientLifetimeAccess>>, TError,UpdateAdminClientLifetimeAccessMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateAdminClientLifetimeAccess>>,
+        TError,
+        UpdateAdminClientLifetimeAccessMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateAdminClientLifetimeAccessMutationOptions(options));
+    }
 
 export const getGetDashboardSummaryUrl = (params?: GetDashboardSummaryParams,) => {
   const normalizedParams = new URLSearchParams();

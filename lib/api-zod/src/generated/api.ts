@@ -51,6 +51,8 @@ export const VerifyPhoneOtpBody = zod.object({
 export const VerifyPhoneOtpResponse = zod.object({
   "user": zod.object({
   "id": zod.string().uuid(),
+  "isAdmin": zod.boolean(),
+  "isLifetimeMember": zod.boolean(),
   "phone": zod.string().nullable(),
   "email": zod.string().nullable(),
   "whatsappNumber": zod.string().nullish(),
@@ -108,6 +110,8 @@ export const SignInWithEmailBody = zod.object({
 export const SignInWithEmailResponse = zod.object({
   "user": zod.object({
   "id": zod.string().uuid(),
+  "isAdmin": zod.boolean(),
+  "isLifetimeMember": zod.boolean(),
   "phone": zod.string().nullable(),
   "email": zod.string().nullable(),
   "whatsappNumber": zod.string().nullish(),
@@ -146,6 +150,8 @@ export const CompleteGoogleSignInBody = zod.object({
 export const CompleteGoogleSignInResponse = zod.object({
   "user": zod.object({
   "id": zod.string().uuid(),
+  "isAdmin": zod.boolean(),
+  "isLifetimeMember": zod.boolean(),
   "phone": zod.string().nullable(),
   "email": zod.string().nullable(),
   "whatsappNumber": zod.string().nullish(),
@@ -170,6 +176,8 @@ export const CompleteGoogleSignInResponse = zod.object({
 export const GetAuthSessionResponse = zod.object({
   "user": zod.object({
   "id": zod.string().uuid(),
+  "isAdmin": zod.boolean(),
+  "isLifetimeMember": zod.boolean(),
   "phone": zod.string().nullable(),
   "email": zod.string().nullable(),
   "whatsappNumber": zod.string().nullish(),
@@ -201,6 +209,8 @@ export const LogoutResponse = zod.object({
  */
 export const GetProfileResponse = zod.object({
   "id": zod.string().uuid(),
+  "isAdmin": zod.boolean(),
+  "isLifetimeMember": zod.boolean(),
   "phone": zod.string().nullable(),
   "email": zod.string().nullable(),
   "whatsappNumber": zod.string().nullish(),
@@ -237,6 +247,8 @@ export const UpdateProfileBody = zod.object({
 export const UpdateProfileResponse = zod.object({
   "profile": zod.object({
   "id": zod.string().uuid(),
+  "isAdmin": zod.boolean(),
+  "isLifetimeMember": zod.boolean(),
   "phone": zod.string().nullable(),
   "email": zod.string().nullable(),
   "whatsappNumber": zod.string().nullish(),
@@ -315,6 +327,50 @@ export const ListClientPostsResponse = zod.array(ListClientPostsResponseItem)
 
 
 /**
+ * @summary List client accounts for an administrator
+ */
+export const ListAdminClientsResponse = zod.object({
+  "clients": zod.array(zod.object({
+  "id": zod.string().uuid(),
+  "businessName": zod.string().nullable(),
+  "email": zod.string().nullable(),
+  "phone": zod.string().nullable(),
+  "subscriptionStatus": zod.string(),
+  "plan": zod.string().nullable(),
+  "demosUsed": zod.number().int(),
+  "lifetimeAccess": zod.boolean(),
+  "trialEndsAt": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date()
+}))
+})
+
+
+/**
+ * @summary Grant or remove lifetime access for a client account
+ */
+export const UpdateAdminClientLifetimeAccessParams = zod.object({
+  "clientId": zod.coerce.string().uuid()
+})
+
+export const UpdateAdminClientLifetimeAccessBody = zod.object({
+  "lifetimeAccess": zod.boolean()
+})
+
+export const UpdateAdminClientLifetimeAccessResponse = zod.object({
+  "id": zod.string().uuid(),
+  "businessName": zod.string().nullable(),
+  "email": zod.string().nullable(),
+  "phone": zod.string().nullable(),
+  "subscriptionStatus": zod.string(),
+  "plan": zod.string().nullable(),
+  "demosUsed": zod.number().int(),
+  "lifetimeAccess": zod.boolean(),
+  "trialEndsAt": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date()
+})
+
+
+/**
  * @summary Get the current user's dashboard counts
  */
 export const GetDashboardSummaryQueryParams = zod.object({
@@ -328,7 +384,12 @@ export const GetDashboardSummaryResponse = zod.object({
   "failed": zod.number().int(),
   "publishedThisMonth": zod.number().int(),
   "demosUsed": zod.number().int(),
-  "demoLimit": zod.number().int()
+  "demoLimit": zod.number().int(),
+  "isLifetimeMember": zod.boolean(),
+  "canCreateContent": zod.boolean(),
+  "subscriptionStatus": zod.string(),
+  "trialEndsAt": zod.coerce.date().nullable(),
+  "paywallReason": zod.string().nullable()
 })
 
 

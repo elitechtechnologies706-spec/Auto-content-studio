@@ -18,6 +18,7 @@ import {
 } from "@workspace/db";
 import { toPostResponse } from "../lib/content-response";
 import { requireAuthenticatedUser } from "../lib/supabase-auth";
+import { getContentAccess } from "../lib/subscription-access";
 
 const router: IRouter = Router();
 
@@ -91,12 +92,21 @@ router.get("/dashboard/summary", async (req, res): Promise<void> => {
         gte(contentPiecesTable.publishedAt, kampalaMonthStart(new Date())),
       ),
       db
-        .select({ demosUsed: subscriptionsTable.demosUsed })
+        .select({
+          demosUsed: subscriptionsTable.demosUsed,
+          status: subscriptionsTable.status,
+          createdAt: subscriptionsTable.createdAt,
+          demoUnlocked: subscriptionsTable.demoUnlocked,
+          lifetimeAccess: subscriptionsTable.lifetimeAccess,
+          currentPeriodEnd: subscriptionsTable.currentPeriodEnd,
+        })
         .from(subscriptionsTable)
         .where(eq(subscriptionsTable.userId, authUser.id))
         .limit(1),
     ]);
 
+  const subscriptionRow = subscription[0];
+  const access = getContentAccess(subscriptionRow);
   res.json(
     GetDashboardSummaryResponse.parse({
       drafts,
@@ -104,8 +114,13 @@ router.get("/dashboard/summary", async (req, res): Promise<void> => {
       scheduled,
       failed,
       publishedThisMonth,
-      demosUsed: subscription[0]?.demosUsed ?? 0,
+      demosUsed: subscriptionRow?.demosUsed ?? 0,
       demoLimit: 1,
+      isLifetimeMember: access.isLifetimeMember,
+      canCreateContent: access.allowed,
+      subscriptionStatus: access.subscriptionStatus,
+      trialEndsAt: access.trialEndsAt?.toISOString() ?? null,
+      paywallReason: access.paywallReason,
     }),
   );
 });

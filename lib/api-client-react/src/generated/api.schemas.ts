@@ -67,6 +67,8 @@ export const SocialPlatform = {
 
 export interface UserProfile {
   id: string;
+  isAdmin: boolean;
+  isLifetimeMember: boolean;
   /** @nullable */
   phone: string | null;
   /** @nullable */
@@ -360,6 +362,39 @@ export interface DashboardSummary {
   publishedThisMonth: number;
   demosUsed: number;
   demoLimit: number;
+  isLifetimeMember: boolean;
+  canCreateContent: boolean;
+  subscriptionStatus: string;
+  /** @nullable */
+  trialEndsAt: string | null;
+  /** @nullable */
+  paywallReason: string | null;
+}
+
+export interface AdminClient {
+  id: string;
+  /** @nullable */
+  businessName: string | null;
+  /** @nullable */
+  email: string | null;
+  /** @nullable */
+  phone: string | null;
+  subscriptionStatus: string;
+  /** @nullable */
+  plan: string | null;
+  demosUsed: number;
+  lifetimeAccess: boolean;
+  /** @nullable */
+  trialEndsAt: string | null;
+  createdAt: string;
+}
+
+export interface AdminClientsResponse {
+  clients: AdminClient[];
+}
+
+export interface LifetimeAccessUpdate {
+  lifetimeAccess: boolean;
 }
 
 export interface ActivityItem {
