@@ -11,3 +11,10 @@ export function removeWhatsAppContactDetails(text: string | null): string | null
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 }
+
+export function whatsappEnquiryMessage(caption: string | null): string {
+  const safeCaption = removeWhatsAppContactDetails(caption);
+  return safeCaption
+    ? `Hello! I'm interested in this post:\n${safeCaption}`
+    : "Hello! Can I get more information about this post?";
+}

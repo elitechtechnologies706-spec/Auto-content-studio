@@ -158,7 +158,7 @@ function whatsappCaptionUrl(href: string | null, caption: string) {
   try {
     const url = new URL(href);
     if (url.protocol !== 'https:' || url.hostname !== 'wa.me') return href;
-    url.searchParams.set('text', caption.trim());
+    url.searchParams.set('text', `Hello! I'm interested in this post:\n${caption.trim()}`);
     return url.toString();
   } catch {
     return href;

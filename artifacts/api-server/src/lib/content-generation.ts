@@ -14,7 +14,7 @@ import { generateStructured, type AiResult } from "./ai-provider";
 import { logger } from "./logger";
 import { appendWhatsAppEndCard } from "./media-processing";
 import { evaluatePostQuality } from "./post-quality";
-import { removeWhatsAppContactDetails } from "./whatsapp-copy";
+import { removeWhatsAppContactDetails, whatsappEnquiryMessage } from "./whatsapp-copy";
 
 const brandBrainSchema = z.object({
   summary: z.string().min(1).max(500),
@@ -88,7 +88,7 @@ export function whatsappUrl(number: string | null, caption?: string | null): str
   const formatted = formatUG(number);
   if (!formatted) return null;
   const url = new URL(`https://wa.me/${formatted}`);
-  if (caption?.trim()) url.searchParams.set("text", caption.trim());
+  if (caption?.trim()) url.searchParams.set("text", whatsappEnquiryMessage(caption));
   return url.toString();
 }
 

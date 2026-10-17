@@ -844,7 +844,7 @@ test("media-only image and video drafts use Vision without a written topic or vi
     assert.equal(saved.ctaText, "Chat on WhatsApp");
     const whatsappLink = new URL(saved.whatsappCtaUrl);
     assert.equal(whatsappLink.origin + whatsappLink.pathname, "https://wa.me/256773924299");
-    assert.equal(whatsappLink.searchParams.get("text"), saved.caption);
+    assert.equal(whatsappLink.searchParams.get("text"), `Hello! I'm interested in this post:\n${saved.caption}`);
     assert.doesNotMatch(saved.caption, /256773924299|wa\.me/i);
   }
 
@@ -908,7 +908,7 @@ test("legacy post responses prefill WhatsApp with that post's own sanitized capt
     whatsappCtaUrl: "https://wa.me/256773924299",
   }));
   const link = new URL(response.whatsappCtaUrl);
-  assert.equal(link.searchParams.get("text"), "Fresh coffee.");
+  assert.equal(link.searchParams.get("text"), "Hello! I'm interested in this post:\nFresh coffee.");
   assert.doesNotMatch(link.searchParams.get("text"), /wa\.me|256773924299/i);
 });
 
