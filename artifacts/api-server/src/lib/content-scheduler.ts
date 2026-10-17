@@ -19,6 +19,7 @@ import { selectPublishAccounts } from "./social-account-selection";
 const KAMPALA_TIME_ZONE = "Africa/Kampala";
 const DAILY_SLOTS = [9, 13, 18] as const;
 const TICK_MS = 5 * 60_000;
+const STALE_PUBLISH_ATTEMPT_MS = 15 * 60_000;
 
 function kampalaDateParts(date: Date) {
   const parts = new Intl.DateTimeFormat("en-GB", {
@@ -124,30 +125,133 @@ async function scheduleApprovedPosts(): Promise<void> {
   }
 }
 
-async function publishDueJobs(): Promise<void> {
+async function failStalePublishAttempts(now: Date): Promise<void> {
+  const cutoff = new Date(now.getTime() - STALE_PUBLISH_ATTEMPT_MS);
+  const staleJobs = await db
+    .select()
+    .from(publishJobsTable)
+    .where(
+      and(
+        eq(publishJobsTable.status, "processing"),
+        lte(publishJobsTable.updatedAt, cutoff),
+      ),
+    )
+    .limit(100);
+
+  for (const job of staleJobs) {
+    await db.transaction(async (tx) => {
+      const [failedJob] = await tx
+        .update(publishJobsTable)
+        .set({
+          status: "failed",
+          errorMessage: "Publishing was interrupted before the attempt could be confirmed. It was not retried to avoid duplicate delivery.",
+          updatedAt: now,
+        })
+        .where(
+          and(
+            eq(publishJobsTable.id, job.id),
+            eq(publishJobsTable.userId, job.userId),
+            eq(publishJobsTable.contentPieceId, job.contentPieceId),
+            eq(publishJobsTable.status, "processing"),
+            lte(publishJobsTable.updatedAt, cutoff),
+          ),
+        )
+        .returning();
+      if (!failedJob) return;
+
+      await tx
+        .update(contentPiecesTable)
+        .set({ status: "FAILED" })
+        .where(
+          and(
+            eq(contentPiecesTable.id, job.contentPieceId),
+            eq(contentPiecesTable.userId, job.userId),
+            eq(contentPiecesTable.status, "SCHEDULED"),
+          ),
+        );
+      await tx.insert(activityLogsTable).values({
+        userId: job.userId,
+        action: "post_publish_failed",
+        message: "A scheduled post was interrupted while publishing and was not automatically retried.",
+      });
+    });
+  }
+}
+
+export async function processDuePublishJobs(now = new Date()): Promise<void> {
+  await failStalePublishAttempts(now);
   const dueJobs = await db
     .select()
     .from(publishJobsTable)
     .where(
       and(
         eq(publishJobsTable.status, "queued"),
-        lte(publishJobsTable.scheduledAt, new Date()),
+        lte(publishJobsTable.scheduledAt, now),
       ),
     )
     .orderBy(asc(publishJobsTable.scheduledAt))
     .limit(100);
 
   for (const job of dueJobs) {
-    const [claimed] = await db
-      .update(publishJobsTable)
-      .set({ status: "processing", updatedAt: new Date() })
-      .where(
-        and(
-          eq(publishJobsTable.id, job.id),
-          eq(publishJobsTable.status, "queued"),
-        ),
-      )
-      .returning();
+    const claimed = await db.transaction(async (tx) => {
+      const [scheduledPost] = await tx
+        .select({ id: contentPiecesTable.id })
+        .from(contentPiecesTable)
+        .where(
+          and(
+            eq(contentPiecesTable.id, job.contentPieceId),
+            eq(contentPiecesTable.userId, job.userId),
+            eq(contentPiecesTable.status, "SCHEDULED"),
+          ),
+        )
+        .for("update")
+        .limit(1);
+      if (!scheduledPost) {
+        await tx
+          .update(publishJobsTable)
+          .set({
+            status: "failed",
+            errorMessage: "The scheduled post is no longer available to publish.",
+            updatedAt: now,
+          })
+          .where(
+            and(
+              eq(publishJobsTable.id, job.id),
+              eq(publishJobsTable.userId, job.userId),
+              eq(publishJobsTable.contentPieceId, job.contentPieceId),
+              eq(publishJobsTable.status, "queued"),
+            ),
+          );
+        return false;
+      }
+
+      const [otherAttempt] = await tx
+        .select({ id: publishJobsTable.id })
+        .from(publishJobsTable)
+        .where(
+          and(
+            eq(publishJobsTable.userId, job.userId),
+            eq(publishJobsTable.contentPieceId, job.contentPieceId),
+            eq(publishJobsTable.status, "processing"),
+          ),
+        )
+        .limit(1);
+      if (otherAttempt) return false;
+
+      const [claimedJob] = await tx
+        .update(publishJobsTable)
+        .set({ status: "processing", updatedAt: now })
+        .where(
+          and(
+            eq(publishJobsTable.id, job.id),
+            eq(publishJobsTable.userId, job.userId),
+            eq(publishJobsTable.contentPieceId, job.contentPieceId),
+            eq(publishJobsTable.status, "queued"),
+          ),
+        )
+        .returning();
+      return Boolean(claimedJob);
+    });
     if (!claimed) continue;
 
     try {
@@ -220,6 +324,17 @@ async function publishDueJobs(): Promise<void> {
           continue;
         }
         for (const account of platformAccounts) {
+          await db
+            .update(publishJobsTable)
+            .set({ updatedAt: new Date() })
+            .where(
+              and(
+                eq(publishJobsTable.id, job.id),
+                eq(publishJobsTable.userId, job.userId),
+                eq(publishJobsTable.contentPieceId, job.contentPieceId),
+                eq(publishJobsTable.status, "processing"),
+              ),
+            );
           const result = await publishToPlatform({ account, post, mediaReadUrl: null });
           attempts.push({
             platform,
@@ -236,6 +351,25 @@ async function publishDueJobs(): Promise<void> {
       const publishedAt = published ? new Date() : null;
       const failedNotes = attempts.filter((attempt) => !attempt.success).map((attempt) => attempt.note);
       await db.transaction(async (tx) => {
+        const [finishedJob] = await tx
+          .update(publishJobsTable)
+          .set({
+            status: published ? "published" : "failed",
+            publishedAt,
+            errorMessage: failedNotes.length ? failedNotes.join(" | ").slice(0, 1000) : null,
+            updatedAt: new Date(),
+          })
+          .where(
+            and(
+              eq(publishJobsTable.id, job.id),
+              eq(publishJobsTable.userId, job.userId),
+              eq(publishJobsTable.contentPieceId, job.contentPieceId),
+              eq(publishJobsTable.status, "processing"),
+            ),
+          )
+          .returning();
+        if (!finishedJob) return;
+
         for (const attempt of attempts) {
           await tx.insert(analyticsTable).values({
             userId: job.userId,
@@ -264,14 +398,6 @@ async function publishDueJobs(): Promise<void> {
               eq(contentPiecesTable.status, "SCHEDULED"),
             ),
           );
-        await tx
-          .update(publishJobsTable)
-          .set({
-            status: published ? "published" : "failed",
-            publishedAt,
-            errorMessage: failedNotes.length ? failedNotes.join(" | ").slice(0, 1000) : null,
-          })
-          .where(eq(publishJobsTable.id, job.id));
         await tx.insert(activityLogsTable).values({
           userId: job.userId,
           action: published ? "post_published" : "post_publish_failed",
@@ -294,13 +420,23 @@ async function publishDueJobs(): Promise<void> {
     } catch (error) {
       logger.error({ err: error, publishJobId: job.id }, "Platform publishing failed");
       await db.transaction(async (tx) => {
-        await tx
+        const [failedJob] = await tx
           .update(publishJobsTable)
           .set({
             status: "failed",
             errorMessage: error instanceof Error ? error.message.slice(0, 1000) : "Platform publishing failed.",
+            updatedAt: new Date(),
           })
-          .where(eq(publishJobsTable.id, job.id));
+          .where(
+            and(
+              eq(publishJobsTable.id, job.id),
+              eq(publishJobsTable.userId, job.userId),
+              eq(publishJobsTable.contentPieceId, job.contentPieceId),
+              eq(publishJobsTable.status, "processing"),
+            ),
+          )
+          .returning();
+        if (!failedJob) return;
         await tx
           .update(contentPiecesTable)
           .set({ status: "FAILED" })
@@ -331,7 +467,7 @@ export function startContentScheduler(): void {
     running = true;
     try {
       await scheduleApprovedPosts();
-      await publishDueJobs();
+      await processDuePublishJobs();
     } catch (error) {
       logger.error({ err: error }, "Content scheduler tick failed");
     } finally {

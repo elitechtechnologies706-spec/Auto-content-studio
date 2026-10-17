@@ -1,4 +1,5 @@
 - [Content table mapping](content-table-mapping.md) — reuse existing identity/content tables instead of adding parallel client and post tables.
 - [Private media access](private-media-access.md) — uploads and reads must stay private and scoped to the authenticated account.
+- [Publishing retry policy](publishing-retry-policy.md) — uncertain platform outcomes must not be automatically resent; resolve them as failed and preserve the original attempt.
 - [GitHub push fallback](github-push-fallback.md) — when shell Git auth fails, the GitHub API can publish the same tree but may create a different commit SHA.
 - [FFmpeg pipe encoding](ffmpeg-pipe-encoding.md) — streamed MP4 output needs fragmented-muxer flags; test the exact graph on short clips.

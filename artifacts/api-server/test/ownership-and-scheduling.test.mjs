@@ -39,7 +39,10 @@ const tables = {
     "reach", "views", "likes", "comments", "insightsStatus", "insightsNote",
     "unsupportedMetrics", "metricsCheckedAt", "metricsRefreshedAt",
   ]),
-  publishJobsTable: makeTable("publish_jobs", ["id", "userId", "contentPieceId", "status"]),
+  publishJobsTable: makeTable("publish_jobs", [
+    "id", "userId", "contentPieceId", "status", "scheduledAt", "publishedAt",
+    "errorMessage", "updatedAt",
+  ]),
   socialAccountsTable: makeTable("social_accounts", ["id", "userId", "platform", "status", "accessToken", "metadata", "updatedAt"]),
 };
 
@@ -50,6 +53,9 @@ function matches(row, condition) {
   if (condition.op === "and") return condition.conditions.every((item) => matches(row, item));
   if (condition.op === "eq") return row[condition.column.name] === condition.value;
   if (condition.op === "in") return condition.values.includes(row[condition.column.name]);
+  if (condition.op === "lte") {
+    return new Date(row[condition.column.name]).getTime() <= new Date(condition.value).getTime();
+  }
   return true;
 }
 
@@ -98,6 +104,7 @@ class SelectQuery {
   where(condition) { this.condition = condition; return this; }
   leftJoin() { return this; }
   limit() { return this; }
+  for() { return this; }
   orderBy() { return this; }
   then(resolve, reject) {
     const result = (rows[this.table.__tableName] ?? [])
@@ -153,6 +160,7 @@ function and(...conditions) {
   return { op: "and", conditions: conditions.filter(Boolean) };
 }
 function inArray(column, values) { return { op: "in", column, values }; }
+function lte(column, value) { return { op: "lte", column, value }; }
 
 mock.module(import.meta.resolve("@workspace/db"), {
   namedExports: {
@@ -168,7 +176,7 @@ mock.module(import.meta.resolve("drizzle-orm"), {
     inArray,
     asc: (column) => column,
     desc: (column) => column,
-    lte: (column, value) => ({ op: "lte", column, value }),
+    lte,
     gte: (column, value) => ({ op: "gte", column, value }),
   },
 });
@@ -212,7 +220,25 @@ mock.module(new URL("../src/lib/social-account-tokens.ts", import.meta.url).href
     accountWithUsableToken: async (account) => ({ ...account, accessToken: "owner-account-token" }),
   },
 });
-
+let platformPublishCalls = [];
+let platformPublishImpl = async ({ account }) => ({
+  platform: account.platform,
+  success: false,
+  externalId: null,
+  note: "Test publish failure.",
+});
+mock.module(new URL("../src/lib/platform-publisher.ts", import.meta.url).href, {
+  namedExports: {
+    publishToPlatform: async (input) => {
+      platformPublishCalls.push({
+        userId: input.post.userId,
+        contentPieceId: input.post.id,
+        socialAccountId: input.account.id,
+      });
+      return platformPublishImpl(input);
+    },
+  },
+});
 const [{ default: profileRouter }, { default: clientsRouter }, { default: contentRouter }, { default: storageRouter }, { default: socialAccountsRouter }] =
   await Promise.all([
     import("../src/routes/profile.ts"),
@@ -221,7 +247,7 @@ const [{ default: profileRouter }, { default: clientsRouter }, { default: conten
     import("../src/routes/storage.ts"),
     import("../src/routes/social-accounts.ts"),
   ]);
-const { nextKampalaSlot } = await import("../src/lib/content-scheduler.ts");
+const { nextKampalaSlot, processDuePublishJobs } = await import("../src/lib/content-scheduler.ts");
 const { selectPublishAccounts } = await import("../src/lib/social-account-selection.ts");
 
 const app = express();
@@ -269,6 +295,13 @@ after(async () => {
 });
 beforeEach(() => {
   for (const tableRows of Object.values(rows)) tableRows.splice(0);
+  platformPublishCalls = [];
+  platformPublishImpl = async ({ account }) => ({
+    platform: account.platform,
+    success: false,
+    externalId: null,
+    note: "Test publish failure.",
+  });
   rows.users.push(
     {
       id: ownerId,
@@ -683,4 +716,93 @@ test("next schedule slots are 09:00, 13:00, and 18:00 in Africa/Kampala", () => 
     }).format(slot);
     assert.equal(Number(formattedHour), localHour);
   }
+});
+
+test("failed publish jobs and duplicate jobs are not sent again on a later scheduler tick", async () => {
+  const now = new Date("2026-10-17T10:00:00.000Z");
+  const ownerAccountId = "aaaaaaaa-1111-4111-8111-111111111111";
+  const otherAccountId = "bbbbbbbb-2222-4222-8222-222222222222";
+  const ownerPostId = "cccccccc-3333-4333-8333-333333333333";
+  const otherPostId = "dddddddd-4444-4444-8444-444444444444";
+  rows.social_accounts.push(
+    { id: ownerAccountId, userId: ownerId, platform: "x", accountName: "Owner X", status: "connected", connectedAt: now },
+    { id: otherAccountId, userId: otherId, platform: "x", accountName: "Other X", status: "connected", connectedAt: now },
+  );
+  rows.users[0].platforms = ["x"];
+  rows.users[1].platforms = ["x"];
+  rows.content_pieces.push(
+    {
+      id: ownerPostId, userId: ownerId, status: "SCHEDULED", title: "Owner post",
+      caption: "Owner caption", hashtags: [], platforms: ["x"], socialAccountIds: [ownerAccountId],
+      scheduledAt: new Date("2026-10-17T09:00:00.000Z"),
+    },
+    {
+      id: otherPostId, userId: otherId, status: "SCHEDULED", title: "Other post",
+      caption: "Other caption", hashtags: [], platforms: ["x"], socialAccountIds: [otherAccountId],
+      scheduledAt: new Date("2026-10-17T09:00:00.000Z"),
+    },
+  );
+  rows.publish_jobs.push(
+    {
+      id: "eeeeeeee-5555-4555-8555-555555555555", userId: ownerId, contentPieceId: ownerPostId,
+      status: "queued", scheduledAt: new Date("2026-10-17T09:00:00.000Z"), updatedAt: now,
+    },
+    {
+      id: "ffffffff-6666-4666-8666-666666666666", userId: ownerId, contentPieceId: ownerPostId,
+      status: "queued", scheduledAt: new Date("2026-10-17T09:00:00.000Z"), updatedAt: now,
+    },
+    {
+      id: "77777777-7777-4777-8777-777777777777", userId: otherId, contentPieceId: otherPostId,
+      status: "queued", scheduledAt: new Date("2026-10-17T09:00:00.000Z"), updatedAt: now,
+    },
+  );
+  platformPublishImpl = async ({ account }) => ({
+    platform: account.platform,
+    success: account.id === ownerAccountId,
+    externalId: account.id === ownerAccountId ? "owner-published-id" : null,
+    note: account.id === ownerAccountId ? "Published." : "Temporary platform error.",
+  });
+
+  await processDuePublishJobs(now);
+  await processDuePublishJobs(new Date(now.getTime() + 5 * 60_000));
+
+  assert.equal(platformPublishCalls.length, 2);
+  assert.deepEqual(
+    platformPublishCalls.map((call) => [call.userId, call.contentPieceId]),
+    [[ownerId, ownerPostId], [otherId, otherPostId]],
+  );
+  assert.equal(rows.content_pieces.find((post) => post.id === ownerPostId).status, "PUBLISHED");
+  assert.equal(rows.content_pieces.find((post) => post.id === otherPostId).status, "FAILED");
+  assert.deepEqual(
+    rows.publish_jobs.map((job) => job.status),
+    ["published", "failed", "failed"],
+  );
+});
+
+test("an interrupted publish attempt is finalized as failed and is not retried", async () => {
+  const now = new Date("2026-10-17T10:00:00.000Z");
+  const interruptedPostId = "88888888-8888-4888-8888-888888888888";
+  rows.content_pieces.push({
+    id: interruptedPostId,
+    userId: ownerId,
+    status: "SCHEDULED",
+    title: "Interrupted post",
+    scheduledAt: new Date("2026-10-17T09:00:00.000Z"),
+  });
+  rows.publish_jobs.push({
+    id: "99999999-9999-4999-8999-999999999999",
+    userId: ownerId,
+    contentPieceId: interruptedPostId,
+    status: "processing",
+    scheduledAt: new Date("2026-10-17T09:00:00.000Z"),
+    updatedAt: new Date(now.getTime() - 16 * 60_000),
+  });
+
+  await processDuePublishJobs(now);
+  await processDuePublishJobs(new Date(now.getTime() + 5 * 60_000));
+
+  assert.equal(platformPublishCalls.length, 0);
+  assert.equal(rows.publish_jobs[0].status, "failed");
+  assert.match(rows.publish_jobs[0].errorMessage, /not retried to avoid duplicate delivery/);
+  assert.equal(rows.content_pieces[0].status, "FAILED");
 });
