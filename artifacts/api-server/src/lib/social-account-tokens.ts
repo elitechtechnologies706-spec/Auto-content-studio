@@ -11,6 +11,7 @@ import {
   encryptMetadataTokens,
   encryptSocialToken,
 } from "./social-token-crypto";
+import { expiryFromDuration, shouldRefreshForRefreshTokenExpiry } from "./social-account-expiry";
 
 type RefreshedToken = {
   accessToken: string;
@@ -104,7 +105,8 @@ export async function accountWithUsableToken(account: SocialAccount): Promise<So
   const metadata = account.metadata ?? {};
   const expiry = typeof metadata.expiresAt === "string" ? Date.parse(metadata.expiresAt) : NaN;
   const shouldRefresh = account.status === "expired" ||
-    (Number.isFinite(expiry) && expiry <= Date.now() + 5 * 60_000);
+    (Number.isFinite(expiry) && expiry <= Date.now() + 5 * 60_000) ||
+    shouldRefreshForRefreshTokenExpiry(metadata);
   if (!shouldRefresh) {
     return { ...account, accessToken };
   }
@@ -117,12 +119,14 @@ export async function accountWithUsableToken(account: SocialAccount): Promise<So
   }
   try {
     const refreshed = await refreshToken(platform, refresh);
+    const refreshedAt = Date.now();
     const nextMetadata = encryptMetadataTokens({
       ...metadata,
       ...(refreshed.refreshToken ? { refreshToken: refreshed.refreshToken } : {}),
-      expiresAt: refreshed.expiresIn
-        ? new Date(Date.now() + refreshed.expiresIn * 1000).toISOString()
-        : null,
+      expiresAt: expiryFromDuration(refreshed.expiresIn, refreshedAt),
+      refreshExpiresAt: expiryFromDuration(refreshed.refreshExpiresIn, refreshedAt) ??
+        (typeof metadata.refreshExpiresAt === "string" ? metadata.refreshExpiresAt : null),
+      refreshExpiryCheckedAt: new Date(refreshedAt).toISOString(),
       refreshExpiresIn: refreshed.refreshExpiresIn ?? metadata.refreshExpiresIn ?? null,
       lastError: null,
     });

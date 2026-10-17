@@ -22,6 +22,7 @@ import { toPostResponse } from "../lib/content-response";
 import { publishToPlatform } from "../lib/platform-publisher";
 import { fetchPlatformInsights, PlatformInsightsError } from "../lib/platform-insights";
 import { accountWithUsableToken } from "../lib/social-account-tokens";
+import { getSocialAccountExpiryInfo } from "../lib/social-account-expiry";
 import {
   completeSocialOAuth,
   socialOAuthFailureRedirect,
@@ -40,7 +41,8 @@ router.get("/social-accounts", async (req, res): Promise<void> => {
     .orderBy(desc(socialAccountsTable.connectedAt));
   res.json(accounts.map((account) => {
     const metadata = account.metadata ?? {};
-    const rawExpiry = typeof metadata.expiresAt === "string" ? metadata.expiresAt : null;
+    const expiryInfo = getSocialAccountExpiryInfo(metadata);
+    const rawExpiry = expiryInfo.expiresAt;
     const isExpired = rawExpiry !== null && Date.parse(rawExpiry) <= Date.now();
     const status = isExpired && account.status === "connected" ? "expired" : account.status;
     return {
@@ -51,6 +53,9 @@ router.get("/social-accounts", async (req, res): Promise<void> => {
       status,
       connectedAt: account.connectedAt,
       expiresAt: rawExpiry,
+      refreshExpiresAt: expiryInfo.refreshExpiresAt,
+      expiresSoon: expiryInfo.expiresSoon,
+      expiryDataAvailable: expiryInfo.expiryDataAvailable,
       scopes: Array.isArray(metadata.scopes) ? metadata.scopes.filter((value): value is string => typeof value === "string") : [],
       missingScopes: Array.isArray(metadata.missingScopes) ? metadata.missingScopes.filter((value): value is string => typeof value === "string") : [],
       lastError: typeof metadata.lastError === "string" ? metadata.lastError : null,

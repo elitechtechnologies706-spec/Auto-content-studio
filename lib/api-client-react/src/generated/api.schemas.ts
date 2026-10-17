@@ -363,6 +363,10 @@ export interface SocialAccountSummary {
   connectedAt: string | null;
   /** @nullable */
   expiresAt: string | null;
+  /** @nullable */
+  refreshExpiresAt: string | null;
+  expiresSoon: boolean;
+  expiryDataAvailable: boolean;
   scopes: string[];
   missingScopes: string[];
   /** @nullable */

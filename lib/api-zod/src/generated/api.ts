@@ -337,6 +337,9 @@ export const ListSocialAccountsResponseItem = zod.object({
   "status": zod.string(),
   "connectedAt": zod.coerce.date().nullable(),
   "expiresAt": zod.coerce.date().nullable(),
+  "refreshExpiresAt": zod.coerce.date().nullable(),
+  "expiresSoon": zod.boolean(),
+  "expiryDataAvailable": zod.boolean(),
   "scopes": zod.array(zod.string()),
   "missingScopes": zod.array(zod.string()),
   "lastError": zod.string().nullable()

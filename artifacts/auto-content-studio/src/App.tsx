@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } 
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import {
   Activity, ArrowDownRight, ArrowLeft, ArrowRight, ArrowUpRight, CalendarDays,
-  Check, CheckCircle2, ChevronRight, CircleHelp, FileText,
+  AlertTriangle, Check, CheckCircle2, ChevronRight, CircleHelp, FileText,
   ImagePlus, LayoutDashboard, LogOut, MapPin, MessageCircle, Palette, Plus, Settings2,
   Send, ShieldCheck, Sparkles, Store, Unlink, WandSparkles, type LucideIcon,
 } from 'lucide-react';
@@ -492,7 +492,7 @@ function ActivityList({ items }: { items: ActivityItem[] }) {
 function ContentWorkspacePanels({ content }: { content: { data: DashboardContentData | undefined; isLoading: boolean; isError: boolean; error: unknown; refetch: () => unknown } }) {
   const queryClient = useQueryClient();
   const profile = useGetProfile({ query: { queryKey: getGetProfileQueryKey(), retry: false }, request: cookieRequest });
-  const socialAccounts = useListSocialAccounts({ query: { queryKey: getListSocialAccountsQueryKey(), refetchOnMount: 'always', retry: false }, request: cookieRequest });
+  const socialAccounts = useListSocialAccounts({ query: { queryKey: getListSocialAccountsQueryKey(), refetchOnMount: 'always', refetchInterval: 6 * 60 * 60_000, retry: false }, request: cookieRequest });
   const updatePost = useUpdatePost({ request: cookieRequest });
   const updateStatus = useUpdatePostStatus({ request: cookieRequest });
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -572,8 +572,24 @@ function ContentWorkspacePanels({ content }: { content: { data: DashboardContent
   };
   const plan = content.data?.plan;
   const editable = (status: PostItem['status']) => status === 'DRAFT' || status === 'AWAITING_APPROVAL';
+  const accountAccessAlerts = (socialAccounts.data || []).filter((account) =>
+    account.status === 'expired' ||
+    account.status === 'reconnect_required' ||
+    account.status === 'needs_permissions' ||
+    (account.status === 'connected' && account.expiresSoon),
+  );
 
   return <>
+    {accountAccessAlerts.length > 0 && <aside role="alert" data-testid="notice-social-account-expiry" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', marginTop: 15, padding: '13px 15px', border: '1px solid rgba(255,190,96,.35)', borderRadius: 12, background: 'rgba(149,94,24,.13)', color: '#ffe0ad' }}>
+      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 9 }}>
+        <AlertTriangle size={16} aria-hidden="true" style={{ flexShrink: 0, marginTop: 2 }} />
+        <span>{accountAccessAlerts.map((account) => {
+          const label = `${PLATFORM_OPTIONS.find((item) => item.id === account.platform)?.label || account.platform} · ${account.accountName}`;
+          return `${label} ${account.status === 'connected' ? 'expires within 7 days' : 'needs reconnecting'}`;
+        }).join('; ')}. Reconnect now to help prevent a scheduled post from failing.</span>
+      </div>
+      <Link href="/settings" className="btn btn-secondary" style={{ color: '#ffe0ad', borderColor: 'rgba(255,190,96,.4)' }}>Review accounts <ChevronRight size={13} /></Link>
+    </aside>}
     <section className="panel" style={{ marginTop: 15 }}>
       <div className="panel-head"><h2>Content plan</h2><span>{plan ? relativeTime(plan.createdAt) : 'Brand strategy'}</span></div>
       {content.isLoading ? <div className="skeleton" style={{ height: 80 }} /> : content.isError ? <div className="error-state"><span>{errorMessage(content.error, 'The content plan could not be loaded.')}</span><button onClick={() => content.refetch()}>Try again</button></div> : plan ? <>
@@ -644,7 +660,7 @@ function SettingsContent() {
   const session = useAuthSession();
   const profile = useGetProfile({ query: { queryKey: getGetProfileQueryKey(), enabled: !!session.data?.user, retry: false }, request: cookieRequest });
   const dashboardContent = useGetDashboardContent({ query: { queryKey: getGetDashboardContentQueryKey(), enabled: !!session.data?.user, retry: false }, request: cookieRequest });
-  const socialAccounts = useListSocialAccounts({ query: { queryKey: getListSocialAccountsQueryKey(), enabled: !!session.data?.user, refetchOnMount: 'always', retry: false }, request: cookieRequest });
+  const socialAccounts = useListSocialAccounts({ query: { queryKey: getListSocialAccountsQueryKey(), enabled: !!session.data?.user, refetchOnMount: 'always', refetchInterval: 6 * 60 * 60_000, retry: false }, request: cookieRequest });
   const platformResults = useGetPlatformResults({ query: { queryKey: getGetPlatformResultsQueryKey(), enabled: !!session.data?.user, refetchOnMount: 'always', retry: false }, request: cookieRequest });
   const update = useUpdateProfile({ request: cookieRequest });
   const connectSocial = useStartSocialAccountConnection({ request: cookieRequest });
@@ -809,7 +825,7 @@ function SettingsContent() {
       {socialAccounts.isLoading ? <div className="setting-help" role="status">Loading connected accounts…</div> : socialAccounts.isError ? <div className="error-state" role="alert"><span>{errorMessage(socialAccounts.error, 'Connected accounts could not be loaded.')}</span><button type="button" onClick={() => socialAccounts.refetch()}>Try again</button></div> : <div style={{ display: 'grid', gap: 10, marginTop: 14 }}>
         {PLATFORM_OPTIONS.map(({ id, label, Icon }) => {
           const accounts = (socialAccounts.data || []).filter((account) => account.platform === id);
-          const needsReconnect = accounts.some((account) => account.status !== 'connected');
+          const needsReconnect = accounts.some((account) => account.status !== 'connected' || account.expiresSoon);
           return <article key={id} className="identity-card social-account-row" style={{ display: 'grid', alignItems: 'center', gap: 12 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}><span className="identity-icon" style={{ width: 34, height: 34, margin: 0 }}><Icon size={16} /></span><div><strong style={{ fontSize: 11 }}>{label}</strong><span className="setting-help" style={{ marginTop: 2 }}>{accounts.length ? `${accounts.length} account${accounts.length === 1 ? '' : 's'}` : 'Not connected'}</span></div></div>
             <div style={{ display: 'grid', gap: 7 }}>
@@ -820,8 +836,10 @@ function SettingsContent() {
                 const healthy = !expired && !needsPermissions && account.status === 'connected';
                 return <div key={account.id} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 7, fontSize: 10 }}>
                   <span style={{ color: '#ddd9e0', fontWeight: 650 }}>{account.accountName}</span>
-                  <span className="activity-label" style={{ marginLeft: 0, color: healthy ? '#83d5a2' : '#ff9a8c' }}>{healthy ? 'Connected' : expired ? 'Expired · reconnect' : needsPermissions ? 'Permissions needed' : needsReconnect ? 'Reconnect required' : 'Needs attention'}</span>
+                  <span className="activity-label" style={{ marginLeft: 0, color: account.expiresSoon || !healthy ? '#ffbf69' : '#83d5a2' }}>{expired ? 'Expired · reconnect' : account.expiresSoon ? 'Expires soon · reconnect' : healthy ? 'Connected' : needsPermissions ? 'Permissions needed' : needsReconnect ? 'Reconnect required' : 'Needs attention'}</span>
                   {needsPermissions && <span className="setting-help" style={{ width: '100%', marginTop: 0 }}>Missing: {account.missingScopes.join(', ') || 'required publishing access'}</span>}
+                  {healthy && !account.expiryDataAvailable && <span className="setting-help" style={{ width: '100%', marginTop: 0 }}>This platform doesn’t provide a reliable expiry date. We’ll flag access changes here.</span>}
+                  {account.expiresSoon && <span className="setting-help" style={{ width: '100%', marginTop: 0 }}>Reconnect this account soon to help prevent a scheduled post from failing.</span>}
                   {account.lastError && <span className="setting-help" style={{ width: '100%', marginTop: 0 }}>{account.lastError}</span>}
                   <button type="button" className="btn btn-quiet" style={{ minHeight: 28, padding: '5px 7px', fontSize: 9 }} disabled={deleteSocial.isPending} onClick={() => disconnectAccount(account)} aria-label={`Disconnect ${account.accountName}`}><Unlink size={12} /> Disconnect</button>
                   {healthy && <button type="button" className="btn btn-secondary" style={{ minHeight: 28, padding: '5px 8px', fontSize: 9 }} disabled={publishTestPost.isPending || !dashboardContent.data?.posts.length} onClick={() => requestTestPost(account)}><Send size={12} /> Publish test post</button>}

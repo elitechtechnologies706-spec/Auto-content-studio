@@ -18,6 +18,10 @@ export interface SocialAccountSummary {
   connectedAt: Date | null;
   /** @nullable */
   expiresAt: Date | null;
+  /** @nullable */
+  refreshExpiresAt: Date | null;
+  expiresSoon: boolean;
+  expiryDataAvailable: boolean;
   scopes: string[];
   missingScopes: string[];
   /** @nullable */

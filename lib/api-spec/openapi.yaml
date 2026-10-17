@@ -971,6 +971,13 @@ components:
         expiresAt:
           type: ["string", "null"]
           format: date-time
+        refreshExpiresAt:
+          type: ["string", "null"]
+          format: date-time
+        expiresSoon:
+          type: boolean
+        expiryDataAvailable:
+          type: boolean
         scopes:
           type: array
           items:
@@ -981,7 +988,7 @@ components:
             type: string
         lastError:
           type: ["string", "null"]
-      required: [id, platform, accountName, accountId, status, connectedAt, expiresAt, scopes, missingScopes, lastError]
+      required: [id, platform, accountName, accountId, status, connectedAt, expiresAt, refreshExpiresAt, expiresSoon, expiryDataAvailable, scopes, missingScopes, lastError]
     SocialConnectionStart:
       type: object
       properties:

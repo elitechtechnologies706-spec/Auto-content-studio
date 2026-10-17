@@ -10,6 +10,7 @@ import {
   encryptMetadataTokens,
   encryptSocialToken,
 } from "./social-token-crypto";
+import { expiryFromDuration } from "./social-account-expiry";
 
 const META_VERSION = process.env.META_GRAPH_API_VERSION || "v26.0";
 const FLOW_COOKIE = "social_oauth_flow";
@@ -46,6 +47,7 @@ type ConnectedAccount = {
   accessToken: string;
   refreshToken?: string | null;
   expiresIn?: number | null;
+  refreshExpiresIn?: number | null;
   scopes: string[];
   metadata?: Record<string, unknown>;
 };
@@ -357,6 +359,7 @@ async function connectedAccounts(
       platform, accountId, accountName: name, accessToken,
       refreshToken: typeof token.refresh_token === "string" ? token.refresh_token : null,
       expiresIn: typeof token.expires_in === "number" ? token.expires_in : null,
+      refreshExpiresIn: typeof token.refresh_expires_in === "number" ? token.refresh_expires_in : null,
       scopes, metadata: { missingScopes, refreshExpiresIn: token.refresh_expires_in ?? null },
     }];
   }
@@ -375,6 +378,7 @@ async function connectedAccounts(
       accessToken,
       refreshToken: typeof token.refresh_token === "string" ? token.refresh_token : null,
       expiresIn: typeof token.expires_in === "number" ? token.expires_in : null,
+      refreshExpiresIn: typeof token.refresh_expires_in === "number" ? token.refresh_expires_in : null,
       scopes, metadata: { accountType: "member", missingScopes: memberMissingScopes },
     }];
     try {
@@ -397,6 +401,7 @@ async function connectedAccounts(
           accessToken,
           refreshToken: typeof token.refresh_token === "string" ? token.refresh_token : null,
           expiresIn: typeof token.expires_in === "number" ? token.expires_in : null,
+          refreshExpiresIn: typeof token.refresh_expires_in === "number" ? token.refresh_expires_in : null,
           scopes, metadata: {
             accountType: "organization",
             missingScopes: [
@@ -425,6 +430,7 @@ async function connectedAccounts(
     accessToken,
     refreshToken: typeof token.refresh_token === "string" ? token.refresh_token : null,
     expiresIn: typeof token.expires_in === "number" ? token.expires_in : null,
+    refreshExpiresIn: typeof token.refresh_expires_in === "number" ? token.refresh_expires_in : null,
     scopes, metadata: { missingScopes },
   }];
 }
@@ -433,11 +439,16 @@ async function saveConnectedAccount(userId: string, account: ConnectedAccount): 
   const missingScopes = Array.isArray(account.metadata?.missingScopes)
     ? account.metadata.missingScopes.filter((item): item is string => typeof item === "string")
     : [];
+  const now = Date.now();
   const metadata = encryptMetadataTokens({
     ...account.metadata,
     ...(account.refreshToken ? { refreshToken: account.refreshToken } : {}),
     scopes: account.scopes,
-    expiresAt: account.expiresIn ? new Date(Date.now() + account.expiresIn * 1000).toISOString() : null,
+    expiresAt: expiryFromDuration(account.expiresIn, now),
+    refreshExpiresAt: expiryFromDuration(
+      account.refreshExpiresIn ?? account.metadata?.refreshExpiresIn,
+      now,
+    ),
   });
   const status = missingScopes.length ? "needs_permissions" : "connected";
   const [existing] = await db.select({ id: socialAccountsTable.id })
