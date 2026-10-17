@@ -140,14 +140,16 @@ router.patch("/profile", async (req, res): Promise<void> => {
         location: user.location,
         logoUrl: user.logoUrl,
         brandColors: user.brandColors,
+        platforms: user.platforms,
         currentBrand: currentBrand ?? null,
       });
-      if (generated.configured) {
+      if (generated.data) {
         planGenerated = true;
-        planMessage = "Business profile and content plan saved.";
-      } else {
-        planMessage =
-          "Profile saved. OpenAI is not configured, so no content plan was generated.";
+        planMessage = generated.reused
+          ? "Profile saved. Your existing 30-day content plan is still available."
+          : generated.configured
+            ? `Your 30-day content plan is ready with ${generated.postsCreated} reviewable draft posts.`
+            : `A 30-day starter plan is ready with ${generated.postsCreated} reviewable drafts. AI is unavailable, so review the profile-based copy before use.`;
       }
     } catch (error) {
       req.log.warn(

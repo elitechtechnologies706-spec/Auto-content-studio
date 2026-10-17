@@ -366,6 +366,174 @@ export const CreateCampaignResponse = zod.object({
 
 
 /**
+ * @summary Get the authenticated user's subscription and demo checkout options
+ */
+export const GetBillingSummaryResponse = zod.object({
+  "subscription": zod.object({
+  "plan": zod.union([zod.literal('STARTER'),zod.literal('GROWTH'),zod.literal('PRO'),zod.literal(null)]).nullable(),
+  "status": zod.string(),
+  "paidUntil": zod.coerce.date().nullable(),
+  "demoUnlocked": zod.boolean(),
+  "lifetimeAccess": zod.boolean(),
+  "priceUsdCents": zod.number().int().nullable()
+}),
+  "plans": zod.array(zod.object({
+  "plan": zod.enum(['STARTER', 'GROWTH', 'PRO']),
+  "name": zod.string(),
+  "amountUsdCents": zod.number().int(),
+  "monthlyPostLimit": zod.number().int(),
+  "unlimited": zod.boolean()
+})),
+  "demoMode": zod.boolean()
+})
+
+
+/**
+ * @summary Simulate a plan checkout without charging money
+ */
+export const CreateDemoCheckoutBody = zod.object({
+  "plan": zod.enum(['STARTER', 'GROWTH', 'PRO'])
+})
+
+export const CreateDemoCheckoutResponse = zod.object({
+  "payment": zod.object({
+  "id": zod.string().uuid(),
+  "plan": zod.enum(['STARTER', 'GROWTH', 'PRO']),
+  "amountUsdCents": zod.number().int(),
+  "currency": zod.string(),
+  "status": zod.string(),
+  "paymentMethod": zod.string(),
+  "paidUntil": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date()
+}),
+  "subscription": zod.object({
+  "plan": zod.union([zod.literal('STARTER'),zod.literal('GROWTH'),zod.literal('PRO'),zod.literal(null)]).nullable(),
+  "status": zod.string(),
+  "paidUntil": zod.coerce.date().nullable(),
+  "demoUnlocked": zod.boolean(),
+  "lifetimeAccess": zod.boolean(),
+  "priceUsdCents": zod.number().int().nullable()
+}),
+  "demoMode": zod.boolean()
+})
+
+
+/**
+ * @summary List the authenticated user's receipts and payment history
+ */
+export const ListBillingHistoryResponse = zod.object({
+  "payments": zod.array(zod.object({
+  "id": zod.string().uuid(),
+  "plan": zod.enum(['STARTER', 'GROWTH', 'PRO']),
+  "amountUsdCents": zod.number().int(),
+  "currency": zod.string(),
+  "status": zod.string(),
+  "paymentMethod": zod.string(),
+  "paidUntil": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date()
+}))
+})
+
+
+/**
+ * @summary Download an owned payment receipt as PDF
+ */
+export const DownloadPaymentReceiptParams = zod.object({
+  "paymentId": zod.coerce.string().uuid()
+})
+
+export const DownloadPaymentReceiptResponse = zod.unknown()
+
+
+/**
+ * @summary Get the authenticated user's referral code and rewards
+ */
+export const GetReferralSummaryResponse = zod.object({
+  "code": zod.string(),
+  "totalReferrals": zod.number().int(),
+  "rewardedReferrals": zod.number().int(),
+  "pendingReferrals": zod.number().int()
+})
+
+
+/**
+ * @summary Attach a signup referral code to the authenticated user
+ */
+export const claimReferralBodyCodeMin = 4;
+export const claimReferralBodyCodeMax = 40;
+
+
+
+export const ClaimReferralBody = zod.object({
+  "code": zod.string().min(claimReferralBodyCodeMin).max(claimReferralBodyCodeMax)
+})
+
+export const ClaimReferralResponse = zod.object({
+  "claimed": zod.boolean(),
+  "message": zod.string()
+})
+
+
+/**
+ * @summary Add a free Edge TTS voiceover and optional original ambient music
+ */
+export const createVideoVoiceoverBodyTextMax = 3000;
+
+
+
+export const CreateVideoVoiceoverBody = zod.object({
+  "mediaUrl": zod.string(),
+  "text": zod.string().min(1).max(createVideoVoiceoverBodyTextMax),
+  "voice": zod.enum(['en-KE-AsiliaNeural', 'en-KE-ChilembaNeural', 'sw-KE-ZuriNeural', 'sw-KE-RafikiNeural']),
+  "addMusic": zod.boolean()
+})
+
+export const CreateVideoVoiceoverResponse = zod.object({
+  "mediaUrl": zod.string(),
+  "mediaType": zod.string(),
+  "voice": zod.string(),
+  "musicAdded": zod.boolean(),
+  "durationSeconds": zod.number()
+})
+
+
+/**
+ * @summary Cut an owned long video into private 15, 30, or 60 second clips
+ */
+export const CutVideoIntoClipsBody = zod.object({
+  "mediaUrl": zod.string(),
+  "segmentSeconds": zod.union([zod.literal(15),zod.literal(30),zod.literal(60)])
+})
+
+export const CutVideoIntoClipsResponse = zod.object({
+  "clips": zod.array(zod.object({
+  "mediaUrl": zod.string(),
+  "startSeconds": zod.number(),
+  "durationSeconds": zod.number()
+}))
+})
+
+
+/**
+ * @summary Create a 30-second image-motion video with a persistent brand mark
+ */
+export const createImageMotionVideoBodyMediaAssetIdsMax = 5;
+
+
+
+export const CreateImageMotionVideoBody = zod.object({
+  "mediaAssetIds": zod.array(zod.string().uuid()).min(1).max(createImageMotionVideoBodyMediaAssetIdsMax)
+})
+
+export const CreateImageMotionVideoResponse = zod.object({
+  "mediaUrl": zod.string(),
+  "mediaType": zod.string(),
+  "durationSeconds": zod.number().int(),
+  "watermarkType": zod.enum(['logo', 'business_name'])
+})
+
+
+/**
  * @summary Get global account, post, and subscription metrics
  */
 export const GetAdminOverviewResponse = zod.object({
@@ -377,7 +545,20 @@ export const GetAdminOverviewResponse = zod.object({
   "awaitingApproval": zod.number().int(),
   "scheduled": zod.number().int(),
   "published": zod.number().int(),
-  "failed": zod.number().int()
+  "failed": zod.number().int(),
+  "simulatedSalesUsdCents": zod.number().int(),
+  "paymentsThisMonth": zod.number().int(),
+  "expiringWithin7Days": zod.number().int(),
+  "billingSchemaReady": zod.boolean(),
+  "recentPayments": zod.array(zod.object({
+  "id": zod.string().uuid(),
+  "businessName": zod.string().nullable(),
+  "email": zod.string().nullable(),
+  "plan": zod.string(),
+  "amountUsdCents": zod.number().int(),
+  "status": zod.string(),
+  "createdAt": zod.coerce.date()
+}))
 })
 
 
@@ -495,7 +676,16 @@ export const GetDashboardContentResponse = zod.object({
   "category": zod.string(),
   "topic": zod.string(),
   "objective": zod.string(),
-  "callToAction": zod.string()
+  "callToAction": zod.string(),
+  "caption": zod.string().optional(),
+  "hashtags": zod.array(zod.string()).optional(),
+  "bestTime": zod.enum(['09:00', '13:00', '18:00']).optional(),
+  "scheduledDate": zod.coerce.date().optional(),
+  "contentFormat": zod.enum(['IMAGE', 'VIDEO', 'TEXT']).optional(),
+  "mediaAssetId": zod.string().uuid().nullish(),
+  "mediaUrl": zod.string().nullish(),
+  "mediaType": zod.string().nullish(),
+  "cropTemplate": zod.string().nullish()
 })),
   "createdAt": zod.coerce.date()
 }).nullable(),

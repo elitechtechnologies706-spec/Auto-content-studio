@@ -1,4 +1,4 @@
-import { count, desc, eq } from "drizzle-orm";
+import { and, count, desc, eq, gte, inArray, lte, sum } from "drizzle-orm";
 import { Router, type IRouter } from "express";
 import {
   GetAdminOverviewResponse,
@@ -13,6 +13,7 @@ import {
   activityLogsTable,
   contentPiecesTable,
   db,
+  paymentsTable,
   subscriptionsTable,
   usersTable,
 } from "@workspace/db";
@@ -22,6 +23,60 @@ import { statusAfterLifetimeRevocation } from "../lib/subscription-access";
 
 const router: IRouter = Router();
 const TRIAL_DURATION_MS = 7 * 24 * 60 * 60 * 1000;
+
+function startOfKampalaMonth(now: Date): Date {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Africa/Kampala",
+    year: "numeric",
+    month: "2-digit",
+  }).formatToParts(now);
+  const year = Number(parts.find((part) => part.type === "year")?.value);
+  const month = Number(parts.find((part) => part.type === "month")?.value);
+  return new Date(Date.UTC(year, month - 1, 1) - 3 * 60 * 60 * 1000);
+}
+
+async function readAdminPaymentSummary(now: Date) {
+  try {
+    const monthStart = startOfKampalaMonth(now);
+    const [totals] = await db
+      .select({
+        sales: sum(paymentsTable.amountUsdCents),
+        count: count(),
+      })
+      .from(paymentsTable)
+      .where(and(gte(paymentsTable.createdAt, monthStart), eq(paymentsTable.status, "SIMULATED_SUCCESS")));
+    const payments = await db
+      .select({
+        id: paymentsTable.id,
+        businessName: usersTable.businessName,
+        email: usersTable.email,
+        plan: paymentsTable.plan,
+        amountUsdCents: paymentsTable.amountUsdCents,
+        status: paymentsTable.status,
+        createdAt: paymentsTable.createdAt,
+      })
+      .from(paymentsTable)
+      .innerJoin(usersTable, eq(usersTable.id, paymentsTable.userId))
+      .orderBy(desc(paymentsTable.createdAt))
+      .limit(8);
+    return {
+      billingSchemaReady: true,
+      simulatedSalesUsdCents: Number(totals?.sales ?? 0),
+      paymentsThisMonth: Number(totals?.count ?? 0),
+      recentPayments: payments,
+    };
+  } catch (error) {
+    if (error && typeof error === "object" && "code" in error && (error as { code?: string }).code === "42P01") {
+      return {
+        billingSchemaReady: false,
+        simulatedSalesUsdCents: 0,
+        paymentsThisMonth: 0,
+        recentPayments: [],
+      };
+    }
+    throw error;
+  }
+}
 
 async function requireAdmin(req: Parameters<typeof requireAuthenticatedUser>[0], res: Parameters<typeof requireAuthenticatedUser>[1]) {
   const authUser = await requireAuthenticatedUser(req, res);
@@ -97,6 +152,7 @@ router.get("/admin/overview", async (req, res): Promise<void> => {
     scheduled,
     published,
     failed,
+    expiringWithin7Days,
   ] = await Promise.all([
     db.select({ value: count() }).from(usersTable),
     db.select({ value: count() }).from(subscriptionsTable).where(eq(subscriptionsTable.lifetimeAccess, true)),
@@ -107,7 +163,16 @@ router.get("/admin/overview", async (req, res): Promise<void> => {
     db.select({ value: count() }).from(contentPiecesTable).where(eq(contentPiecesTable.status, "SCHEDULED")),
     db.select({ value: count() }).from(contentPiecesTable).where(eq(contentPiecesTable.status, "PUBLISHED")),
     db.select({ value: count() }).from(contentPiecesTable).where(eq(contentPiecesTable.status, "FAILED")),
+    db.select({ value: count() })
+      .from(subscriptionsTable)
+      .where(and(
+        eq(subscriptionsTable.lifetimeAccess, false),
+        inArray(subscriptionsTable.status, ["active", "paid", "trialing"]),
+        gte(subscriptionsTable.currentPeriodEnd, new Date()),
+        lte(subscriptionsTable.currentPeriodEnd, new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)),
+      )),
   ]);
+  const payments = await readAdminPaymentSummary(new Date());
 
   res.json(
     GetAdminOverviewResponse.parse({
@@ -120,6 +185,11 @@ router.get("/admin/overview", async (req, res): Promise<void> => {
       scheduled: scheduled[0]?.value ?? 0,
       published: published[0]?.value ?? 0,
       failed: failed[0]?.value ?? 0,
+      simulatedSalesUsdCents: payments.simulatedSalesUsdCents,
+      paymentsThisMonth: payments.paymentsThisMonth,
+      expiringWithin7Days: expiringWithin7Days[0]?.value ?? 0,
+      billingSchemaReady: payments.billingSchemaReady,
+      recentPayments: payments.recentPayments,
     }),
   );
 });

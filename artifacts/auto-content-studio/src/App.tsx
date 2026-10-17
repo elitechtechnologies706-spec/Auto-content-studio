@@ -30,9 +30,12 @@ import { AUTH_SESSION_QUERY_KEY, useAuthSession } from '@/lib/auth-session';
 import { requireSupabase } from '@/lib/supabase';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { AdminHub } from '@/features/admin/AdminHub';
+import { BillingPage } from '@/features/billing/BillingPage';
+import { ReferralAttribution } from '@/features/billing/ReferralAttribution';
 import { CampaignsPage } from '@/features/campaigns/CampaignsPage';
 import { MediaLibraryPanel } from '@/features/media/MediaLibraryPanel';
 import { VideoStudioFlow } from '@/features/video/VideoStudioFlow';
+import { VideoStudioTools } from '@/features/video/VideoStudioTools';
 import { MediaEditor } from '@/components/media-editor';
 import { SupportWidget } from '@/features/support/SupportWidget';
 import { Toaster } from '@/components/ui/toaster';
@@ -480,6 +483,7 @@ function WorkspaceTopbar({ profile, workspaceId, exitClientWorkspace, initial }:
     { label: 'Posts', path: '/posts' }, { label: 'Queue', path: '/queue' },
     { label: 'Approvals', path: '/approvals' }, { label: 'Analytics', path: '/analytics' },
     { label: 'Studio', path: '/create' }, { label: 'Video Studio', path: '/video-studio' },
+    { label: 'Billing', path: '/billing' },
     { label: 'Integrations', path: '/integrations' }, { label: 'Campaigns', path: '/campaigns' },
     { label: 'Settings', path: '/settings' }, ...(profile?.isAdmin ? [{ label: 'Admin', path: '/admin' }] : []),
   ];
@@ -674,8 +678,8 @@ function ContentWorkspacePanels({ content }: { content: { data: DashboardContent
       <div className="panel-head"><h2>Content plan</h2><span>{plan ? relativeTime(plan.createdAt) : 'Brand strategy'}</span></div>
       {content.isLoading ? <div className="skeleton" style={{ height: 80 }} /> : content.isError ? <div className="error-state"><span>{errorMessage(content.error, 'The content plan could not be loaded.')}</span><button onClick={() => content.refetch()}>Try again</button></div> : plan ? <>
         <p className="subcopy">{plan.summary}</p>
-        <div className="activity-list">{plan.items.map((item) => <article className="activity-item" key={`${plan.id}-${item.day}`}><span className="activity-icon">{item.day}</span><div className="activity-text"><p><strong>{item.category}</strong> · {item.topic}</p><time>{item.objective} · {item.callToAction}</time></div></article>)}</div>
-      </> : <div className="empty-state"><div><span className="empty-mark"><Sparkles size={16} /></span><strong>No content plan yet.</strong><br />Save your business profile to generate one.</div></div>}
+        <div className="activity-list">{plan.items.map((item) => <article className="activity-item month-plan-item" key={`${plan.id}-${item.day}`}><span className="activity-icon">{item.day}</span><div className="activity-text"><p><strong>{item.category}</strong> · {item.topic}</p>{item.caption && <p className="month-plan-caption">{item.caption}</p>}{item.hashtags?.length ? <p className="month-plan-tags">{item.hashtags.join(' ')}</p> : null}<time>{item.scheduledDate ? `${item.scheduledDate} · ` : ''}${item.bestTime ?? '09:00'} EAT · ${item.contentFormat ?? 'TEXT'} · ${item.objective} · ${item.callToAction}</time></div></article>)}</div>
+      </> : <div className="empty-state"><div><span className="empty-mark"><Sparkles size={16} /></span><strong>No content plan yet.</strong><br />Save your business profile to generate a review-ready 30-day plan.</div></div>}
     </section>
     <section className="panel" style={{ marginTop: 15 }}>
       <div className="panel-head"><h2>Your posts</h2><Link href="/create" className="text-link"><Plus size={12} /> Create</Link></div>
@@ -881,6 +885,7 @@ function SettingsContent() {
   const selectedCount = useMemo(() => form.brandColors.length, [form.brandColors]);
 
   return <Workspace><div className="page-heading"><div><h1>Business profile</h1><p>A few details help Auto Content Studio feel more like your business.</p></div>{profile.data?.isLifetimeMember && <span className="lifetime-member-badge" data-testid="badge-lifetime-member"><ShieldCheck size={13} /> Lifetime member</span>}</div>
+    <div className="settings-billing-link"><div><strong>Subscription, receipts & referrals</strong><span>Review Demo Mode access, checkout history, PDF receipts, and your referral link.</span></div><Link href="/billing" className="btn btn-secondary">Open billing <ChevronRight size={14} /></Link></div>
     {profile.isLoading ? <div className="settings-card"><div className="skeleton" style={{ height: 26, width: '45%', marginBottom: 20 }} /><div className="skeleton" style={{ height: 46, marginBottom: 15 }} /><div className="skeleton" style={{ height: 46 }} /></div> : profile.isError ? <div className="error-state" role="alert"><span>{errorMessage(profile.error, 'We couldn’t load your profile.')}</span><button onClick={() => profile.refetch()} data-testid="button-retry-profile">Try again</button></div> : <div className="settings-layout">
       <form className="settings-card" onSubmit={submit}>
         <h2>The essentials</h2><p className="subcopy">Your details stay in your workspace and help shape a more useful experience.</p>
@@ -1398,6 +1403,7 @@ function CreatePostContent() {
         </div>
       </section>
     </div>}
+    {isVideoStudio && <VideoStudioTools mediaUrl={mediaUrl} mediaType={mediaType} />}
     {mediaEditorOpen && mediaUrl && mediaType && <MediaEditor
       src={mediaUrl}
       mediaType={mediaType}
@@ -1414,7 +1420,7 @@ function CreatePostContent() {
 
 function AppRouter() {
   const [location] = useLocation();
-  return <ErrorBoundary resetKey={location}><Switch>
+  return <><ReferralAttribution /><ErrorBoundary resetKey={location}><Switch>
     <Route path="/" component={Landing} />
     <Route path="/signup"><AuthPage mode="signup" /></Route>
     <Route path="/login"><AuthPage mode="login" /></Route>
@@ -1428,11 +1434,12 @@ function AppRouter() {
     <Route path="/integrations"><Workspace><Phase2Integrations /></Workspace></Route>
     <Route path="/campaigns"><Workspace><CampaignsPage /></Workspace></Route>
     <Route path="/admin"><Workspace><AdminHub /></Workspace></Route>
+    <Route path="/billing"><Workspace><BillingPage /></Workspace></Route>
     <Route path="/create" component={CreatePostContent} />
     <Route path="/video-studio" component={CreatePostContent} />
     <Route path="/settings" component={SettingsContent} />
     <Route component={NotFound} />
-  </Switch></ErrorBoundary>;
+  </Switch></ErrorBoundary></>;
 }
 
 function App() {

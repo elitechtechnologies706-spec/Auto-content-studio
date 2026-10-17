@@ -22,3 +22,4 @@ export * from "./content-plans";
 export * from "./content";
 export * from "./publishing";
 export * from "./quality";
+export * from "./commerce";

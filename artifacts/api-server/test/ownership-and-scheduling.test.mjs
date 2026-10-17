@@ -35,7 +35,7 @@ function makeTable(name, fields) {
 
 const tables = {
   usersTable: makeTable("users", [
-    "id", "userId", "businessName", "platforms", "defaultSocialAccountIds",
+    "id", "userId", "email", "businessName", "platforms", "defaultSocialAccountIds",
     "whatsappNumber", "phone", "location", "logoUrl", "brandColors", "updatedAt",
   ]),
   brandProfilesTable: makeTable("brand_profiles", [
@@ -48,10 +48,14 @@ const tables = {
     "originalMediaUrl", "thumbnailUrl", "aiAnalysis", "websiteLink", "scheduledAt",
     "publishedAt", "createdAt", "updatedAt",
   ]),
+  contentVariantsTable: makeTable("content_variants", [
+    "id", "userId", "contentPieceId", "variantNumber", "caption", "imageUrl",
+    "cropTemplate", "qualityStatus", "createdAt",
+  ]),
   clientsTable: makeTable("clients", ["id", "userId", "name", "createdAt"]),
   campaignsTable: makeTable("campaigns", ["id", "userId", "name", "objective", "status"]),
   mediaAssetsTable: makeTable("media_assets", [
-    "id", "userId", "objectPath", "metadata", "usedCount", "lastUsedAt", "updatedAt",
+    "id", "userId", "objectPath", "publicUrl", "mediaType", "metadata", "usedCount", "lastUsedAt", "updatedAt",
   ]),
   subscriptionsTable: makeTable("subscriptions", [
     "id", "userId", "status", "plan", "demosUsed", "demoUnlocked", "lifetimeAccess",
@@ -92,6 +96,9 @@ function matches(row, condition) {
     const leftValue = left instanceof Date ? left.getTime() : Number(left);
     const rightValue = right instanceof Date ? right.getTime() : Number(right);
     return condition.op === "lt" ? leftValue < rightValue : leftValue > rightValue;
+  }
+  if (condition.op === "gte") {
+    return row[condition.column.name] >= condition.value;
   }
   if (condition.op === "lte") {
     return new Date(row[condition.column.name]).getTime() <= new Date(condition.value).getTime();
@@ -238,6 +245,7 @@ mock.module(import.meta.resolve("drizzle-orm"), {
   namedExports: {
     eq,
     and,
+    count: () => ({ name: "count" }),
     inArray,
     asc: (column) => column,
     desc: (column) => column,
@@ -524,12 +532,15 @@ test("profile edits and generated brand plans only affect the authenticated busi
   assert.equal(foreignAddressAttempt.status, 404);
   assert.equal(rows.users.find((user) => user.id === otherId).businessName, "Other Business");
 
-  const planItems = Array.from({ length: 7 }, (_, index) => ({
+  const planItems = Array.from({ length: 30 }, (_, index) => ({
     day: index + 1,
     category: "Education",
     topic: `Practical business tip ${index + 1}`,
     objective: "Help local customers make an informed choice.",
     callToAction: "Ask us for more details.",
+    caption: `Owner Business shares a practical tip for local customers. Message us to learn more about option ${index + 1}.`,
+    hashtags: ["#KampalaBusiness", "#ShopLocal", "#SmallBusiness", "#CustomerCare", "#BusinessTips"],
+    bestTime: ["09:00", "13:00", "18:00"][index % 3],
   }));
   structuredGenerationResult = {
     configured: true,
@@ -542,8 +553,8 @@ test("profile edits and generated brand plans only affect the authenticated busi
         guardrails: ["Do not invent product claims."],
       },
       plan: {
-        title: "Owner's seven-day plan",
-        summary: "A practical week of content for the owner business.",
+        title: "Owner's 30-day plan",
+        summary: "A practical month of content for the owner business.",
         items: planItems,
       },
     },
@@ -580,8 +591,11 @@ test("profile edits and generated brand plans only affect the authenticated busi
 
   const ownerPlans = rows.content_plans.filter((plan) => plan.userId === ownerId);
   assert.equal(ownerPlans.length, 1);
-  assert.equal(ownerPlans[0].title, "Owner's seven-day plan");
-  assert.deepEqual(ownerPlans[0].items, planItems);
+  assert.equal(ownerPlans[0].title, "Owner Business Updated — 30-Day Content Plan");
+  assert.equal(ownerPlans[0].items.length, 30);
+  assert.equal(ownerPlans[0].items[0].topic, planItems[0].topic);
+  assert.ok(ownerPlans[0].items[0].hashtags.length >= 5);
+  assert.ok(["09:00", "13:00", "18:00"].includes(ownerPlans[0].items[0].bestTime));
   assert.equal(rows.content_plans.find((plan) => plan.userId === otherId).title, "Other business plan");
   assert.equal(rows.content_plans.length, 2);
 

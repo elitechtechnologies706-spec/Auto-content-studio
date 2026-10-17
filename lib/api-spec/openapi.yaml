@@ -303,6 +303,182 @@ paths:
           description: Campaign name or objective is invalid
         "401":
           description: Authentication required
+  /billing/summary:
+    get:
+      operationId: getBillingSummary
+      tags: [billing]
+      summary: Get the authenticated user's subscription and demo checkout options
+      responses:
+        "200":
+          description: Current billing state
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BillingSummary"
+        "401":
+          description: Authentication required
+  /billing/demo-checkout:
+    post:
+      operationId: createDemoCheckout
+      tags: [billing]
+      summary: Simulate a plan checkout without charging money
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DemoCheckoutInput"
+      responses:
+        "200":
+          description: Simulated checkout and 30-day access
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DemoCheckoutResponse"
+        "400":
+          description: Invalid plan or inactive account
+        "401":
+          description: Authentication required
+  /billing/history:
+    get:
+      operationId: listBillingHistory
+      tags: [billing]
+      summary: List the authenticated user's receipts and payment history
+      responses:
+        "200":
+          description: Payments owned by the authenticated user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BillingHistoryResponse"
+        "401":
+          description: Authentication required
+  /billing/history/{paymentId}/receipt:
+    get:
+      operationId: downloadPaymentReceipt
+      tags: [billing]
+      summary: Download an owned payment receipt as PDF
+      parameters:
+        - in: path
+          name: paymentId
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Receipt PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        "401":
+          description: Authentication required
+        "403":
+          description: Receipt belongs to another user
+  /referrals/summary:
+    get:
+      operationId: getReferralSummary
+      tags: [referrals]
+      summary: Get the authenticated user's referral code and rewards
+      responses:
+        "200":
+          description: Referral summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReferralSummary"
+        "401":
+          description: Authentication required
+  /referrals/claim:
+    post:
+      operationId: claimReferral
+      tags: [referrals]
+      summary: Attach a signup referral code to the authenticated user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReferralClaimInput"
+      responses:
+        "200":
+          description: Referral claim result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReferralClaimResponse"
+        "400":
+          description: Invalid, duplicate, or self-referral code
+        "401":
+          description: Authentication required
+  /video/voiceover:
+    post:
+      operationId: createVideoVoiceover
+      tags: [video]
+      summary: Add a free Edge TTS voiceover and optional original ambient music
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VideoVoiceoverInput"
+      responses:
+        "200":
+          description: Private processed video
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VideoProcessResponse"
+        "400":
+          description: Invalid media or unsupported voice
+        "401":
+          description: Authentication required
+  /video/cut:
+    post:
+      operationId: cutVideoIntoClips
+      tags: [video]
+      summary: Cut an owned long video into private 15, 30, or 60 second clips
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VideoCutInput"
+      responses:
+        "200":
+          description: Generated private clips
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VideoCutResponse"
+        "400":
+          description: Invalid media or segment length
+        "401":
+          description: Authentication required
+  /video/image-motion:
+    post:
+      operationId: createImageMotionVideo
+      tags: [video]
+      summary: Create a 30-second image-motion video with a persistent brand mark
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ImageMotionInput"
+      responses:
+        "200":
+          description: Private branded 30-second motion video
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImageMotionResponse"
+        "400":
+          description: Select between one and five owned image assets
+        "401":
+          description: Authentication required
   /admin/overview:
     get:
       operationId: getAdminOverview
@@ -1170,6 +1346,34 @@ components:
           type: string
         callToAction:
           type: string
+        caption:
+          type: string
+        hashtags:
+          type: array
+          items:
+            type: string
+        bestTime:
+          type: string
+          enum: ["09:00", "13:00", "18:00"]
+        scheduledDate:
+          type: string
+          format: date
+        contentFormat:
+          type: string
+          enum: [IMAGE, VIDEO, TEXT]
+        mediaAssetId:
+          type: string
+          format: uuid
+          nullable: true
+        mediaUrl:
+          type: string
+          nullable: true
+        mediaType:
+          type: string
+          nullable: true
+        cropTemplate:
+          type: string
+          nullable: true
       required: [day, category, topic, objective, callToAction]
     ContentPlan:
       type: object
@@ -1345,6 +1549,228 @@ components:
           items:
             $ref: "#/components/schemas/AdminClient"
       required: [clients]
+    BillingPlanOption:
+      type: object
+      properties:
+        plan:
+          type: string
+          enum: [STARTER, GROWTH, PRO]
+        name:
+          type: string
+        amountUsdCents:
+          type: integer
+        monthlyPostLimit:
+          type: integer
+        unlimited:
+          type: boolean
+      required: [plan, name, amountUsdCents, monthlyPostLimit, unlimited]
+    BillingSubscription:
+      type: object
+      properties:
+        plan:
+          type: ["string", "null"]
+          enum: [STARTER, GROWTH, PRO, null]
+        status:
+          type: string
+        paidUntil:
+          type: ["string", "null"]
+          format: date-time
+        demoUnlocked:
+          type: boolean
+        lifetimeAccess:
+          type: boolean
+        priceUsdCents:
+          type: ["integer", "null"]
+      required: [plan, status, paidUntil, demoUnlocked, lifetimeAccess, priceUsdCents]
+    BillingSummary:
+      type: object
+      properties:
+        subscription:
+          $ref: "#/components/schemas/BillingSubscription"
+        plans:
+          type: array
+          items:
+            $ref: "#/components/schemas/BillingPlanOption"
+        demoMode:
+          type: boolean
+      required: [subscription, plans, demoMode]
+    DemoCheckoutInput:
+      type: object
+      properties:
+        plan:
+          type: string
+          enum: [STARTER, GROWTH, PRO]
+      required: [plan]
+    PaymentItem:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        plan:
+          type: string
+          enum: [STARTER, GROWTH, PRO]
+        amountUsdCents:
+          type: integer
+        currency:
+          type: string
+        status:
+          type: string
+        paymentMethod:
+          type: string
+        paidUntil:
+          type: ["string", "null"]
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+      required: [id, plan, amountUsdCents, currency, status, paymentMethod, paidUntil, createdAt]
+    DemoCheckoutResponse:
+      type: object
+      properties:
+        payment:
+          $ref: "#/components/schemas/PaymentItem"
+        subscription:
+          $ref: "#/components/schemas/BillingSubscription"
+        demoMode:
+          type: boolean
+      required: [payment, subscription, demoMode]
+    BillingHistoryResponse:
+      type: object
+      properties:
+        payments:
+          type: array
+          items:
+            $ref: "#/components/schemas/PaymentItem"
+      required: [payments]
+    ReferralSummary:
+      type: object
+      properties:
+        code:
+          type: string
+        totalReferrals:
+          type: integer
+        rewardedReferrals:
+          type: integer
+        pendingReferrals:
+          type: integer
+      required: [code, totalReferrals, rewardedReferrals, pendingReferrals]
+    ReferralClaimInput:
+      type: object
+      properties:
+        code:
+          type: string
+          minLength: 4
+          maxLength: 40
+      required: [code]
+    ReferralClaimResponse:
+      type: object
+      properties:
+        claimed:
+          type: boolean
+        message:
+          type: string
+      required: [claimed, message]
+    VideoVoiceoverInput:
+      type: object
+      properties:
+        mediaUrl:
+          type: string
+        text:
+          type: string
+          minLength: 1
+          maxLength: 3000
+        voice:
+          type: string
+          enum: [en-KE-AsiliaNeural, en-KE-ChilembaNeural, sw-KE-ZuriNeural, sw-KE-RafikiNeural]
+        addMusic:
+          type: boolean
+      required: [mediaUrl, text, voice, addMusic]
+    VideoProcessResponse:
+      type: object
+      properties:
+        mediaUrl:
+          type: string
+        mediaType:
+          type: string
+        voice:
+          type: string
+        musicAdded:
+          type: boolean
+        durationSeconds:
+          type: number
+      required: [mediaUrl, mediaType, voice, musicAdded, durationSeconds]
+    VideoCutInput:
+      type: object
+      properties:
+        mediaUrl:
+          type: string
+        segmentSeconds:
+          type: integer
+          enum: [15, 30, 60]
+      required: [mediaUrl, segmentSeconds]
+    VideoClip:
+      type: object
+      properties:
+        mediaUrl:
+          type: string
+        startSeconds:
+          type: number
+        durationSeconds:
+          type: number
+      required: [mediaUrl, startSeconds, durationSeconds]
+    VideoCutResponse:
+      type: object
+      properties:
+        clips:
+          type: array
+          items:
+            $ref: "#/components/schemas/VideoClip"
+      required: [clips]
+    ImageMotionInput:
+      type: object
+      properties:
+        mediaAssetIds:
+          type: array
+          minItems: 1
+          maxItems: 5
+          items:
+            type: string
+            format: uuid
+      required: [mediaAssetIds]
+    ImageMotionResponse:
+      type: object
+      properties:
+        mediaUrl:
+          type: string
+        mediaType:
+          type: string
+        durationSeconds:
+          type: integer
+        watermarkType:
+          type: string
+          enum: [logo, business_name]
+      required: [mediaUrl, mediaType, durationSeconds, watermarkType]
+    AdminRecentPayment:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        businessName:
+          type: ["string", "null"]
+        email:
+          type: ["string", "null"]
+        plan:
+          type: string
+        amountUsdCents:
+          type: integer
+        status:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+      required: [id, businessName, email, plan, amountUsdCents, status, createdAt]
     AdminOverview:
       type: object
       properties:
@@ -1366,7 +1792,19 @@ components:
           type: integer
         failed:
           type: integer
-      required: [accounts, lifetimeMembers, demoAccounts, totalPosts, drafts, awaitingApproval, scheduled, published, failed]
+        simulatedSalesUsdCents:
+          type: integer
+        paymentsThisMonth:
+          type: integer
+        expiringWithin7Days:
+          type: integer
+        billingSchemaReady:
+          type: boolean
+        recentPayments:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminRecentPayment"
+      required: [accounts, lifetimeMembers, demoAccounts, totalPosts, drafts, awaitingApproval, scheduled, published, failed, simulatedSalesUsdCents, paymentsThisMonth, expiringWithin7Days, billingSchemaReady, recentPayments]
     AdminActivityItem:
       type: object
       properties:

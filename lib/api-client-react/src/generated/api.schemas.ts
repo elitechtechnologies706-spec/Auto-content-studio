@@ -342,12 +342,39 @@ export interface PostStatusUpdate {
   socialAccountIds?: string[];
 }
 
+export type ContentPlanItemBestTime = typeof ContentPlanItemBestTime[keyof typeof ContentPlanItemBestTime];
+
+
+export const ContentPlanItemBestTime = {
+  '09:00': '09:00',
+  '13:00': '13:00',
+  '18:00': '18:00',
+} as const;
+
+export type ContentPlanItemContentFormat = typeof ContentPlanItemContentFormat[keyof typeof ContentPlanItemContentFormat];
+
+
+export const ContentPlanItemContentFormat = {
+  IMAGE: 'IMAGE',
+  VIDEO: 'VIDEO',
+  TEXT: 'TEXT',
+} as const;
+
 export interface ContentPlanItem {
   day: number;
   category: string;
   topic: string;
   objective: string;
   callToAction: string;
+  caption?: string;
+  hashtags?: string[];
+  bestTime?: ContentPlanItemBestTime;
+  scheduledDate?: string;
+  contentFormat?: ContentPlanItemContentFormat;
+  mediaAssetId?: string | null;
+  mediaUrl?: string | null;
+  mediaType?: string | null;
+  cropTemplate?: string | null;
 }
 
 export interface ContentPlan {
@@ -473,6 +500,205 @@ export interface AdminClientsResponse {
   clients: AdminClient[];
 }
 
+export type BillingPlanOptionPlan = typeof BillingPlanOptionPlan[keyof typeof BillingPlanOptionPlan];
+
+
+export const BillingPlanOptionPlan = {
+  STARTER: 'STARTER',
+  GROWTH: 'GROWTH',
+  PRO: 'PRO',
+} as const;
+
+export interface BillingPlanOption {
+  plan: BillingPlanOptionPlan;
+  name: string;
+  amountUsdCents: number;
+  monthlyPostLimit: number;
+  unlimited: boolean;
+}
+
+/**
+ * @nullable
+ */
+export type BillingSubscriptionPlan = typeof BillingSubscriptionPlan[keyof typeof BillingSubscriptionPlan] | null;
+
+
+export const BillingSubscriptionPlan = {
+  STARTER: 'STARTER',
+  GROWTH: 'GROWTH',
+  PRO: 'PRO',
+} as const;
+
+export interface BillingSubscription {
+  /** @nullable */
+  plan: BillingSubscriptionPlan;
+  status: string;
+  /** @nullable */
+  paidUntil: string | null;
+  demoUnlocked: boolean;
+  lifetimeAccess: boolean;
+  /** @nullable */
+  priceUsdCents: number | null;
+}
+
+export interface BillingSummary {
+  subscription: BillingSubscription;
+  plans: BillingPlanOption[];
+  demoMode: boolean;
+}
+
+export type DemoCheckoutInputPlan = typeof DemoCheckoutInputPlan[keyof typeof DemoCheckoutInputPlan];
+
+
+export const DemoCheckoutInputPlan = {
+  STARTER: 'STARTER',
+  GROWTH: 'GROWTH',
+  PRO: 'PRO',
+} as const;
+
+export interface DemoCheckoutInput {
+  plan: DemoCheckoutInputPlan;
+}
+
+export type PaymentItemPlan = typeof PaymentItemPlan[keyof typeof PaymentItemPlan];
+
+
+export const PaymentItemPlan = {
+  STARTER: 'STARTER',
+  GROWTH: 'GROWTH',
+  PRO: 'PRO',
+} as const;
+
+export interface PaymentItem {
+  id: string;
+  plan: PaymentItemPlan;
+  amountUsdCents: number;
+  currency: string;
+  status: string;
+  paymentMethod: string;
+  /** @nullable */
+  paidUntil: string | null;
+  createdAt: string;
+}
+
+export interface DemoCheckoutResponse {
+  payment: PaymentItem;
+  subscription: BillingSubscription;
+  demoMode: boolean;
+}
+
+export interface BillingHistoryResponse {
+  payments: PaymentItem[];
+}
+
+export interface ReferralSummary {
+  code: string;
+  totalReferrals: number;
+  rewardedReferrals: number;
+  pendingReferrals: number;
+}
+
+export interface ReferralClaimInput {
+  /**
+     * @minLength 4
+     * @maxLength 40
+     */
+  code: string;
+}
+
+export interface ReferralClaimResponse {
+  claimed: boolean;
+  message: string;
+}
+
+export type VideoVoiceoverInputVoice = typeof VideoVoiceoverInputVoice[keyof typeof VideoVoiceoverInputVoice];
+
+
+export const VideoVoiceoverInputVoice = {
+  'en-KE-AsiliaNeural': 'en-KE-AsiliaNeural',
+  'en-KE-ChilembaNeural': 'en-KE-ChilembaNeural',
+  'sw-KE-ZuriNeural': 'sw-KE-ZuriNeural',
+  'sw-KE-RafikiNeural': 'sw-KE-RafikiNeural',
+} as const;
+
+export interface VideoVoiceoverInput {
+  mediaUrl: string;
+  /**
+     * @minLength 1
+     * @maxLength 3000
+     */
+  text: string;
+  voice: VideoVoiceoverInputVoice;
+  addMusic: boolean;
+}
+
+export interface VideoProcessResponse {
+  mediaUrl: string;
+  mediaType: string;
+  voice: string;
+  musicAdded: boolean;
+  durationSeconds: number;
+}
+
+export type VideoCutInputSegmentSeconds = typeof VideoCutInputSegmentSeconds[keyof typeof VideoCutInputSegmentSeconds];
+
+
+export const VideoCutInputSegmentSeconds = {
+  NUMBER_15: 15,
+  NUMBER_30: 30,
+  NUMBER_60: 60,
+} as const;
+
+export interface VideoCutInput {
+  mediaUrl: string;
+  segmentSeconds: VideoCutInputSegmentSeconds;
+}
+
+export interface VideoClip {
+  mediaUrl: string;
+  startSeconds: number;
+  durationSeconds: number;
+}
+
+export interface VideoCutResponse {
+  clips: VideoClip[];
+}
+
+export interface ImageMotionInput {
+  /**
+     * @minItems 1
+     * @maxItems 5
+     */
+  mediaAssetIds: string[];
+}
+
+export type ImageMotionResponseWatermarkType = typeof ImageMotionResponseWatermarkType[keyof typeof ImageMotionResponseWatermarkType];
+
+
+export const ImageMotionResponseWatermarkType = {
+  logo: 'logo',
+  business_name: 'business_name',
+} as const;
+
+export interface ImageMotionResponse {
+  mediaUrl: string;
+  mediaType: string;
+  durationSeconds: number;
+  watermarkType: ImageMotionResponseWatermarkType;
+}
+
+export interface AdminRecentPayment {
+  id: string;
+  /** @nullable */
+  businessName: string | null;
+  /** @nullable */
+  email: string | null;
+  plan: string;
+  amountUsdCents: number;
+  status: string;
+  createdAt: string;
+}
+
 export interface AdminOverview {
   accounts: number;
   lifetimeMembers: number;
@@ -483,6 +709,11 @@ export interface AdminOverview {
   scheduled: number;
   published: number;
   failed: number;
+  simulatedSalesUsdCents: number;
+  paymentsThisMonth: number;
+  expiringWithin7Days: number;
+  billingSchemaReady: boolean;
+  recentPayments: AdminRecentPayment[];
 }
 
 export interface AdminActivityItem {

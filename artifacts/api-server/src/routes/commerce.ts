@@ -1,0 +1,429 @@
+import { randomBytes } from "node:crypto";
+import { and, count, desc, eq } from "drizzle-orm";
+import { Router, type IRouter } from "express";
+import { z } from "zod/v4";
+import {
+  activityLogsTable,
+  db,
+  paymentsTable,
+  referralCodesTable,
+  referralsTable,
+  subscriptionsTable,
+  usersTable,
+} from "@workspace/db";
+import { requireAuthenticatedUser } from "../lib/supabase-auth";
+
+const router: IRouter = Router();
+const PLAN_OPTIONS = {
+  STARTER: { name: "Basic", amountUsdCents: 2500, monthlyPostLimit: 15, unlimited: false },
+  GROWTH: { name: "Gold", amountUsdCents: 4900, monthlyPostLimit: 30, unlimited: false },
+  PRO: { name: "Platinum", amountUsdCents: 8900, monthlyPostLimit: 30, unlimited: true },
+} as const;
+const checkoutSchema = z.object({ plan: z.enum(["STARTER", "GROWTH", "PRO"]) });
+const claimSchema = z.object({ code: z.string().trim().min(4).max(40) });
+
+function isMissingCommerceSchema(error: unknown): boolean {
+  return Boolean(
+    error &&
+      typeof error === "object" &&
+      "code" in error &&
+      (error as { code?: string }).code === "42P01",
+  );
+}
+
+function missingSchema(res: Parameters<IRouter["get"]>[1] extends never ? never : any): void {
+  res.status(503).json({
+    error: "Billing and referral tables are not installed in Supabase yet. Apply the included demo billing migration, then retry.",
+    code: "COMMERCE_SCHEMA_REQUIRED",
+  });
+}
+
+function pdfEscape(value: string): string {
+  return value
+    .replace(/[^\x20-\x7e]/g, "?")
+    .replaceAll("\\", "\\\\")
+    .replaceAll("(", "\\(")
+    .replaceAll(")", "\\)");
+}
+
+function createReceiptPdf(lines: string[]): Buffer {
+  const textCommands = lines
+    .map((line, index) => `${index === 0 ? "" : "0 -24 Td "}/F1 ${index === 0 ? 18 : 11} Tf (${pdfEscape(line)}) Tj`)
+    .join("\n");
+  const stream = `BT\n50 760 Td\n${textCommands}\nET`;
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    `<< /Length ${Buffer.byteLength(stream, "ascii")} >>\nstream\n${stream}\nendstream`,
+  ];
+  let pdf = "%PDF-1.4\n";
+  const offsets = [0];
+  objects.forEach((object, index) => {
+    offsets.push(Buffer.byteLength(pdf, "ascii"));
+    pdf += `${index + 1} 0 obj\n${object}\nendobj\n`;
+  });
+  const xrefOffset = Buffer.byteLength(pdf, "ascii");
+  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  for (const offset of offsets.slice(1)) {
+    pdf += `${String(offset).padStart(10, "0")} 00000 n \n`;
+  }
+  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`;
+  return Buffer.from(pdf, "ascii");
+}
+
+async function grantReferralReward(tx: Parameters<Parameters<typeof db.transaction>[0]>[0], referredUserId: string, now: Date): Promise<void> {
+  const [referral] = await tx
+    .select()
+    .from(referralsTable)
+    .where(and(eq(referralsTable.referredUserId, referredUserId), eq(referralsTable.status, "pending")))
+    .limit(1);
+  if (!referral) return;
+
+  const [referrerSubscription] = await tx
+    .select()
+    .from(subscriptionsTable)
+    .where(eq(subscriptionsTable.userId, referral.referrerUserId))
+    .limit(1);
+  if (referrerSubscription?.lifetimeAccess) {
+    await tx
+      .update(referralsTable)
+      .set({ status: "rewarded", rewardGrantedAt: now })
+      .where(eq(referralsTable.id, referral.id));
+    return;
+  }
+  const currentEnd = referrerSubscription?.currentPeriodEnd;
+  const startsAt = currentEnd && currentEnd > now ? currentEnd : now;
+  const rewardEnd = new Date(startsAt.getTime() + referral.rewardMonths * 30 * 24 * 60 * 60 * 1000);
+  if (referrerSubscription) {
+    await tx
+      .update(subscriptionsTable)
+      .set({
+        plan: "PRO",
+        status: "active",
+        priceUsdCents: 0,
+        demoUnlocked: true,
+        currentPeriodStart: currentEnd && currentEnd > now ? referrerSubscription.currentPeriodStart : now,
+        currentPeriodEnd: rewardEnd,
+      })
+      .where(eq(subscriptionsTable.userId, referral.referrerUserId));
+  } else {
+    await tx.insert(subscriptionsTable).values({
+      userId: referral.referrerUserId,
+      plan: "PRO",
+      status: "active",
+      priceUsdCents: 0,
+      demoUnlocked: true,
+      currentPeriodStart: now,
+      currentPeriodEnd: rewardEnd,
+    });
+  }
+  await tx
+    .update(referralsTable)
+    .set({ status: "rewarded", rewardGrantedAt: now })
+    .where(eq(referralsTable.id, referral.id));
+}
+
+router.get("/billing/summary", async (req, res): Promise<void> => {
+  const authUser = await requireAuthenticatedUser(req, res);
+  if (!authUser) return;
+  const [subscription] = await db
+    .select()
+    .from(subscriptionsTable)
+    .where(eq(subscriptionsTable.userId, authUser.id))
+    .limit(1);
+  res.json({
+    subscription: {
+      plan: subscription?.plan ?? null,
+      status: subscription?.status ?? "missing",
+      paidUntil: subscription?.currentPeriodEnd?.toISOString() ?? null,
+      demoUnlocked: subscription?.demoUnlocked ?? false,
+      lifetimeAccess: subscription?.lifetimeAccess ?? false,
+      priceUsdCents: subscription?.priceUsdCents ?? null,
+    },
+    plans: Object.entries(PLAN_OPTIONS).map(([plan, details]) => ({ plan, ...details })),
+    demoMode: true,
+  });
+});
+
+router.post("/billing/demo-checkout", async (req, res): Promise<void> => {
+  const authUser = await requireAuthenticatedUser(req, res);
+  if (!authUser) return;
+  const parsed = checkoutSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Choose one of the listed monthly plans." });
+    return;
+  }
+
+  const now = new Date();
+  try {
+    const result = await db.transaction(async (tx) => {
+      const [existing] = await tx
+        .select()
+        .from(subscriptionsTable)
+        .where(eq(subscriptionsTable.userId, authUser.id))
+        .limit(1);
+      if (existing?.lifetimeAccess || (authUser.isAdmin && authUser.actorId === authUser.id)) {
+        return { lifetime: true as const };
+      }
+      const details = PLAN_OPTIONS[parsed.data.plan];
+      const currentEnd = existing?.currentPeriodEnd;
+      const startAt = currentEnd && currentEnd > now ? currentEnd : now;
+      const paidUntil = new Date(startAt.getTime() + 30 * 24 * 60 * 60 * 1000);
+      const subscriptionValues = {
+        plan: parsed.data.plan,
+        status: "active",
+        priceUsdCents: details.amountUsdCents,
+        demoUnlocked: true,
+        currentPeriodStart: currentEnd && currentEnd > now ? existing?.currentPeriodStart ?? now : now,
+        currentPeriodEnd: paidUntil,
+        updatedAt: now,
+      };
+      const [subscription] = existing
+        ? await tx.update(subscriptionsTable).set(subscriptionValues).where(eq(subscriptionsTable.userId, authUser.id)).returning()
+        : await tx.insert(subscriptionsTable).values({ ...subscriptionValues, userId: authUser.id }).returning();
+      if (!subscription) throw new Error("Subscription could not be updated.");
+      const [payment] = await tx
+        .insert(paymentsTable)
+        .values({
+          userId: authUser.id,
+          plan: parsed.data.plan,
+          amountUsdCents: details.amountUsdCents,
+          currency: "USD",
+          status: "SIMULATED_SUCCESS",
+          paymentMethod: "DEMO_MODE",
+          paidUntil,
+          metadata: { notice: "No money was charged; this is a test-mode checkout." },
+        })
+        .returning();
+      if (!payment) throw new Error("Demo payment history could not be saved.");
+      await grantReferralReward(tx, authUser.id, now);
+      await tx.insert(activityLogsTable).values({
+        userId: authUser.id,
+        action: "demo_checkout_completed",
+        message: `Demo-mode checkout selected ${details.name}; no real payment was collected.`,
+      });
+      return { subscription, payment, lifetime: false as const };
+    });
+    if (result.lifetime) {
+      res.status(400).json({ error: "Lifetime and administrator accounts do not need checkout." });
+      return;
+    }
+    res.json({
+      payment: {
+        id: result.payment.id,
+        plan: result.payment.plan,
+        amountUsdCents: result.payment.amountUsdCents,
+        currency: result.payment.currency,
+        status: result.payment.status,
+        paymentMethod: result.payment.paymentMethod,
+        paidUntil: result.payment.paidUntil?.toISOString() ?? null,
+        createdAt: result.payment.createdAt.toISOString(),
+      },
+      subscription: {
+        plan: result.subscription.plan,
+        status: result.subscription.status,
+        paidUntil: result.subscription.currentPeriodEnd?.toISOString() ?? null,
+        demoUnlocked: result.subscription.demoUnlocked,
+        lifetimeAccess: result.subscription.lifetimeAccess,
+        priceUsdCents: result.subscription.priceUsdCents,
+      },
+      demoMode: true,
+    });
+  } catch (error) {
+    if (isMissingCommerceSchema(error)) {
+      missingSchema(res);
+      return;
+    }
+    req.log.error({ err: error, userId: authUser.id }, "Demo checkout could not be saved");
+    res.status(500).json({ error: "Demo checkout could not be saved. No external payment was attempted." });
+  }
+});
+
+router.get("/billing/history", async (req, res): Promise<void> => {
+  const authUser = await requireAuthenticatedUser(req, res);
+  if (!authUser) return;
+  try {
+    const payments = await db
+      .select()
+      .from(paymentsTable)
+      .where(eq(paymentsTable.userId, authUser.id))
+      .orderBy(desc(paymentsTable.createdAt))
+      .limit(100);
+    res.json({
+      payments: payments.map((payment) => ({
+        id: payment.id,
+        plan: payment.plan,
+        amountUsdCents: payment.amountUsdCents,
+        currency: payment.currency,
+        status: payment.status,
+        paymentMethod: payment.paymentMethod,
+        paidUntil: payment.paidUntil?.toISOString() ?? null,
+        createdAt: payment.createdAt.toISOString(),
+      })),
+    });
+  } catch (error) {
+    if (isMissingCommerceSchema(error)) {
+      missingSchema(res);
+      return;
+    }
+    throw error;
+  }
+});
+
+router.get("/billing/history/:paymentId/receipt", async (req, res): Promise<void> => {
+  const authUser = await requireAuthenticatedUser(req, res);
+  if (!authUser) return;
+  const id = z.string().uuid().safeParse(req.params.paymentId);
+  if (!id.success) {
+    res.status(400).json({ error: "Receipt ID is invalid." });
+    return;
+  }
+  try {
+    const [payment] = await db
+      .select({
+        id: paymentsTable.id,
+        userId: paymentsTable.userId,
+        plan: paymentsTable.plan,
+        amountUsdCents: paymentsTable.amountUsdCents,
+        currency: paymentsTable.currency,
+        status: paymentsTable.status,
+        paymentMethod: paymentsTable.paymentMethod,
+        paidUntil: paymentsTable.paidUntil,
+        createdAt: paymentsTable.createdAt,
+      })
+      .from(paymentsTable)
+      .where(eq(paymentsTable.id, id.data))
+      .limit(1);
+    if (!payment) {
+      res.status(404).json({ error: "Receipt not found." });
+      return;
+    }
+    if (payment.userId !== authUser.id) {
+      res.status(403).json({ error: "This receipt belongs to another account." });
+      return;
+    }
+    const planName = PLAN_OPTIONS[payment.plan].name;
+    const receipt = createReceiptPdf([
+      "Auto Content Studio — Demo Mode Receipt",
+      "",
+      `Receipt ID: ${payment.id}`,
+      `Plan: ${planName} (${payment.plan})`,
+      `Amount: ${(payment.amountUsdCents / 100).toFixed(2)} ${payment.currency}`,
+      `Status: ${payment.status}`,
+      `Method: ${payment.paymentMethod}`,
+      `Recorded: ${payment.createdAt.toISOString()}`,
+      `Access until: ${payment.paidUntil?.toISOString() ?? "Not applicable"}`,
+      "",
+      "No real payment was collected. This receipt records a simulated checkout.",
+    ]);
+    res
+      .status(200)
+      .setHeader("content-type", "application/pdf")
+      .setHeader("content-disposition", `attachment; filename="receipt-${payment.id}.pdf"`)
+      .send(receipt);
+  } catch (error) {
+    if (isMissingCommerceSchema(error)) {
+      missingSchema(res);
+      return;
+    }
+    throw error;
+  }
+});
+
+router.get("/referrals/summary", async (req, res): Promise<void> => {
+  const authUser = await requireAuthenticatedUser(req, res);
+  if (!authUser) return;
+  try {
+    let [codeRow] = await db
+      .select()
+      .from(referralCodesTable)
+      .where(eq(referralCodesTable.userId, authUser.id))
+      .limit(1);
+    if (!codeRow) {
+      const code = randomBytes(6).toString("hex").toUpperCase();
+      await db.insert(referralCodesTable).values({ userId: authUser.id, code }).onConflictDoNothing();
+      [codeRow] = await db
+        .select()
+        .from(referralCodesTable)
+        .where(eq(referralCodesTable.userId, authUser.id))
+        .limit(1);
+    }
+    if (!codeRow) throw new Error("Referral code could not be created.");
+    const [totals] = await db
+      .select({
+        total: count(),
+      })
+      .from(referralsTable)
+      .where(eq(referralsTable.referrerUserId, authUser.id));
+    const [rewarded] = await db
+      .select({ value: count() })
+      .from(referralsTable)
+      .where(and(eq(referralsTable.referrerUserId, authUser.id), eq(referralsTable.status, "rewarded")));
+    const total = Number(totals?.total ?? 0);
+    const rewardedTotal = Number(rewarded?.value ?? 0);
+    res.json({
+      code: codeRow.code,
+      totalReferrals: total,
+      rewardedReferrals: rewardedTotal,
+      pendingReferrals: Math.max(0, total - rewardedTotal),
+    });
+  } catch (error) {
+    if (isMissingCommerceSchema(error)) {
+      missingSchema(res);
+      return;
+    }
+    throw error;
+  }
+});
+
+router.post("/referrals/claim", async (req, res): Promise<void> => {
+  const authUser = await requireAuthenticatedUser(req, res);
+  if (!authUser) return;
+  const parsed = claimSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Referral code is invalid." });
+    return;
+  }
+  try {
+    const [code] = await db
+      .select()
+      .from(referralCodesTable)
+      .where(eq(referralCodesTable.code, parsed.data.code.toUpperCase()))
+      .limit(1);
+    if (!code) {
+      res.status(400).json({ error: "Referral code was not found." });
+      return;
+    }
+    if (code.userId === authUser.id) {
+      res.status(400).json({ error: "You cannot refer your own account." });
+      return;
+    }
+    const [existing] = await db
+      .select()
+      .from(referralsTable)
+      .where(eq(referralsTable.referredUserId, authUser.id))
+      .limit(1);
+    if (existing) {
+      res.json({ claimed: false, message: "A referral is already attached to this account." });
+      return;
+    }
+    await db.insert(referralsTable).values({
+      referrerUserId: code.userId,
+      referredUserId: authUser.id,
+      status: "pending",
+      rewardMonths: 1,
+    });
+    res.json({ claimed: true, message: "Referral saved. The referrer earns one Platinum month after a demo-mode checkout." });
+  } catch (error) {
+    if (isMissingCommerceSchema(error)) {
+      missingSchema(res);
+      return;
+    }
+    req.log.warn({ err: error, userId: authUser.id }, "Referral claim failed");
+    res.status(400).json({ error: "Referral could not be attached. Check the code and try again." });
+  }
+});
+
+export default router;

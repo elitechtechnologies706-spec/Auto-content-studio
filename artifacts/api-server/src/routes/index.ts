@@ -10,6 +10,8 @@ import clientsRouter from "./clients";
 import adminRouter from "./admin";
 import supportRouter from "./support";
 import campaignsRouter from "./campaigns";
+import commerceRouter from "./commerce";
+import videoRouter from "./video";
 
 const router: IRouter = Router();
 
@@ -24,5 +26,7 @@ router.use(socialAccountsRouter);
 router.use(storageRouter);
 router.use(supportRouter);
 router.use(campaignsRouter);
+router.use(commerceRouter);
+router.use(videoRouter);
 
 export default router;

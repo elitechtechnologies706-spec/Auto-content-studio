@@ -1,4 +1,4 @@
-import { and, eq, gt, inArray, lt, sql } from "drizzle-orm";
+import { and, count, eq, gte, gt, inArray, lt, sql } from "drizzle-orm";
 import { Router, type IRouter } from "express";
 import {
   GeneratePostBody,
@@ -25,6 +25,7 @@ import { toPostResponse } from "../lib/content-response";
 import { formatUG, generatePost, hashtagsForTopic, whatsappUrl } from "../lib/content-generation";
 import { removeWhatsAppContactDetails } from "../lib/whatsapp-copy";
 import { analyzeImage } from "../lib/ai-provider";
+import { kampalaMonthStart, monthlyPostLimit } from "../lib/subscription-access";
 import {
   createVisionImageFromPrivateMedia,
   createVisionImageFromPrivateThumbnail,
@@ -164,6 +165,7 @@ router.post("/posts/generate", async (req, res): Promise<void> => {
       demoUnlocked: subscriptionsTable.demoUnlocked,
       lifetimeAccess: subscriptionsTable.lifetimeAccess,
       currentPeriodEnd: subscriptionsTable.currentPeriodEnd,
+      plan: subscriptionsTable.plan,
     })
     .from(subscriptionsTable)
     .where(eq(subscriptionsTable.userId, authUser.id))
@@ -180,6 +182,27 @@ router.post("/posts/generate", async (req, res): Promise<void> => {
   if (!access.allowed && !canRetryUsedDemo) {
     res.status(402).json({ error: paywallMessage(access.paywallReason) });
     return;
+  }
+  if (
+    !input.data.replaceDraftId &&
+    !administratorOwnAccount &&
+    !subscription?.lifetimeAccess &&
+    ["active", "paid", "trialing"].includes(subscription?.status ?? "")
+  ) {
+    const limit = monthlyPostLimit(subscription?.plan);
+    if (limit !== null) {
+      const [monthlyPosts] = await db
+        .select({ value: count() })
+        .from(contentPiecesTable)
+        .where(and(
+          eq(contentPiecesTable.userId, authUser.id),
+          gte(contentPiecesTable.createdAt, kampalaMonthStart()),
+        ));
+      if (Number(monthlyPosts?.value ?? 0) >= limit) {
+        res.status(402).json({ error: `This plan includes ${limit} posts per month. Choose a higher plan to continue creating.` });
+        return;
+      }
+    }
   }
 
   const [brand] = await db

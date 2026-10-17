@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import {
   Activity, ArrowUpRight, BadgeCheck, Building2, CalendarClock, Check, Clock3,
-  FileText, RefreshCw, Shield, Users,
+  CreditCard, DollarSign, FileText, RefreshCw, Shield, Users,
 } from 'lucide-react';
 import {
   getGetAdminOverviewQueryKey, getListAdminActivityQueryKey, getListAdminClientsQueryKey,
@@ -86,7 +86,7 @@ export function AdminHub() {
     {clients.isError && <ErrorNotice retry={() => void clients.refetch()}>The account directory is unavailable.</ErrorNotice>}
     {activity.isError && <ErrorNotice retry={() => void activity.refetch()}>Recent activity is unavailable.</ErrorNotice>}
     <section className="admin-overview">
-      <div className="admin-overview-copy"><span className="admin-kicker">STUDIO PULSE</span><strong>Real work, across every account.</strong><p>A clear read on the content moving through your platform.</p></div>
+      <div className="admin-overview-copy"><span className="admin-kicker">CEO DASHBOARD</span><strong>Studio-wide business health.</strong><p>Live accounts and operations; demo checkouts are labeled as simulated, not cash received.</p></div>
       <div className="admin-stat-grid">
         {[
           { name: 'Accounts', value: overview.data?.accounts, icon: Users, tone: 'orange' },
@@ -104,6 +104,24 @@ export function AdminHub() {
         { name: 'Published', value: overview.data?.published, icon: ArrowUpRight },
         { name: 'Failed', value: overview.data?.failed, icon: Activity },
       ].map(({ name, value, icon: Icon }) => <div className="admin-throughput-item" key={name}><Icon size={14} /><span>{name}</span><strong>{value ?? '—'}</strong></div>)}
+    </section>
+    <section className="admin-panel admin-ceo-finance">
+      <div className="admin-panel-head"><div><span className="admin-kicker">REVENUE & RETENTION</span><h2>CEO snapshot</h2></div><DollarSign size={16} /></div>
+      {!overview.data?.billingSchemaReady && <div className="admin-billing-schema-notice" role="status">Demo billing tables are not installed yet. Apply the included migration manually to enable payment history and receipts.</div>}
+      <div className="admin-ceo-metrics">
+        <article><span>Demo-mode checkout value this month</span><strong>${((overview.data?.simulatedSalesUsdCents ?? 0) / 100).toFixed(2)}</strong><small>Simulated only · $0 real cash collected</small></article>
+        <article><span>Checkouts this month</span><strong>{overview.data?.paymentsThisMonth ?? 0}</strong><small>Recorded in Demo Mode</small></article>
+        <article><span>Subscriptions expiring in 7 days</span><strong>{overview.data?.expiringWithin7Days ?? 0}</strong><small>Lifetime accounts excluded</small></article>
+      </div>
+      <div className="admin-recent-payments">
+        <h3><CreditCard size={14} /> Recent demo checkouts</h3>
+        {overview.data?.recentPayments.length
+          ? overview.data.recentPayments.map((payment) => <div className="admin-payment-row" key={payment.id}>
+              <div><strong>{payment.businessName || payment.email || "Business account"}</strong><small>{payment.plan} · {payment.status.replaceAll("_", " ")} · {dateLabel(payment.createdAt)}</small></div>
+              <span>${(payment.amountUsdCents / 100).toFixed(2)}</span>
+            </div>)
+          : <p className="admin-no-payments">{overview.data?.billingSchemaReady ? "No demo checkouts recorded yet." : "Apply the billing migration to load checkout records."}</p>}
+      </div>
     </section>
     <div className="admin-main-grid">
       <section className="admin-panel admin-clients-panel">

@@ -25,6 +25,8 @@ import type {
   AdminClient,
   AdminClientsResponse,
   AdminOverview,
+  BillingHistoryResponse,
+  BillingSummary,
   CampaignCreateInput,
   CampaignItem,
   Client,
@@ -32,6 +34,8 @@ import type {
   CompleteUploadResponse,
   DashboardContent,
   DashboardSummary,
+  DemoCheckoutInput,
+  DemoCheckoutResponse,
   EmailPasswordCredentials,
   EmailSignupResult,
   GeneratePostInput,
@@ -40,6 +44,8 @@ import type {
   GetPlatformResultsParams,
   GoogleAuthCompleteBody,
   HealthStatus,
+  ImageMotionInput,
+  ImageMotionResponse,
   LifetimeAccessUpdate,
   LogoutResult,
   MediaAssetItem,
@@ -51,6 +57,9 @@ import type {
   PostStatusUpdate,
   PostUpdate,
   ProfileSaveResult,
+  ReferralClaimInput,
+  ReferralClaimResponse,
+  ReferralSummary,
   SessionResult,
   SocialAccountSummary,
   SocialConnectionStart,
@@ -62,7 +71,11 @@ import type {
   UploadUrlRequest,
   UploadUrlResponse,
   UserProfile,
-  UserProfileUpdate
+  UserProfileUpdate,
+  VideoCutInput,
+  VideoCutResponse,
+  VideoProcessResponse,
+  VideoVoiceoverInput
 } from './api.schemas';
 
 import { customFetch } from '../custom-fetch';
@@ -1394,6 +1407,754 @@ export const useCreateCampaign = <TError = ErrorType<void>,
         TContext
       > => {
       return useMutation(getCreateCampaignMutationOptions(options));
+    }
+
+export const getGetBillingSummaryUrl = () => {
+
+
+
+
+  return `/api/billing/summary`
+}
+
+/**
+ * @summary Get the authenticated user's subscription and demo checkout options
+ */
+export const getBillingSummary = async ( options?: Parameters<typeof customFetch>[1]): Promise<BillingSummary> => {
+
+  return customFetch<BillingSummary>(getGetBillingSummaryUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetBillingSummaryQueryKey = () => {
+    return [
+    `/api/billing/summary`
+    ] as const;
+    }
+
+
+export const getGetBillingSummaryQueryOptions = <TData = Awaited<ReturnType<typeof getBillingSummary>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getBillingSummary>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetBillingSummaryQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getBillingSummary>>> = ({ signal }) => getBillingSummary({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getBillingSummary>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetBillingSummaryQueryResult = NonNullable<Awaited<ReturnType<typeof getBillingSummary>>>
+export type GetBillingSummaryQueryError = ErrorType<void>
+
+
+/**
+ * @summary Get the authenticated user's subscription and demo checkout options
+ */
+
+export function useGetBillingSummary<TData = Awaited<ReturnType<typeof getBillingSummary>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getBillingSummary>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetBillingSummaryQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateDemoCheckoutUrl = () => {
+
+
+
+
+  return `/api/billing/demo-checkout`
+}
+
+/**
+ * @summary Simulate a plan checkout without charging money
+ */
+export const createDemoCheckout = async (demoCheckoutInput: DemoCheckoutInput, options?: Parameters<typeof customFetch>[1]): Promise<DemoCheckoutResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<DemoCheckoutResponse>(getCreateDemoCheckoutUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(demoCheckoutInput)
+  }
+);}
+
+
+
+
+
+export const getCreateDemoCheckoutMutationKey = () => ['createDemoCheckout'] as const;
+
+export const getCreateDemoCheckoutMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createDemoCheckout>>, TError,CreateDemoCheckoutMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createDemoCheckout>>, TError,CreateDemoCheckoutMutationVariables, TContext> => {
+
+const mutationKey = getCreateDemoCheckoutMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createDemoCheckout>>, CreateDemoCheckoutMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createDemoCheckout(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateDemoCheckoutMutationResult = NonNullable<Awaited<ReturnType<typeof createDemoCheckout>>>
+    export type CreateDemoCheckoutMutationBody = BodyType<DemoCheckoutInput>
+    export type CreateDemoCheckoutMutationError = ErrorType<void>
+    export type CreateDemoCheckoutMutationVariables = {data: BodyType<DemoCheckoutInput>}
+
+    /**
+ * @summary Simulate a plan checkout without charging money
+ */
+export const useCreateDemoCheckout = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createDemoCheckout>>, TError,CreateDemoCheckoutMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createDemoCheckout>>,
+        TError,
+        CreateDemoCheckoutMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateDemoCheckoutMutationOptions(options));
+    }
+
+export const getListBillingHistoryUrl = () => {
+
+
+
+
+  return `/api/billing/history`
+}
+
+/**
+ * @summary List the authenticated user's receipts and payment history
+ */
+export const listBillingHistory = async ( options?: Parameters<typeof customFetch>[1]): Promise<BillingHistoryResponse> => {
+
+  return customFetch<BillingHistoryResponse>(getListBillingHistoryUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListBillingHistoryQueryKey = () => {
+    return [
+    `/api/billing/history`
+    ] as const;
+    }
+
+
+export const getListBillingHistoryQueryOptions = <TData = Awaited<ReturnType<typeof listBillingHistory>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listBillingHistory>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListBillingHistoryQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listBillingHistory>>> = ({ signal }) => listBillingHistory({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listBillingHistory>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListBillingHistoryQueryResult = NonNullable<Awaited<ReturnType<typeof listBillingHistory>>>
+export type ListBillingHistoryQueryError = ErrorType<void>
+
+
+/**
+ * @summary List the authenticated user's receipts and payment history
+ */
+
+export function useListBillingHistory<TData = Awaited<ReturnType<typeof listBillingHistory>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listBillingHistory>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListBillingHistoryQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getDownloadPaymentReceiptUrl = (paymentId: string,) => {
+
+
+
+
+  return `/api/billing/history/${paymentId}/receipt`
+}
+
+/**
+ * @summary Download an owned payment receipt as PDF
+ */
+export const downloadPaymentReceipt = async (paymentId: string, options?: Parameters<typeof customFetch>[1]): Promise<Blob> => {
+
+  return customFetch<Blob>(getDownloadPaymentReceiptUrl(paymentId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getDownloadPaymentReceiptQueryKey = (paymentId: string,) => {
+    return [
+    `/api/billing/history/${paymentId}/receipt`
+    ] as const;
+    }
+
+
+export const getDownloadPaymentReceiptQueryOptions = <TData = Awaited<ReturnType<typeof downloadPaymentReceipt>>, TError = ErrorType<void>>(paymentId: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof downloadPaymentReceipt>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getDownloadPaymentReceiptQueryKey(paymentId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof downloadPaymentReceipt>>> = ({ signal }) => downloadPaymentReceipt(paymentId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: paymentId !== null && paymentId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof downloadPaymentReceipt>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type DownloadPaymentReceiptQueryResult = NonNullable<Awaited<ReturnType<typeof downloadPaymentReceipt>>>
+export type DownloadPaymentReceiptQueryError = ErrorType<void>
+
+
+/**
+ * @summary Download an owned payment receipt as PDF
+ */
+
+export function useDownloadPaymentReceipt<TData = Awaited<ReturnType<typeof downloadPaymentReceipt>>, TError = ErrorType<void>>(
+ paymentId: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof downloadPaymentReceipt>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getDownloadPaymentReceiptQueryOptions(paymentId,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetReferralSummaryUrl = () => {
+
+
+
+
+  return `/api/referrals/summary`
+}
+
+/**
+ * @summary Get the authenticated user's referral code and rewards
+ */
+export const getReferralSummary = async ( options?: Parameters<typeof customFetch>[1]): Promise<ReferralSummary> => {
+
+  return customFetch<ReferralSummary>(getGetReferralSummaryUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetReferralSummaryQueryKey = () => {
+    return [
+    `/api/referrals/summary`
+    ] as const;
+    }
+
+
+export const getGetReferralSummaryQueryOptions = <TData = Awaited<ReturnType<typeof getReferralSummary>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getReferralSummary>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetReferralSummaryQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getReferralSummary>>> = ({ signal }) => getReferralSummary({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getReferralSummary>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetReferralSummaryQueryResult = NonNullable<Awaited<ReturnType<typeof getReferralSummary>>>
+export type GetReferralSummaryQueryError = ErrorType<void>
+
+
+/**
+ * @summary Get the authenticated user's referral code and rewards
+ */
+
+export function useGetReferralSummary<TData = Awaited<ReturnType<typeof getReferralSummary>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getReferralSummary>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetReferralSummaryQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getClaimReferralUrl = () => {
+
+
+
+
+  return `/api/referrals/claim`
+}
+
+/**
+ * @summary Attach a signup referral code to the authenticated user
+ */
+export const claimReferral = async (referralClaimInput: ReferralClaimInput, options?: Parameters<typeof customFetch>[1]): Promise<ReferralClaimResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<ReferralClaimResponse>(getClaimReferralUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(referralClaimInput)
+  }
+);}
+
+
+
+
+
+export const getClaimReferralMutationKey = () => ['claimReferral'] as const;
+
+export const getClaimReferralMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof claimReferral>>, TError,ClaimReferralMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof claimReferral>>, TError,ClaimReferralMutationVariables, TContext> => {
+
+const mutationKey = getClaimReferralMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof claimReferral>>, ClaimReferralMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  claimReferral(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ClaimReferralMutationResult = NonNullable<Awaited<ReturnType<typeof claimReferral>>>
+    export type ClaimReferralMutationBody = BodyType<ReferralClaimInput>
+    export type ClaimReferralMutationError = ErrorType<void>
+    export type ClaimReferralMutationVariables = {data: BodyType<ReferralClaimInput>}
+
+    /**
+ * @summary Attach a signup referral code to the authenticated user
+ */
+export const useClaimReferral = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof claimReferral>>, TError,ClaimReferralMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof claimReferral>>,
+        TError,
+        ClaimReferralMutationVariables,
+        TContext
+      > => {
+      return useMutation(getClaimReferralMutationOptions(options));
+    }
+
+export const getCreateVideoVoiceoverUrl = () => {
+
+
+
+
+  return `/api/video/voiceover`
+}
+
+/**
+ * @summary Add a free Edge TTS voiceover and optional original ambient music
+ */
+export const createVideoVoiceover = async (videoVoiceoverInput: VideoVoiceoverInput, options?: Parameters<typeof customFetch>[1]): Promise<VideoProcessResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<VideoProcessResponse>(getCreateVideoVoiceoverUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(videoVoiceoverInput)
+  }
+);}
+
+
+
+
+
+export const getCreateVideoVoiceoverMutationKey = () => ['createVideoVoiceover'] as const;
+
+export const getCreateVideoVoiceoverMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createVideoVoiceover>>, TError,CreateVideoVoiceoverMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createVideoVoiceover>>, TError,CreateVideoVoiceoverMutationVariables, TContext> => {
+
+const mutationKey = getCreateVideoVoiceoverMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createVideoVoiceover>>, CreateVideoVoiceoverMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createVideoVoiceover(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateVideoVoiceoverMutationResult = NonNullable<Awaited<ReturnType<typeof createVideoVoiceover>>>
+    export type CreateVideoVoiceoverMutationBody = BodyType<VideoVoiceoverInput>
+    export type CreateVideoVoiceoverMutationError = ErrorType<void>
+    export type CreateVideoVoiceoverMutationVariables = {data: BodyType<VideoVoiceoverInput>}
+
+    /**
+ * @summary Add a free Edge TTS voiceover and optional original ambient music
+ */
+export const useCreateVideoVoiceover = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createVideoVoiceover>>, TError,CreateVideoVoiceoverMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createVideoVoiceover>>,
+        TError,
+        CreateVideoVoiceoverMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateVideoVoiceoverMutationOptions(options));
+    }
+
+export const getCutVideoIntoClipsUrl = () => {
+
+
+
+
+  return `/api/video/cut`
+}
+
+/**
+ * @summary Cut an owned long video into private 15, 30, or 60 second clips
+ */
+export const cutVideoIntoClips = async (videoCutInput: VideoCutInput, options?: Parameters<typeof customFetch>[1]): Promise<VideoCutResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<VideoCutResponse>(getCutVideoIntoClipsUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(videoCutInput)
+  }
+);}
+
+
+
+
+
+export const getCutVideoIntoClipsMutationKey = () => ['cutVideoIntoClips'] as const;
+
+export const getCutVideoIntoClipsMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof cutVideoIntoClips>>, TError,CutVideoIntoClipsMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof cutVideoIntoClips>>, TError,CutVideoIntoClipsMutationVariables, TContext> => {
+
+const mutationKey = getCutVideoIntoClipsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof cutVideoIntoClips>>, CutVideoIntoClipsMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  cutVideoIntoClips(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CutVideoIntoClipsMutationResult = NonNullable<Awaited<ReturnType<typeof cutVideoIntoClips>>>
+    export type CutVideoIntoClipsMutationBody = BodyType<VideoCutInput>
+    export type CutVideoIntoClipsMutationError = ErrorType<void>
+    export type CutVideoIntoClipsMutationVariables = {data: BodyType<VideoCutInput>}
+
+    /**
+ * @summary Cut an owned long video into private 15, 30, or 60 second clips
+ */
+export const useCutVideoIntoClips = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof cutVideoIntoClips>>, TError,CutVideoIntoClipsMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof cutVideoIntoClips>>,
+        TError,
+        CutVideoIntoClipsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCutVideoIntoClipsMutationOptions(options));
+    }
+
+export const getCreateImageMotionVideoUrl = () => {
+
+
+
+
+  return `/api/video/image-motion`
+}
+
+/**
+ * @summary Create a 30-second image-motion video with a persistent brand mark
+ */
+export const createImageMotionVideo = async (imageMotionInput: ImageMotionInput, options?: Parameters<typeof customFetch>[1]): Promise<ImageMotionResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<ImageMotionResponse>(getCreateImageMotionVideoUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(imageMotionInput)
+  }
+);}
+
+
+
+
+
+export const getCreateImageMotionVideoMutationKey = () => ['createImageMotionVideo'] as const;
+
+export const getCreateImageMotionVideoMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createImageMotionVideo>>, TError,CreateImageMotionVideoMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createImageMotionVideo>>, TError,CreateImageMotionVideoMutationVariables, TContext> => {
+
+const mutationKey = getCreateImageMotionVideoMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createImageMotionVideo>>, CreateImageMotionVideoMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createImageMotionVideo(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateImageMotionVideoMutationResult = NonNullable<Awaited<ReturnType<typeof createImageMotionVideo>>>
+    export type CreateImageMotionVideoMutationBody = BodyType<ImageMotionInput>
+    export type CreateImageMotionVideoMutationError = ErrorType<void>
+    export type CreateImageMotionVideoMutationVariables = {data: BodyType<ImageMotionInput>}
+
+    /**
+ * @summary Create a 30-second image-motion video with a persistent brand mark
+ */
+export const useCreateImageMotionVideo = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createImageMotionVideo>>, TError,CreateImageMotionVideoMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createImageMotionVideo>>,
+        TError,
+        CreateImageMotionVideoMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateImageMotionVideoMutationOptions(options));
     }
 
 export const getGetAdminOverviewUrl = () => {

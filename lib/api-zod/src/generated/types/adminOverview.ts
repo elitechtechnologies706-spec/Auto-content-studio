@@ -5,6 +5,7 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { AdminRecentPayment } from './adminRecentPayment';
 
 export interface AdminOverview {
   accounts: number;
@@ -16,4 +17,9 @@ export interface AdminOverview {
   scheduled: number;
   published: number;
   failed: number;
+  simulatedSalesUsdCents: number;
+  paymentsThisMonth: number;
+  expiringWithin7Days: number;
+  billingSchemaReady: boolean;
+  recentPayments: AdminRecentPayment[];
 }

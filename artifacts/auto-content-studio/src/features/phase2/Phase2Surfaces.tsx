@@ -4,7 +4,7 @@ import type { LucideIcon } from 'lucide-react';
 import { Link, useLocation } from 'wouter';
 import {
   Activity, ArrowRight, BarChart3, CalendarDays, Check, CheckCircle2, Clock3,
-  FileText, Instagram, LayoutDashboard, Megaphone, Plus, RefreshCw, Send,
+  CreditCard, FileText, Instagram, LayoutDashboard, Megaphone, Plus, RefreshCw, Send,
   Settings2, Shield, Sparkles, Users, Video, X,
 } from 'lucide-react';
 import {
@@ -31,6 +31,7 @@ const navItems = [
   { path: '/video-studio', label: 'Video Studio', icon: Video },
   { path: '/integrations', label: 'Integrations', icon: Instagram },
   { path: '/campaigns', label: 'Campaigns', icon: Megaphone },
+  { path: '/billing', label: 'Billing', icon: CreditCard },
   { path: '/settings', label: 'Settings', icon: Settings2 },
 ];
 const platformChoices: PostItem['platforms'] = ['instagram', 'facebook', 'tiktok', 'linkedin', 'x'];

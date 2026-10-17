@@ -1,21 +1,26 @@
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import { z } from "zod/v4";
 import {
   activityLogsTable,
   brandProfilesTable,
   contentPiecesTable,
   contentPlansTable,
+  contentVariantsTable,
   db,
   mediaAssetsTable,
+  subscriptionsTable,
   usersTable,
   type BrandBrainDocument,
   type ContentPlanItem,
+  type SocialPlatform,
 } from "@workspace/db";
 import { generateStructured, type AiResult } from "./ai-provider";
 import { logger } from "./logger";
 import { appendWhatsAppEndCard } from "./media-processing";
 import { evaluatePostQuality } from "./post-quality";
 import { removeWhatsAppContactDetails, whatsappEnquiryMessage } from "./whatsapp-copy";
+import { isAdminEmail } from "./admin-access";
+import { kampalaMonthStart, monthlyPostLimit } from "./subscription-access";
 
 const brandBrainSchema = z.object({
   summary: z.string().min(1).max(500),
@@ -26,11 +31,14 @@ const brandBrainSchema = z.object({
 });
 
 const planItemSchema = z.object({
-  day: z.number().int().min(1).max(7),
+  day: z.number().int().min(1).max(30),
   category: z.string().min(1).max(60),
   topic: z.string().min(3).max(200),
   objective: z.string().min(1).max(250),
   callToAction: z.string().min(1).max(200),
+  caption: z.string().min(10).max(2000),
+  hashtags: z.array(z.string().min(2).max(50)).min(5).max(10),
+  bestTime: z.enum(["09:00", "13:00", "18:00"]),
 });
 
 const planSchema = z.object({
@@ -38,7 +46,7 @@ const planSchema = z.object({
   plan: z.object({
     title: z.string().min(1).max(120),
     summary: z.string().min(1).max(500),
-    items: z.array(planItemSchema).length(7),
+    items: z.array(planItemSchema).length(30),
   }),
 });
 
@@ -73,6 +81,15 @@ const generatedPostSchema = z.object({
 
 type GeneratedPlan = z.infer<typeof planSchema>;
 type GeneratedPost = z.infer<typeof generatedPostSchema>;
+type BrandPlanResult = {
+  configured: boolean;
+  reused: boolean;
+  postsCreated: number;
+  data: {
+    brandBrain: BrandBrainDocument;
+    plan: { id: string; title: string; summary: string; items: ContentPlanItem[]; createdAt: Date };
+  };
+};
 
 export function formatUG(number: string | null): string | null {
   if (!number) return null;
@@ -168,6 +185,145 @@ function ensureSalesAction(caption: string): string {
     : `${trimmed}\n\nContact us to explore the right option for you.`;
 }
 
+const PLAN_CATEGORIES = [
+  "Educational",
+  "Promotional",
+  "Behind the scenes",
+  "Engagement",
+  "Product",
+  "Social proof",
+  "Tips",
+  "CTA",
+];
+const PLAN_TIMES = ["09:00", "13:00", "18:00"] as const;
+const CROP_TEMPLATES = ["portrait-center", "portrait-left", "portrait-right", "square-center", "zoom-in"];
+
+function kampalaDateOffset(now: Date, offsetDays: number): string {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Africa/Kampala",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(now);
+  const year = Number(parts.find((part) => part.type === "year")?.value);
+  const month = Number(parts.find((part) => part.type === "month")?.value);
+  const day = Number(parts.find((part) => part.type === "day")?.value);
+  return new Date(Date.UTC(year, month - 1, day + offsetDays)).toISOString().slice(0, 10);
+}
+
+function fallbackPlan(input: {
+  businessName: string;
+  location: string | null;
+  currentBrand: {
+    industry: string | null;
+    tone: string | null;
+    audience: string | null;
+    businessDescription: string | null;
+    locationDetails: string | null;
+  } | null;
+}): GeneratedPlan {
+  const businessName = input.businessName.trim();
+  const location = input.location?.trim() || input.currentBrand?.locationDetails?.trim() || "";
+  const description = input.currentBrand?.businessDescription?.trim();
+  const businessContext = description || input.currentBrand?.industry || "your business";
+  const brandBrain: BrandBrainDocument = {
+    summary: `${businessName} content starter plan. Only confirmed profile details are used.`,
+    voice: input.currentBrand?.tone || "Clear, helpful, and sales-focused",
+    audience: input.currentBrand?.audience || "Audience not specified in the profile.",
+    contentPillars: ["Education", "Service highlights", "Behind the scenes", "Customer questions", "Enquiries"],
+    guardrails: [
+      "Use only confirmed business facts.",
+      "Do not invent prices, offers, products, reviews, or performance claims.",
+      "Ask the business owner to review each draft before publishing.",
+    ],
+  };
+  const items = Array.from({ length: 30 }, (_, index) => {
+    const day = index + 1;
+    const category = PLAN_CATEGORIES[index % PLAN_CATEGORIES.length]!;
+    const topic = `${category}: ${businessContext}`;
+    const locationText = location ? ` in ${location}` : "";
+    const caption = ensureSalesAction(
+      `${businessName}${locationText} — ${topic}. Contact us to discuss what you need.`,
+    );
+    return {
+      day,
+      category,
+      topic,
+      objective: `Encourage a relevant enquiry with a clear, truthful ${category.toLowerCase()} post.`,
+      callToAction: "Chat with us to learn more.",
+      caption,
+      hashtags: fallbackHashtags(`${businessName} ${location} ${topic}`).slice(0, 8),
+      bestTime: PLAN_TIMES[index % PLAN_TIMES.length]!,
+    };
+  });
+  return {
+    brandBrain,
+    plan: {
+      title: `${businessName} — 30-Day Content Plan`,
+      summary: "A review-ready month of sales-led post drafts using the saved profile and verified media.",
+      items,
+    },
+  };
+}
+
+function rotateMedia(
+  items: ContentPlanItem[],
+  assets: Array<{
+    id: string;
+    objectPath: string;
+    publicUrl: string | null;
+    mediaType: string;
+    usedCount: number;
+    lastUsedAt: Date | null;
+  }>,
+  now: Date,
+): ContentPlanItem[] {
+  const plannedUses = new Map<string, number>();
+  let lastAssetId: string | null = null;
+  const images = assets.filter((asset) => asset.mediaType.startsWith("image/"));
+  const videos = assets.filter((asset) => asset.mediaType.startsWith("video/"));
+
+  return items.map((item, index) => {
+    const textOnlyDay = index % 5 === 4;
+    const preferredPool = textOnlyDay
+      ? []
+      : videos.length > 0 && index % 4 === 2
+        ? videos
+        : images.length > 0
+          ? images
+          : videos;
+    const sortedPool = [...preferredPool].sort((a, b) => {
+      const aUses = a.usedCount + (plannedUses.get(a.id) ?? 0);
+      const bUses = b.usedCount + (plannedUses.get(b.id) ?? 0);
+      if (aUses !== bUses) return aUses - bUses;
+      return (a.lastUsedAt?.getTime() ?? 0) - (b.lastUsedAt?.getTime() ?? 0);
+    });
+    const selected = sortedPool.find((asset) => asset.id !== lastAssetId);
+    const selectedFormat = selected
+      ? selected.mediaType.startsWith("video/") ? "VIDEO" : "IMAGE"
+      : "TEXT";
+    const cropTemplate = selected
+      ? CROP_TEMPLATES[(selected.usedCount + (plannedUses.get(selected.id) ?? 0)) % CROP_TEMPLATES.length]!
+      : null;
+    if (selected) {
+      plannedUses.set(selected.id, (plannedUses.get(selected.id) ?? 0) + 1);
+      lastAssetId = selected.id;
+    } else {
+      lastAssetId = null;
+    }
+    return {
+      ...item,
+      bestTime: PLAN_TIMES[index % PLAN_TIMES.length]!,
+      scheduledDate: kampalaDateOffset(now, index),
+      contentFormat: selectedFormat,
+      mediaAssetId: selected?.id ?? null,
+      mediaUrl: selected ? `/api/storage${selected.objectPath}` : null,
+      mediaType: selected?.mediaType ?? null,
+      cropTemplate,
+    };
+  });
+}
+
 export async function generateBrandPlan(input: {
   userId: string;
   businessName: string;
@@ -182,22 +338,89 @@ export async function generateBrandPlan(input: {
     businessDescription: string | null;
     locationDetails: string | null;
   } | null;
-}): Promise<AiResult<{ brandBrain: BrandBrainDocument; plan: { id: string; title: string; summary: string; items: ContentPlanItem[]; createdAt: Date } }>> {
-  const result = await generateStructured(
-    [
-      "Create a practical seven-day social content plan for a real small business in Africa.",
-      "Use only business facts supplied in the input. Never invent prices, offers, products, certifications, addresses, customer reviews, or performance claims.",
-      "If the audience or industry is unknown, state that it is not specified rather than guessing.",
-      "Return exactly seven plan items with day numbers 1 through 7, varied categories, realistic topics, objectives, and safe calls to action.",
-      "Return valid JSON with brandBrain {summary, voice, audience, contentPillars, guardrails} and plan {title, summary, items}.",
-    ].join(" "),
-    JSON.stringify(input),
-    (value) => planSchema.parse(value),
-  );
+  platforms?: SocialPlatform[];
+}): Promise<BrandPlanResult> {
+  const now = new Date();
+  const monthStart = kampalaMonthStart(now);
+  const [existingPlan] = await db
+    .select()
+    .from(contentPlansTable)
+    .where(and(eq(contentPlansTable.userId, input.userId), gte(contentPlansTable.createdAt, monthStart)))
+    .orderBy(desc(contentPlansTable.createdAt))
+    .limit(1);
+  if (existingPlan?.items.length === 30) {
+    const [brand] = await db
+      .select({ brandBrain: brandProfilesTable.brandBrain })
+      .from(brandProfilesTable)
+      .where(eq(brandProfilesTable.userId, input.userId))
+      .limit(1);
+    return {
+      configured: false,
+      reused: true,
+      postsCreated: 0,
+      data: {
+        brandBrain: brand?.brandBrain ?? fallbackPlan(input).brandBrain,
+        plan: {
+          id: existingPlan.id,
+          title: existingPlan.title,
+          summary: existingPlan.summary,
+          items: existingPlan.items,
+          createdAt: existingPlan.createdAt,
+        },
+      },
+    };
+  }
 
-  if (!result.configured) return result;
-  const generated = result.data;
-  const savedPlan = await db.transaction(async (tx) => {
+  let configured = false;
+  let generated: GeneratedPlan;
+  try {
+    const result = await generateStructured(
+      [
+        "Create a practical 30-day social content plan for a real African small business.",
+        "Use only the business facts supplied. Never invent prices, offers, products, certifications, addresses, testimonials, or performance claims.",
+        "Make every caption sales-led with a clear enquiry, booking, or purchase action, but never include a phone number or unsupported offer.",
+        "Use Kampala/East Africa context only when the supplied location supports it.",
+        "Use a balanced mix of Educational, Promotional, Behind the scenes, Engagement, Product, Social proof, Tips, and CTA categories. Do not invent customer testimonials; use social-proof prompts that ask the owner to add a verified example.",
+        "Return exactly 30 items, numbered 1 through 30, with distinct topics, captions, 5 to 10 hashtags, objectives, safe calls to action, and bestTime chosen from 09:00, 13:00, 18:00.",
+        "Return valid JSON with brandBrain {summary, voice, audience, contentPillars, guardrails} and plan {title, summary, items}.",
+      ].join(" "),
+      JSON.stringify({
+        businessName: input.businessName,
+        location: input.location,
+        industry: input.currentBrand?.industry,
+        tone: input.currentBrand?.tone,
+        audience: input.currentBrand?.audience,
+        businessDescription: input.currentBrand?.businessDescription,
+        brandColors: input.brandColors,
+      }),
+      (value) => planSchema.parse(value),
+    );
+    configured = result.configured;
+    generated = result.configured ? result.data : fallbackPlan(input);
+  } catch (error) {
+    logger.warn({ err: error, userId: input.userId }, "AI monthly plan generation failed; using the reviewable starter plan");
+    generated = fallbackPlan(input);
+  }
+
+  const assets = await db
+    .select({
+      id: mediaAssetsTable.id,
+      objectPath: mediaAssetsTable.objectPath,
+      publicUrl: mediaAssetsTable.publicUrl,
+      mediaType: mediaAssetsTable.mediaType,
+      usedCount: mediaAssetsTable.usedCount,
+      lastUsedAt: mediaAssetsTable.lastUsedAt,
+    })
+    .from(mediaAssetsTable)
+    .where(eq(mediaAssetsTable.userId, input.userId))
+    .orderBy(asc(mediaAssetsTable.usedCount), asc(mediaAssetsTable.lastUsedAt));
+  const planItems = rotateMedia(generated.plan.items, assets, now).map((item) => ({
+    ...item,
+    caption: ensureSalesAction(item.caption?.trim() || `${input.businessName} — ${item.topic}. Contact us to learn more.`),
+    hashtags: hashtagsForTopic(item.hashtags ?? [], `${input.businessName} ${item.topic}`).slice(0, 10),
+  }));
+
+  const saved = await db.transaction(async (tx) => {
     await tx
       .insert(brandProfilesTable)
       .values({
@@ -218,34 +441,134 @@ export async function generateBrandPlan(input: {
         },
       });
 
+    const [user] = await tx
+      .select({ email: usersTable.email })
+      .from(usersTable)
+      .where(eq(usersTable.id, input.userId))
+      .limit(1);
+    const [subscription] = await tx
+      .select()
+      .from(subscriptionsTable)
+      .where(eq(subscriptionsTable.userId, input.userId))
+      .limit(1);
+    const [monthlyCount] = await tx
+      .select({ value: count() })
+      .from(contentPiecesTable)
+      .where(and(eq(contentPiecesTable.userId, input.userId), gte(contentPiecesTable.createdAt, monthStart)));
+    const usedThisMonth = Number(monthlyCount?.value ?? 0);
+    const adminOrLifetime = isAdminEmail(user?.email) || subscription?.lifetimeAccess === true;
+    const currentPeriodEnd = subscription?.currentPeriodEnd;
+    const periodActive = Boolean(currentPeriodEnd && currentPeriodEnd > now);
+    const paidAccess = subscription?.demoUnlocked === true && periodActive ||
+      ["active", "paid", "trialing"].includes(subscription?.status ?? "") && periodActive;
+    const trialActive = subscription?.status === "free_demo" &&
+      now.getTime() - (subscription.createdAt?.getTime() ?? now.getTime()) <= 7 * 24 * 60 * 60 * 1000;
+    const planLimit = monthlyPostLimit(subscription?.plan);
+    const availablePosts = adminOrLifetime
+      ? 30
+      : paidAccess
+        ? planLimit === null
+          ? 30
+          : Math.max(0, Math.min(30, planLimit - usedThisMonth))
+        : trialActive && (subscription?.demosUsed ?? 0) === 0
+          ? 1
+          : 0;
+
     const [plan] = await tx
       .insert(contentPlansTable)
       .values({
         userId: input.userId,
-        title: generated.plan.title,
+        title: `${input.businessName} — 30-Day Content Plan`,
         summary: generated.plan.summary,
-        items: generated.plan.items,
+        items: planItems,
       })
       .returning();
+    if (!plan) throw new Error("Content plan could not be saved.");
+
+    let postsCreated = 0;
+    for (const [index, item] of planItems.entries()) {
+      if (postsCreated >= availablePosts) break;
+      const caption = item.caption || `${input.businessName} — ${item.topic}. Contact us to learn more.`;
+      const [post] = await tx
+        .insert(contentPiecesTable)
+        .values({
+          userId: input.userId,
+          contentPlanId: plan.id,
+          planItemIndex: index,
+          title: item.topic,
+          contentType: "POST",
+          category: item.category,
+          caption,
+          hashtags: item.hashtags ?? [],
+          platforms: input.platforms ?? [],
+          mediaAssetIds: item.mediaAssetId ? [item.mediaAssetId] : [],
+          mediaUrl: item.mediaUrl,
+          originalMediaUrl: item.mediaUrl,
+          mediaType: item.mediaType,
+          ctaText: item.callToAction,
+          whatsappCtaUrl: whatsappUrl(input.whatsappNumber, caption),
+          qualityScore: configured ? 72 : 58,
+          qualityStatus: "HUMAN_REVIEW",
+          qualityReport: {
+            status: "HUMAN_REVIEW",
+            source: configured ? "groq_generated_monthly_plan" : "profile_based_fallback",
+            notes: configured
+              ? ["Review all business claims and media before approving."]
+              : ["AI was unavailable; this profile-based starter draft needs human review."],
+            scheduledDate: item.scheduledDate,
+            bestTime: item.bestTime,
+            cropTemplate: item.cropTemplate,
+          },
+          status: "DRAFT",
+        })
+        .returning();
+      if (!post) continue;
+      if (item.mediaAssetId) {
+        await tx
+          .update(mediaAssetsTable)
+          .set({ usedCount: sql`${mediaAssetsTable.usedCount} + 1`, lastUsedAt: now })
+          .where(and(eq(mediaAssetsTable.id, item.mediaAssetId), eq(mediaAssetsTable.userId, input.userId)));
+      }
+      if (item.mediaAssetId || item.cropTemplate) {
+        await tx.insert(contentVariantsTable).values({
+          userId: input.userId,
+          contentPieceId: post.id,
+          variantNumber: 1,
+          caption,
+          imageUrl: item.mediaUrl,
+          cropTemplate: item.cropTemplate,
+          qualityStatus: "HUMAN_REVIEW",
+        });
+      }
+      postsCreated += 1;
+    }
+    if (trialActive && postsCreated > 0) {
+      await tx
+        .update(subscriptionsTable)
+        .set({ demosUsed: sql`${subscriptionsTable.demosUsed} + 1` })
+        .where(eq(subscriptionsTable.userId, input.userId));
+    }
     await tx.insert(activityLogsTable).values({
       userId: input.userId,
       action: "content_plan_created",
-      message: "A new seven-day content plan is ready.",
+      message: `A 30-day content plan is ready with ${postsCreated} draft post${postsCreated === 1 ? "" : "s"}.`,
     });
-    return plan;
+    return { plan, postsCreated };
   });
 
-  if (!savedPlan) throw new Error("Content plan could not be saved.");
+  if (!saved.plan) throw new Error("Content plan could not be saved.");
   return {
-    configured: true,
+    configured,
+    reused: false,
+    postsCreated: saved.postsCreated,
     data: {
       brandBrain: generated.brandBrain,
       plan: {
-        id: savedPlan.id,
-        title: savedPlan.title,
-        summary: savedPlan.summary,
-        items: savedPlan.items,
-        createdAt: savedPlan.createdAt,
+        id: saved.plan.id,
+        title: saved.plan.title,
+        summary: saved.plan.summary,
+        items: saved.plan.items,
+        createdAt: saved.plan.createdAt,
       },
     },
   };

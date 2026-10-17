@@ -5,6 +5,8 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { ContentPlanItemBestTime } from './contentPlanItemBestTime';
+import type { ContentPlanItemContentFormat } from './contentPlanItemContentFormat';
 
 export interface ContentPlanItem {
   day: number;
@@ -12,4 +14,13 @@ export interface ContentPlanItem {
   topic: string;
   objective: string;
   callToAction: string;
+  caption?: string;
+  hashtags?: string[];
+  bestTime?: ContentPlanItemBestTime;
+  scheduledDate?: Date;
+  contentFormat?: ContentPlanItemContentFormat;
+  mediaAssetId?: string | null;
+  mediaUrl?: string | null;
+  mediaType?: string | null;
+  cropTemplate?: string | null;
 }

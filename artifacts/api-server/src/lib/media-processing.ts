@@ -1,5 +1,5 @@
 import { lookup } from "node:dns/promises";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { isIP } from "node:net";
@@ -13,7 +13,7 @@ type EndCardBranding = {
   logoAsset?: DownloadedLogo | null;
 };
 
-type DownloadedLogo = {
+export type DownloadedLogo = {
   bytes: Buffer;
   extension: "png" | "jpg" | "webp";
 };
@@ -236,6 +236,233 @@ export function runWithInput(
     });
     child.stdin.end(input);
   });
+}
+
+function runProcess(command: string, args: string[], timeoutMs = 120_000): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(command, args, { stdio: ["ignore", "ignore", "pipe"] });
+    const errors: Buffer[] = [];
+    let errorBytes = 0;
+    let settled = false;
+    const finish = (error?: Error) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (error) reject(error);
+      else resolve();
+    };
+    const timer = setTimeout(() => {
+      child.kill("SIGKILL");
+      finish(new Error(`${command} exceeded its processing time limit.`));
+    }, timeoutMs);
+    child.stderr.on("data", (chunk: Buffer) => {
+      if (errorBytes >= 8192) return;
+      errors.push(chunk.subarray(0, 8192 - errorBytes));
+      errorBytes += chunk.length;
+    });
+    child.on("error", (error) => finish(error));
+    child.on("close", (code) => {
+      if (code !== 0) {
+        finish(new Error(Buffer.concat(errors).toString("utf8").slice(0, 1200) || `${command} failed.`));
+      } else {
+        finish();
+      }
+    });
+  });
+}
+
+export async function loadBusinessLogo(
+  userId: string,
+  logoUrl: string | null | undefined,
+): Promise<DownloadedLogo | null> {
+  if (!logoUrl?.trim()) return null;
+  const privatePrefix = `/api/storage/objects/uploads/${userId}/`;
+  if (logoUrl.startsWith(privatePrefix)) {
+    const file = await getOwnedMediaFile(userId, logoUrl.slice("/api/storage".length));
+    const [bytes] = await file.file.download();
+    const extension = getLogoFormat(bytes);
+    return extension ? { bytes, extension } : null;
+  }
+  return downloadBusinessLogo(logoUrl);
+}
+
+export async function renderVoiceoverVideo(
+  input: Buffer,
+  voiceover: Buffer,
+  addMusic: boolean,
+): Promise<Buffer> {
+  const probe = await probeVideo(input);
+  if (probe.durationSeconds > 600) {
+    throw new Error("Videos longer than 10 minutes must be cut before adding a voiceover.");
+  }
+  const directory = await mkdtemp(join(tmpdir(), "acs-voiceover-"));
+  const inputPath = join(directory, "source.mp4");
+  const voicePath = join(directory, "voice.mp3");
+  const musicPath = join(directory, "original-ambient.mp3");
+  const outputPath = join(directory, "rendered.mp4");
+  try {
+    await Promise.all([writeFile(inputPath, input), writeFile(voicePath, voiceover)]);
+    const duration = Math.round(probe.durationSeconds * 1000) / 1000;
+    if (addMusic) {
+      const fadeStart = Math.max(0, duration - 2);
+      await runProcess("ffmpeg", [
+        "-hide_banner", "-loglevel", "error",
+        "-f", "lavfi", "-i", `sine=frequency=174.61:sample_rate=48000:duration=${duration}`,
+        "-f", "lavfi", "-i", `sine=frequency=220:sample_rate=48000:duration=${duration}`,
+        "-filter_complex",
+        `[0:a]volume=0.07[low];[1:a]volume=0.045[high];[low][high]amix=inputs=2:normalize=0,lowpass=f=700,afade=t=in:st=0:d=1,afade=t=out:st=${fadeStart}:d=2[bed]`,
+        "-map", "[bed]", "-c:a", "libmp3lame", "-q:a", "8", musicPath,
+      ], 45_000);
+    }
+
+    const args = ["-hide_banner", "-loglevel", "error", "-i", inputPath, "-i", voicePath];
+    let nextInput = 2;
+    let musicIndex: number | null = null;
+    let silenceIndex: number | null = null;
+    if (addMusic) {
+      musicIndex = nextInput;
+      args.push("-i", musicPath);
+      nextInput += 1;
+    }
+    if (!probe.hasAudio) {
+      silenceIndex = nextInput;
+      args.push("-f", "lavfi", "-t", String(duration), "-i", "anullsrc=channel_layout=stereo:sample_rate=48000");
+    }
+    const baseIndex = probe.hasAudio ? 0 : silenceIndex!;
+    const graphs = [
+      `[${baseIndex}:a:0]volume=${probe.hasAudio ? "0.42" : "0.0"},apad,atrim=duration=${duration}[base]`,
+      `[1:a:0]volume=1.15,apad,atrim=duration=${duration}[voice]`,
+    ];
+    const audioLabels = ["[base]", "[voice]"];
+    if (musicIndex !== null) {
+      graphs.push(`[${musicIndex}:a:0]volume=0.10,apad,atrim=duration=${duration}[music]`);
+      audioLabels.push("[music]");
+    }
+    graphs.push(`${audioLabels.join("")}amix=inputs=${audioLabels.length}:duration=longest:normalize=0,alimiter=limit=0.93,atrim=duration=${duration}[outa]`);
+    args.push(
+      "-filter_complex", graphs.join(";"),
+      "-map", "0:v:0",
+      "-map", "[outa]",
+      "-c:v", "copy",
+      "-c:a", "aac",
+      "-b:a", "128k",
+      "-t", String(duration),
+      "-movflags", "+frag_keyframe+empty_moov",
+      "-f", "mp4",
+      outputPath,
+    );
+    await runProcess("ffmpeg", args, 120_000);
+    return await readFile(outputPath);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+}
+
+export async function renderVideoClips(input: Buffer, segmentSeconds: 15 | 30 | 60): Promise<Array<{ bytes: Buffer; startSeconds: number; durationSeconds: number }>> {
+  const probe = await probeVideo(input);
+  if (probe.durationSeconds > 3600) throw new Error("Videos longer than one hour cannot be cut in the studio.");
+  const clipCount = Math.max(1, Math.ceil(probe.durationSeconds / segmentSeconds));
+  if (clipCount > 24) throw new Error("This cut would create more than 24 clips. Choose a longer clip duration.");
+  const directory = await mkdtemp(join(tmpdir(), "acs-video-cuts-"));
+  const inputPath = join(directory, "source.mp4");
+  try {
+    await writeFile(inputPath, input);
+    const clips: Array<{ bytes: Buffer; startSeconds: number; durationSeconds: number }> = [];
+    for (let index = 0; index < clipCount; index += 1) {
+      const startSeconds = index * segmentSeconds;
+      const durationSeconds = Math.min(segmentSeconds, probe.durationSeconds - startSeconds);
+      const outputPath = join(directory, `clip-${index + 1}.mp4`);
+      await runProcess("ffmpeg", [
+        "-hide_banner", "-loglevel", "error",
+        "-ss", String(startSeconds),
+        "-i", inputPath,
+        "-t", String(durationSeconds),
+        "-map", "0:v:0",
+        "-map", "0:a?",
+        "-c:v", "libx264",
+        "-preset", "veryfast",
+        "-crf", "25",
+        "-c:a", "aac",
+        "-b:a", "128k",
+        "-movflags", "+faststart",
+        outputPath,
+      ], 120_000);
+      clips.push({ bytes: await readFile(outputPath), startSeconds, durationSeconds });
+    }
+    return clips;
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+}
+
+function escapeDrawtext(value: string): string {
+  return value.replace(/\\/g, "\\\\").replace(/:/g, "\\:").replace(/'/g, "\\'").replace(/%/g, "\\%");
+}
+
+export async function renderImageMotionVideo(
+  images: Buffer[],
+  businessName: string,
+  logo: DownloadedLogo | null,
+): Promise<Buffer> {
+  if (images.length < 1 || images.length > 5) throw new Error("Select between one and five images.");
+  const directory = await mkdtemp(join(tmpdir(), "acs-image-motion-"));
+  try {
+    const imagePaths = images.map((_, index) => join(directory, `image-${index + 1}.bin`));
+    await Promise.all(images.map((bytes, index) => writeFile(imagePaths[index]!, bytes)));
+    const logoPath = logo ? join(directory, `brand-logo.${logo.extension}`) : null;
+    if (logoPath && logo) await writeFile(logoPath, logo.bytes);
+    const transitionSeconds = 0.55;
+    const sceneSeconds = 30 / images.length;
+    const args = ["-hide_banner", "-loglevel", "error"];
+    for (const imagePath of imagePaths) {
+      args.push("-loop", "1", "-framerate", "25", "-t", String(sceneSeconds), "-i", imagePath);
+    }
+    if (logoPath) args.push("-loop", "1", "-framerate", "25", "-t", "30", "-i", logoPath);
+
+    const graphs: string[] = [];
+    for (let index = 0; index < images.length; index += 1) {
+      const panX = index % 2 === 0 ? "iw/2-(iw/zoom/2)" : "iw/2-(iw/zoom/2)+on/6";
+      const panY = index % 2 === 0 ? "ih/2-(ih/zoom/2)+on/8" : "ih/2-(ih/zoom/2)";
+      const fadeIn = index > 0 ? `,fade=t=in:st=0:d=${transitionSeconds}` : "";
+      const fadeOut = index < images.length - 1
+        ? `,fade=t=out:st=${sceneSeconds - transitionSeconds}:d=${transitionSeconds}`
+        : "";
+      graphs.push(
+        `[${index}:v:0]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,zoompan=z='min(zoom+0.00055,1.10)':x='${panX}':y='${panY}':d=1:s=1080x1920:fps=25,trim=duration=${sceneSeconds},fps=25,setpts=PTS-STARTPTS,setsar=1,format=yuv420p${fadeIn}${fadeOut}[scene${index}]`,
+      );
+    }
+    let sceneVideo = "scene0";
+    if (images.length > 1) {
+      const labels = images.map((_, index) => `[scene${index}]`).join("");
+      graphs.push(`${labels}concat=n=${images.length}:v=1:a=0[scenes]`);
+      sceneVideo = "scenes";
+    }
+    if (logoPath) {
+      const logoIndex = images.length;
+      graphs.push(`[${logoIndex}:v:0]scale=220:-1:force_original_aspect_ratio=decrease,format=rgba[brand]`);
+      graphs.push(`[${sceneVideo}][brand]overlay=W-w-40:H-h-55:format=auto[outv]`);
+    } else {
+      const safeName = escapeDrawtext(businessName.trim().slice(0, 55) || "Your business");
+      graphs.push(`[${sceneVideo}]drawtext=text='${safeName}':fontcolor=white:fontsize=30:box=1:boxcolor=black@0.42:boxborderw=16:x=w-text_w-36:y=h-text_h-42[outv]`);
+    }
+    const outputPath = join(directory, "motion.mp4");
+    args.push(
+      "-filter_complex", graphs.join(";"),
+      "-map", "[outv]",
+      "-t", "30",
+      "-an",
+      "-c:v", "libx264",
+      "-preset", "veryfast",
+      "-crf", "24",
+      "-pix_fmt", "yuv420p",
+      "-movflags", "+faststart",
+      outputPath,
+    );
+    await runProcess("ffmpeg", args, 180_000);
+    return await readFile(outputPath);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
 }
 
 type VideoProbe = {
@@ -463,6 +690,12 @@ async function readVideoDuration(input: Buffer): Promise<number | null> {
   } catch {
     return null;
   }
+}
+
+export async function getVideoDurationSeconds(input: Buffer): Promise<number> {
+  const duration = await readVideoDuration(input);
+  if (duration === null) throw new Error("FFprobe could not read the video duration.");
+  return duration;
 }
 
 export async function prepareUploadedMedia(

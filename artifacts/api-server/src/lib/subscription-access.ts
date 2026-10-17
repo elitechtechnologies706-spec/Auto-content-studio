@@ -7,6 +7,7 @@ export interface SubscriptionAccessRecord {
   demoUnlocked: boolean;
   lifetimeAccess: boolean;
   currentPeriodEnd: Date | string | null;
+  plan?: string | null;
 }
 
 export interface ContentAccess {
@@ -21,6 +22,24 @@ function validDate(value: Date | string | null | undefined): Date | null {
   if (!value) return null;
   const parsed = value instanceof Date ? value : new Date(value);
   return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
+export function monthlyPostLimit(plan: string | null | undefined): number | null {
+  if (plan === "STARTER") return 15;
+  if (plan === "GROWTH") return 30;
+  if (plan === "PRO") return null;
+  return 0;
+}
+
+export function kampalaMonthStart(now = new Date()): Date {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Africa/Kampala",
+    year: "numeric",
+    month: "2-digit",
+  }).formatToParts(now);
+  const year = Number(parts.find((part) => part.type === "year")?.value);
+  const month = Number(parts.find((part) => part.type === "month")?.value);
+  return new Date(Date.UTC(year, month - 1, 1) - 3 * 60 * 60 * 1000);
 }
 
 export function statusAfterLifetimeRevocation(
@@ -77,6 +96,16 @@ export function getContentAccess(
   }
 
   if (subscription.demoUnlocked) {
+    const periodEnd = validDate(subscription.currentPeriodEnd);
+    if (periodEnd && now.getTime() >= periodEnd.getTime()) {
+      return {
+        allowed: false,
+        isLifetimeMember: false,
+        subscriptionStatus: status,
+        trialEndsAt,
+        paywallReason: "subscription_expired",
+      };
+    }
     return {
       allowed: true,
       isLifetimeMember: false,
