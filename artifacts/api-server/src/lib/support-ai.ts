@@ -37,13 +37,12 @@ export async function generateSupportReply(messages: SupportMessage[]): Promise<
       },
       signal: AbortSignal.timeout(15_000),
       body: JSON.stringify({
-        model: process.env.GROQ_MODEL?.trim() || process.env.AI_MODEL?.trim() || "llama-3.1-8b-instant",
+        model: process.env.GROQ_MODEL?.trim() || "openai/gpt-oss-20b",
         messages: [
           { role: "system", content: supportInstructions },
           ...messages.slice(-10),
         ],
         max_tokens: 450,
-        temperature: 0.4,
       }),
     });
   } catch {

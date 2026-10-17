@@ -58,3 +58,34 @@ test("free support AI calls Groq and returns its reply", async () => {
     else process.env.GROQ_MODEL = previousModel;
   }
 });
+
+test("free support AI defaults to the active free-tier replacement model", async () => {
+  const previousKey = process.env.GROQ_API_KEY;
+  const previousModel = process.env.GROQ_MODEL;
+  const previousAiModel = process.env.AI_MODEL;
+  const previousFetch = globalThis.fetch;
+  process.env.GROQ_API_KEY = "test-groq-key";
+  delete process.env.GROQ_MODEL;
+  process.env.AI_MODEL = "llama-3.1-8b-instant";
+  let requestedModel = "";
+  globalThis.fetch = async (_url, init) => {
+    requestedModel = JSON.parse(init.body).model;
+    return new Response(
+      JSON.stringify({ choices: [{ message: { content: "Hello." } }] }),
+      { status: 200, headers: { "Content-Type": "application/json" } },
+    );
+  };
+
+  try {
+    await generateSupportReply([{ role: "user", content: "Say hello." }]);
+    assert.equal(requestedModel, "openai/gpt-oss-20b");
+  } finally {
+    globalThis.fetch = previousFetch;
+    if (previousKey === undefined) delete process.env.GROQ_API_KEY;
+    else process.env.GROQ_API_KEY = previousKey;
+    if (previousModel === undefined) delete process.env.GROQ_MODEL;
+    else process.env.GROQ_MODEL = previousModel;
+    if (previousAiModel === undefined) delete process.env.AI_MODEL;
+    else process.env.AI_MODEL = previousAiModel;
+  }
+});
