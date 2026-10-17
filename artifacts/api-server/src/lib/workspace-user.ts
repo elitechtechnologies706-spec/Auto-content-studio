@@ -10,9 +10,10 @@ export async function upsertWorkspaceUser(
   userId: string,
   identity: { phone?: string | null; email?: string | null },
 ): Promise<void> {
+  const phone = identity.phone?.trim() || null;
   const email = identity.email?.trim().toLowerCase() || null;
   const updates = {
-    ...(identity.phone ? { phone: identity.phone } : {}),
+    ...(phone ? { phone } : {}),
     ...(email ? { email } : {}),
     updatedAt: new Date(),
   };
@@ -20,7 +21,7 @@ export async function upsertWorkspaceUser(
   await db.transaction(async (tx) => {
     const [existing] = await tx
       .insert(usersTable)
-      .values({ id: userId, phone: identity.phone ?? null, email })
+      .values({ id: userId, phone, email })
       .onConflictDoUpdate({
         target: usersTable.id,
         set: updates,
