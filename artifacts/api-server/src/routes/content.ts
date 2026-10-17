@@ -21,6 +21,7 @@ import {
 } from "@workspace/db";
 import { toPostResponse } from "../lib/content-response";
 import { formatUG, generatePost, hashtagsForTopic, whatsappUrl } from "../lib/content-generation";
+import { removeWhatsAppContactDetails } from "../lib/whatsapp-copy";
 import { analyzeImage } from "../lib/ai-provider";
 import {
   createVisionImageFromPrivateMedia,
@@ -43,9 +44,10 @@ router.post("/posts/generate", async (req, res): Promise<void> => {
 
   const input = GeneratePostBody.safeParse(req.body);
   if (!input.success) {
-    res.status(400).json({ error: "Enter a topic of at least three characters." });
+    res.status(400).json({ error: "Enter a topic of at least three characters, or upload an image or video." });
     return;
   }
+  const requestedTopic = input.data.topic?.trim() || "";
   const [user] = await db
     .select()
     .from(usersTable)
@@ -127,6 +129,10 @@ router.post("/posts/generate", async (req, res): Promise<void> => {
         return;
       }
     }
+    if (!requestedTopic && !mediaUrl) {
+      res.status(400).json({ error: "Add a topic or upload an image or video to generate from." });
+      return;
+    }
     if (mediaType?.startsWith("video/") && !formatUG(user.whatsappNumber || user.phone)) {
       res.status(400).json({
         error: "Add a valid WhatsApp number in your business profile before generating a video.",
@@ -197,6 +203,9 @@ router.post("/posts/generate", async (req, res): Promise<void> => {
         clientId = existingDraft?.clientId ?? null;
       }
     }
+    const topic = requestedTopic ||
+      mediaAnalysis?.replace(/\s+/g, " ").trim().slice(0, 180) ||
+      `Uploaded ${mediaType?.startsWith("video/") ? "video" : "image"}`;
     const result = await generatePost({
       userId: authUser.id,
       clientId,
@@ -217,7 +226,7 @@ router.post("/posts/generate", async (req, res): Promise<void> => {
       whatsappNumber: user.whatsappNumber || user.phone,
       website1: user.website1,
       website2: user.website2,
-      topic: input.data.topic.trim(),
+      topic,
       platforms: selectPostPlatforms(input.data.platforms, user.platforms),
       mediaUrl,
       originalMediaUrl,
@@ -231,7 +240,7 @@ router.post("/posts/generate", async (req, res): Promise<void> => {
     if (result.generationWarning) {
       req.log.error(
         { userId: authUser.id, generationError: result.generationWarning },
-        "OpenAI generation failed; saved a topic-based draft",
+        "OpenAI generation failed; saved a fallback draft",
       );
     }
     res.status(201).json(
@@ -318,9 +327,9 @@ router.patch("/posts/:id", async (req, res): Promise<void> => {
     .from(usersTable)
     .where(eq(usersTable.id, authUser.id))
     .limit(1);
-  const caption = body.data.caption?.trim() ?? owner.caption ?? "";
+  const caption = removeWhatsAppContactDetails(body.data.caption?.trim() ?? owner.caption ?? "") || "Contact us for details.";
   const hashtags = hashtagsForTopic(body.data.hashtags ?? owner.hashtags, owner.title);
-  const ctaText = body.data.ctaText?.trim() ?? owner.ctaText ?? "";
+  const ctaText = removeWhatsAppContactDetails(body.data.ctaText?.trim() ?? owner.ctaText ?? "") || "Chat on WhatsApp";
   const platforms = selectPostPlatforms(body.data.platforms, profile?.platforms, owner.platforms);
   if (body.data.socialAccountIds !== undefined) {
     const accountError = await validateSocialAccountIds(

@@ -15,6 +15,7 @@ import { logger } from "./logger";
 import { publishToPlatform } from "./platform-publisher";
 import { selectPostPlatforms } from "./platforms";
 import { selectPublishAccounts } from "./social-account-selection";
+import { removeWhatsAppContactDetails } from "./whatsapp-copy";
 
 const KAMPALA_TIME_ZONE = "Africa/Kampala";
 const DAILY_SLOTS = [9, 13, 18] as const;
@@ -335,7 +336,11 @@ export async function processDuePublishJobs(now = new Date()): Promise<void> {
                 eq(publishJobsTable.status, "processing"),
               ),
             );
-          const result = await publishToPlatform({ account, post, mediaReadUrl: null });
+          const result = await publishToPlatform({
+            account,
+            post: { ...post, caption: removeWhatsAppContactDetails(post.caption) },
+            mediaReadUrl: null,
+          });
           attempts.push({
             platform,
             socialAccountId: account.id,

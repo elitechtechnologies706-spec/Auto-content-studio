@@ -227,8 +227,8 @@ test("WhatsApp end card keeps portrait, square, and widescreen footage and closi
       `${label} business name is rendered`,
     );
     assert.ok(
-      countBrightPixels(ended, 2.5, 0, Math.floor(height * 0.53), width, Math.ceil(height * 0.1)) > 30,
-      `${label} WhatsApp number is rendered`,
+      countBrightPixels(ended, 2.5, 0, Math.floor(height * 0.53), width, Math.ceil(height * 0.1)) < 30,
+      `${label} WhatsApp number is not rendered`,
     );
     assertPlayable(ended);
   }

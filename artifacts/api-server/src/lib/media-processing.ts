@@ -296,7 +296,6 @@ export async function renderWhatsAppEndCard(
     .replace(/\s+/g, " ")
     .slice(0, 60) || "Your business";
   const titleSize = Math.max(22, Math.round(Math.min(width, height) * 0.065));
-  const phoneSize = Math.max(20, Math.round(Math.min(width, height) * 0.052));
   const colors = (branding.brandColors ?? [])
     .map(parseBrandColor)
     .filter((color): color is string => Boolean(color));
@@ -318,7 +317,6 @@ export async function renderWhatsAppEndCard(
   const silenceInputIndex = logoPath ? 3 : 2;
   const cardHeadingY = logoPath ? "h*0.44" : "h*0.36";
   const businessNameY = logoPath ? "h*0.53" : "h*0.45";
-  const phoneY = logoPath ? "h*0.63" : "h*0.55";
   const logoFilter = logoPath
     ? `[1:v:0]scale=${Math.round(width * 0.38)}:${Math.round(height * 0.2)}:force_original_aspect_ratio=decrease,format=rgba[brandlogo];[cardbase][brandlogo]overlay=(W-w)/2:y=H*0.16:shortest=1,`
     : "";
@@ -335,7 +333,7 @@ export async function renderWhatsAppEndCard(
   const filter = [
     `[0:v:0]fps=30,trim=duration=${duration},setpts=PTS-STARTPTS,scale=${width}:${height}:force_original_aspect_ratio=decrease,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,format=yuv420p[v0]`,
     `[${cardInputIndex}:v:0]drawbox=x=0:y=0:w=iw:h=ih:color=0x${backgroundColor}:t=fill,drawbox=x=0:y=0:w=iw:h=ih*0.035:color=0x${accentColor}:t=fill[cardbase]`,
-    `${logoPath ? logoFilter : "[cardbase]"}drawtext=text='MESSAGE US ON WHATSAPP':fontcolor=0x${titleColor}:fontsize=${Math.max(18, Math.round(titleSize * 0.58))}:x=(w-text_w)/2:y=${cardHeadingY},drawtext=text='${safeBusinessName}':fontcolor=0x${textColor}:fontsize=${titleSize}:x=(w-text_w)/2:y=${businessNameY},drawtext=text='+${normalizedPhone}':fontcolor=0x${textColor}:fontsize=${phoneSize}:x=(w-text_w)/2:y=${phoneY},format=yuv420p[v1]`,
+    `${logoPath ? logoFilter : "[cardbase]"}drawtext=text='CHAT ON WHATSAPP':fontcolor=0x${titleColor}:fontsize=${Math.max(18, Math.round(titleSize * 0.58))}:x=(w-text_w)/2:y=${cardHeadingY},drawtext=text='${safeBusinessName}':fontcolor=0x${textColor}:fontsize=${titleSize}:x=(w-text_w)/2:y=${businessNameY},format=yuv420p[v1]`,
     ...audioGraph,
     "[v0][a0][v1][a1]concat=n=2:v=1:a=1[outv][outa]",
   ].join(";");

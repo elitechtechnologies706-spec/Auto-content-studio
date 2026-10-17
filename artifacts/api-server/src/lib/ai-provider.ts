@@ -72,6 +72,7 @@ export async function analyzeImage(imageDataUrl: string): Promise<AiResult<strin
             "Describe only what is visibly present in the supplied image.",
             "Identify people, clothing, actions, objects, setting, visible location clues, lighting, and mood.",
             "Do not infer a location, identity, event, or cultural detail that is not visibly supported.",
+            "Do not transcribe phone numbers, WhatsApp links, or private contact details visible in the media.",
             "Return a concise factual description, not a caption or hashtags.",
           ].join(" "),
         },

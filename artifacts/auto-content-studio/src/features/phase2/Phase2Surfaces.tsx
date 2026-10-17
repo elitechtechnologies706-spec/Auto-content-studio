@@ -99,20 +99,23 @@ export function ClientSwitcher() {
   </label>;
 }
 
-export function Phase2NavigationLinks() {
+export function Phase2NavigationLinks({ mobileOnly = false }: { mobileOnly?: boolean }) {
   const [location] = useLocation();
-  const items = [...navItems, { path: '/settings', label: 'Settings', icon: Settings2 }].filter((item, index, all) => all.findIndex((candidate) => candidate.path === item.path) === index);
+  const mobileItems = [
+    ...navItems.slice(0, 5),
+    { path: '/create', label: 'Create', icon: Plus },
+    ...navItems.slice(5),
+  ];
   return <>
-    <nav className="p2-desktop-nav" aria-label="Workspace navigation">{items.map(({ path, label, icon: Icon }) =>
-      <Link key={path} href={path} className={`side-link${location === path ? ' active' : ''}`}><Icon size={16} />{label}</Link>)}
-      <Link href="/create" className={`side-link${location === '/create' ? ' active' : ''}`}><Plus size={16} />Create</Link>
-    </nav>
-    <nav className="p2-mobile-nav" aria-label="Workspace navigation">{[
-      ...navItems.slice(0, 5), { path: '/create', label: 'Create', icon: Plus },
-      ...navItems.slice(5),
-    ].map(({ path, label, icon: Icon }) =>
-      <Link key={path} href={path} className={location === path ? 'active' : ''}><Icon size={16} /><span>{label}</span></Link>)}
-    </nav>
+    {!mobileOnly && <nav className="p2-desktop-nav" aria-label="Workspace navigation">
+      {navItems.map(({ path, label, icon: Icon }) =>
+        <Link key={path} href={path} className={`side-link${location === path ? ' active' : ''}`} aria-current={location === path ? 'page' : undefined}><Icon size={16} />{label}</Link>)}
+      <Link href="/create" className={`side-link${location === '/create' ? ' active' : ''}`} aria-current={location === '/create' ? 'page' : undefined}><Plus size={16} />Create</Link>
+    </nav>}
+    {mobileOnly && <nav className="p2-mobile-nav" aria-label="Mobile workspace navigation">
+      {mobileItems.map(({ path, label, icon: Icon }) =>
+        <Link key={path} href={path} className={location === path ? 'active' : ''} aria-current={location === path ? 'page' : undefined}><Icon size={14} /><span>{label}</span></Link>)}
+    </nav>}
   </>;
 }
 

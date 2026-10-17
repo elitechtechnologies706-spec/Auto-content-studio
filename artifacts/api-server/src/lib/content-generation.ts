@@ -14,6 +14,7 @@ import { generateStructured, type AiResult } from "./ai-provider";
 import { logger } from "./logger";
 import { appendWhatsAppEndCard } from "./media-processing";
 import { evaluatePostQuality } from "./post-quality";
+import { removeWhatsAppContactDetails } from "./whatsapp-copy";
 
 const brandBrainSchema = z.object({
   summary: z.string().min(1).max(500),
@@ -93,7 +94,7 @@ function normalizeHashtags(tags: string[]): string[] {
     ...new Set(
       tags
         .map((tag) => `#${tag.replace(/^#+/, "").replace(/[^\p{L}\p{N}_]/gu, "")}`)
-        .filter((tag) => tag.length > 1),
+        .filter((tag) => tag.length > 1 && !/\d{8,}/.test(tag)),
     ),
   ];
 }
@@ -272,6 +273,8 @@ export async function generatePost(input: {
   post: typeof contentPiecesTable.$inferSelect;
   generationWarning: string | null;
 }> {
+  const safeTopic = removeWhatsAppContactDetails(input.topic) || "Uploaded media";
+  const safeMediaAnalysis = removeWhatsAppContactDetails(input.mediaAnalysis ?? null);
   const hasBrandBrain = Boolean(
     input.brandBrain &&
       Object.values(input.brandBrain).some((value) =>
@@ -302,11 +305,13 @@ export async function generatePost(input: {
         `You are ${input.businessName?.trim() || "this business"}'s social media manager.`,
         `Voice = ${input.brandBrain?.voice || input.brandProfile?.tone || "use a natural, warm local-business voice"}.`,
         `Brand = ${input.brandBrain?.summary || input.brandProfile?.businessDescription || "Use only the saved business profile and supplied media."}.`,
-        "Write one engaging caption in first person as the business owner, 120–180 characters before the links.",
+        "Write one engaging caption in first person as the business owner, 120–180 characters.",
         "Use the visible media description as the source for the caption and hashtags; hashtags must describe what is actually visible, not merely repeat the topic.",
         "For cultural tourism brands, keep the voice welcoming, authentic, respectful, and rooted in the saved location; otherwise follow the business's saved brand voice.",
-        "Include the saved location and a clear call to action. Do not invent people, actions, locations, offers, prices, products, or business facts.",
-        "Return 8 to 12 separate relevant hashtags based on the visible media, plus a short call to action.",
+        "Include the saved location when it is relevant. Do not invent people, actions, locations, offers, prices, products, or business facts.",
+        "Do not include phone numbers, WhatsApp links, or WhatsApp contact wording in the caption. The app adds a separate Chat on WhatsApp button.",
+        "Never transcribe phone numbers or contact details that happen to be visible in the media.",
+        "Return 8 to 12 separate relevant hashtags based on the visible media and set the CTA to Chat on WhatsApp.",
         "Review grammar and fit with the saved brand voice.",
         "Set quality status to BLOCKED only for a clear policy or factual-risk issue; use HUMAN_REVIEW if grammar or brand fit is uncertain; otherwise READY.",
         "In quality, grammar and brandTone must each be exactly PASS or REVIEW. notes must be an array of short strings.",
@@ -315,10 +320,9 @@ export async function generatePost(input: {
       JSON.stringify({
         ...(hasBrandBrain ? { brandBrain: input.brandBrain } : {}),
         profile: profileFacts,
-        mediaDescription: input.mediaAnalysis,
-        topic: input.topic,
+        mediaDescription: safeMediaAnalysis,
+        topic: safeTopic,
         categoryHint: input.categoryHint ?? null,
-        whatsappNumber: formatUG(input.whatsappNumber),
         whatsappAvailable: Boolean(formatUG(input.whatsappNumber)),
         websites: [input.website1, input.website2].filter(Boolean),
       }),
@@ -329,7 +333,7 @@ export async function generatePost(input: {
       generated = generatedResult.data;
     } else {
       generationWarnings.push("OpenAI is not configured.");
-      logger.warn({ topic: input.topic }, "AI provider is not configured; saving a topic-based draft.");
+      logger.warn({ topic: safeTopic }, "AI provider is not configured; saving a media/profile fallback draft.");
     }
   } catch (error) {
     if (!input.visionFailed) {
@@ -346,22 +350,18 @@ export async function generatePost(input: {
   }
 
   const hashtags = generated
-    ? hashtagsFromVision(generated.hashtags, input.mediaAnalysis || input.topic, input.topic)
-    : fallbackHashtags(input.topic);
+    ? hashtagsFromVision(generated.hashtags, safeMediaAnalysis || safeTopic, safeTopic)
+    : fallbackHashtags(safeMediaAnalysis || safeTopic);
   const ctaUrl = whatsappUrl(input.whatsappNumber);
   const normalizedPhone = formatUG(input.whatsappNumber);
   const websites = [input.website1, input.website2]
     .map((url) => url?.trim())
     .filter((url): url is string => Boolean(url && /^https?:\/\//i.test(url)));
   const websiteLink = websites[0] ?? null;
-  const generatedCta = generated?.cta?.trim();
-  const businessName = input.businessName?.trim() || "Your business";
-  const location = input.location?.trim() || "Kampala";
-  const phoneText = normalizedPhone || input.whatsappNumber?.trim() || "our business number";
-  const ctaText = ctaUrl
-    ? "Message on WhatsApp"
-    : generatedCta || `Contact ${businessName} for more information.`;
-  let mediaUrl = input.mediaUrl?.trim() || topicPlaceholder(input.topic);
+  const businessName = removeWhatsAppContactDetails(input.businessName?.trim() || "Your business") || "Your business";
+  const location = removeWhatsAppContactDetails(input.location?.trim() || "Kampala") || "Kampala";
+  const ctaText = ctaUrl ? "Chat on WhatsApp" : `Contact ${businessName} for more information.`;
+  let mediaUrl = input.mediaUrl?.trim() || topicPlaceholder(safeTopic);
   let mediaType = input.mediaType?.trim() || "image/svg+xml";
   if (mediaType.startsWith("video/")) {
     if (!normalizedPhone) {
@@ -386,12 +386,12 @@ export async function generatePost(input: {
       generationWarnings.push("Video processing was unavailable, so the original uploaded video was kept.");
     }
   }
+  const fallbackSubject = (safeMediaAnalysis || safeTopic).replace(/\s+/g, " ").trim().slice(0, 160);
   const baseCaption = generated?.caption?.trim() ||
-    `${businessName} in ${location} - ${input.topic.trim()}. Message us on WhatsApp: ${phoneText}`;
+    `${businessName} in ${location} - ${fallbackSubject}.`;
   const captionParts = [baseCaption];
-  if (ctaUrl && !baseCaption.includes(ctaUrl)) captionParts.push(`Message us on WhatsApp: ${ctaUrl}`);
   if (websites.length) captionParts.push(`Website: ${websites.join(" · ")}`);
-  const caption = captionParts.join("\n\n");
+  const caption = removeWhatsAppContactDetails(captionParts.join("\n\n")) || baseCaption;
   const qualityChecks = evaluatePostQuality(
     caption,
     hashtags,
@@ -424,7 +424,7 @@ export async function generatePost(input: {
       clientId: input.clientId ?? null,
       contentPlanId: input.contentPlanId ?? null,
       planItemIndex: input.planItemIndex ?? null,
-      title: input.topic.trim(),
+      title: safeTopic,
       contentType: "POST",
       category: generated?.category || input.categoryHint || null,
       caption,
@@ -435,7 +435,7 @@ export async function generatePost(input: {
       mediaUrl,
       mediaType,
       thumbnailUrl: input.thumbnailUrl ?? null,
-      aiAnalysis: input.aiAnalysis ?? input.mediaAnalysis ?? null,
+      aiAnalysis: removeWhatsAppContactDetails(input.aiAnalysis ?? safeMediaAnalysis),
       websiteLink,
       qualityScore: qualityChecks.score,
       qualityStatus,

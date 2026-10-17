@@ -150,7 +150,7 @@ function LinkifiedText({ text }: { text: string }) {
 
 function WhatsAppButton({ href }: { href: string | null }) {
   if (!href) return null;
-  return <a className="btn btn-secondary" href={href} target="_blank" rel="noopener noreferrer" aria-label="Message on WhatsApp" data-testid="button-whatsapp-cta" style={{ display: 'inline-flex', alignItems: 'center', gap: 7, background: '#25D366', color: '#0F0F0F', borderColor: '#25D366' }}><MessageCircle size={14} /> Message on WhatsApp</a>;
+  return <a className="btn btn-secondary" href={href} target="_blank" rel="noopener noreferrer" aria-label="Chat on WhatsApp" data-testid="button-whatsapp-cta" style={{ display: 'inline-flex', alignItems: 'center', gap: 7, background: '#25D366', color: '#0F0F0F', borderColor: '#25D366' }}><MessageCircle size={14} /> Chat on WhatsApp</a>;
 }
 
 function formatBytes(bytes: number | null) {
@@ -427,7 +427,7 @@ function AppNavigation({ profile }: { profile?: { businessName?: string | null; 
       </div>
     </aside>
     <header className="mobile-top"><Link href="/dashboard"><Brand /></Link><ClientSwitcher /><div style={{ display: 'flex', alignItems: 'center', gap: 11 }}><Link href="/settings" aria-label="Business profile"><span className="profile-avatar">{initial}</span></Link><button aria-label="Log out" title={logoutError || 'Log out'} className="signout" onClick={signOut} disabled={logoutPending} data-testid="button-logout-mobile"><LogOut size={16} /></button></div></header>
-    <Phase2NavigationLinks />
+    <Phase2NavigationLinks mobileOnly />
   </>;
 }
 
@@ -1026,6 +1026,16 @@ function CreatePostContent() {
 
   const generateDraft = (replaceDraftId?: string) => {
     setError('');
+    const requestedTopic = topic.trim();
+    const hasUploadedMedia = Boolean(mediaUrl?.startsWith('/api/storage/objects/uploads/'));
+    if (!requestedTopic && !hasUploadedMedia) {
+      setError('Add a topic or upload an image or video to generate from.');
+      return;
+    }
+    if (requestedTopic.length > 0 && requestedTopic.length < 3 && !hasUploadedMedia) {
+      setError('Enter a topic of at least three characters, or upload an image or video.');
+      return;
+    }
     if (
       mediaType?.startsWith('video/') &&
       !normalizeWhatsAppNumber(profile.data?.whatsappNumber || profile.data?.phone)
@@ -1033,7 +1043,7 @@ function CreatePostContent() {
       setError('Save a valid WhatsApp number in Settings before generating a video.');
       return;
     }
-    generate.mutate({ data: { topic: topic.trim(), clientId: clientScope.selectedClientId || null, mediaUrl, originalMediaUrl, mediaType, thumbnailUrl, platforms: selectedPlatforms, replaceDraftId: replaceDraftId ?? null } }, {
+    generate.mutate({ data: { ...(requestedTopic.length >= 3 ? { topic: requestedTopic } : {}), clientId: clientScope.selectedClientId || null, mediaUrl, originalMediaUrl, mediaType, thumbnailUrl, platforms: selectedPlatforms, replaceDraftId: replaceDraftId ?? null } }, {
       onSuccess: (result) => {
         setPost(result);
         setMediaUrl(result.mediaUrl || mediaUrl);
@@ -1139,7 +1149,7 @@ function CreatePostContent() {
     : [];
 
   return <Workspace>
-    <div className="page-heading"><div><h1>Create a post</h1><p>Start with a topic. Your draft stays private until you approve it.</p></div></div>
+    <div className="page-heading"><div><h1>Create a post</h1><p>Add a topic, or upload media and let the AI write from what it shows. Your draft stays private until you approve it.</p></div></div>
     <CreatePipeline />
     <div className="settings-layout">
       <form className="settings-card" onSubmit={submit}>
@@ -1147,7 +1157,7 @@ function CreatePostContent() {
         <p className="subcopy">The caption will use your saved business profile and Brand Brain. Prices and business facts are never filled in unless you provided them.</p>
         {error && <div className="form-error" role="alert">{error}</div>}
         <div className="settings-fields">
-          <div className="setting-field full"><label htmlFor="post-topic">Post topic</label><textarea className="field" id="post-topic" value={topic} onChange={(event) => setTopic(event.target.value)} placeholder="e.g. A helpful tip for customers choosing a local coffee blend" rows={4} maxLength={200} required style={{ height: 'auto', minHeight: 105, padding: 13, lineHeight: 1.5 }} data-testid="input-post-topic" /><span className="setting-help">{topic.length}/200 characters</span></div>
+          <div className="setting-field full"><label htmlFor="post-topic">Post topic · optional with media</label><textarea className="field" id="post-topic" value={topic} onChange={(event) => setTopic(event.target.value)} placeholder="Leave blank to generate from an uploaded photo or video" rows={4} maxLength={200} style={{ height: 'auto', minHeight: 105, padding: 13, lineHeight: 1.5 }} data-testid="input-post-topic" /><span className="setting-help">{topic.length}/200 characters · Upload media to generate without a written description.</span></div>
           <div className="setting-field full">
             <label>Photo or video · optional</label>
             <input
@@ -1178,7 +1188,7 @@ function CreatePostContent() {
         </div>
         <div className="settings-actions">
           {generationWarning && post && <button className="btn btn-secondary" type="button" disabled={generate.isPending} onClick={() => generateDraft(post.id)} data-testid="button-retry-generation">{generate.isPending ? 'Retrying…' : 'Retry AI'}</button>}
-          <button className="btn btn-primary" type="submit" disabled={generate.isPending || topic.trim().length < 3} data-testid="button-generate-post">{generate.isPending ? 'Generating draft…' : 'Generate draft'} <WandSparkles size={14} /></button>
+          <button className="btn btn-primary" type="submit" disabled={generate.isPending || (topic.trim().length < 3 && !mediaUrl?.startsWith('/api/storage/objects/uploads/'))} data-testid="button-generate-post">{generate.isPending ? 'Generating draft…' : 'Generate draft'} <WandSparkles size={14} /></button>
         </div>
       </form>
       <aside className="settings-aside">
@@ -1212,7 +1222,7 @@ function CreatePostContent() {
           </div>
            {post.aiAnalysis && !post.aiAnalysis.startsWith('Vision failed:') && <div className="setting-help" style={{ marginTop: 8 }}><strong>Media description:</strong> {post.aiAnalysis}</div>}
            {Array.isArray(post.qualityReport.notes) && post.qualityReport.notes.length > 0 && <div className="setting-help">{post.qualityReport.notes.filter((note): note is string => typeof note === 'string').join(' · ')}</div>}
-           <div className="setting-help" data-testid="text-generation-debug">Vision: {post.aiAnalysis && !post.aiAnalysis.startsWith('Vision failed:') ? 'OK' : 'FAIL'} | Brand voice: {profile.data?.brandVoice ? 'loaded' : 'not loaded'} | Media URL: {(post.mediaUrl || '').startsWith('/api/storage') ? 'storage' : (post.mediaUrl || '').startsWith('blob:') ? 'blob' : 'generated'} | WhatsApp: {post.whatsappCtaUrl?.replace(/^https?:\/\//, '') || 'not set'}</div>
+           <div className="setting-help" data-testid="text-generation-debug">Vision: {post.aiAnalysis && !post.aiAnalysis.startsWith('Vision failed:') ? 'OK' : 'FAIL'} | Brand voice: {profile.data?.brandVoice ? 'loaded' : 'not loaded'} | Media URL: {(post.mediaUrl || '').startsWith('/api/storage') ? 'storage' : (post.mediaUrl || '').startsWith('blob:') ? 'blob' : 'generated'} | WhatsApp button: {post.whatsappCtaUrl ? 'ready' : 'not set'}</div>
            {generationWarning && <div className="form-error" role="alert" data-testid="status-generation-warning">{generationWarning}</div>}
           <div className="settings-actions" style={{ flexWrap: 'wrap' }}>
             <button className="btn btn-secondary" type="button" disabled={!canReview || updatePost.isPending || previewTags.length < 8 || previewTags.length > 12 || !captionDraft.trim() || !ctaDraft.trim()} onClick={savePreview} data-testid="button-save-preview">Save edits <Check size={13} /></button>

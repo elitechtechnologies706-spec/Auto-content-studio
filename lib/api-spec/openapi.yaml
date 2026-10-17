@@ -791,7 +791,6 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/SocialPlatform"
-      required: [topic]
     PostUpdate:
       type: object
       properties:

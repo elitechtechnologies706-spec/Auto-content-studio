@@ -376,8 +376,14 @@ async function publishX(post: ContentPiece, token: string, mediaReadUrl: string 
   return typeof data?.id === "string" ? data.id : null;
 }
 
+import { removeWhatsAppContactDetails } from "./whatsapp-copy";
+
 export async function publishToPlatform(input: PublishInput): Promise<PlatformPublishResult> {
   const platform = input.account.platform as SocialPlatform;
+  const post = {
+    ...input.post,
+    caption: removeWhatsAppContactDetails(input.post.caption) ?? "",
+  };
   let statusAccount = input.account;
   try {
     const account = await accountWithUsableToken(input.account);
@@ -385,32 +391,32 @@ export async function publishToPlatform(input: PublishInput): Promise<PlatformPu
     const token = account.accessToken?.trim();
     if (!token) throw new Error(`${platform} has no usable access token. Reconnect this account to publish.`);
     let mediaReadUrl: string | null = null;
-    if (input.post.mediaUrl && !input.post.mediaUrl.startsWith("data:")) {
+    if (post.mediaUrl && !post.mediaUrl.startsWith("data:")) {
       const { createTemporaryMediaReadUrl } = await import("./app-storage");
-      mediaReadUrl = await createTemporaryMediaReadUrl(input.post.userId, input.post.mediaUrl);
+      mediaReadUrl = await createTemporaryMediaReadUrl(post.userId, post.mediaUrl);
     }
 
     let externalId: string | null;
     switch (platform) {
       case "facebook":
       case "instagram":
-        externalId = await publishMeta(account, input.post, mediaReadUrl, token);
+        externalId = await publishMeta(account, post, mediaReadUrl, token);
         break;
       case "tiktok":
-        externalId = await publishTikTok(input.post, mediaReadUrl, token);
+        externalId = await publishTikTok(post, mediaReadUrl, token);
         break;
       case "linkedin":
-        externalId = await publishLinkedIn(account, input.post, token, mediaReadUrl);
+        externalId = await publishLinkedIn(account, post, token, mediaReadUrl);
         break;
       case "x":
-        externalId = await publishX(input.post, token, mediaReadUrl);
+        externalId = await publishX(post, token, mediaReadUrl);
         break;
       default:
         throw new Error(`Unsupported platform: ${platform}.`);
     }
     const videoWasNotAttached =
       (platform === "linkedin" || platform === "x") &&
-      Boolean(input.post.mediaType?.startsWith("video/"));
+      Boolean(post.mediaType?.startsWith("video/"));
     const processingNote = platform === "tiktok"
       ? " TikTok may still be processing the accepted request."
       : "";

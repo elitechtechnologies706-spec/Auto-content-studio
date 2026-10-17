@@ -3,6 +3,18 @@ import { after, before, beforeEach, mock, test } from "node:test";
 import express from "express";
 import cookieParser from "cookie-parser";
 import { randomUUID } from "node:crypto";
+import { removeWhatsAppContactDetails } from "../src/lib/whatsapp-copy.ts";
+
+test("caption sanitization removes WhatsApp links and phone numbers from visible copy", () => {
+  assert.equal(
+    removeWhatsAppContactDetails("Fresh coffee. Message us on WhatsApp: https://wa.me/256773924299"),
+    "Fresh coffee.",
+  );
+  assert.equal(
+    removeWhatsAppContactDetails("Call us at +256 773 924 299 for details."),
+    "Call us at for details.",
+  );
+});
 
 process.env.SUPABASE_URL = "https://auth.integration.test";
 process.env.SUPABASE_KEY = "integration-test-key";
@@ -55,6 +67,7 @@ const tables = {
 const rows = Object.fromEntries(Object.values(tables).map((table) => [table.__tableName, []]));
 let failEndCard = false;
 let mockUploadedContentType = "image/jpeg";
+let mockVisionDescription = null;
 let mockEndCardMediaUrl = null;
 let endCardCalls = [];
 let structuredGenerationResult = { configured: false };
@@ -240,7 +253,10 @@ mock.module(new URL("../src/lib/media-processing.ts", import.meta.url).href, {
 });
 mock.module(new URL("../src/lib/ai-provider.ts", import.meta.url).href, {
   namedExports: {
-    analyzeImage: async () => { throw new Error("Vision unavailable in this regression test."); },
+    analyzeImage: async () => {
+      if (mockVisionDescription) return { configured: true, data: mockVisionDescription };
+      throw new Error("Vision unavailable in this regression test.");
+    },
     generateStructured: async () => structuredGenerationResult,
   },
 });
@@ -326,6 +342,7 @@ beforeEach(() => {
   for (const tableRows of Object.values(rows)) tableRows.splice(0);
   failEndCard = false;
   mockUploadedContentType = "image/jpeg";
+  mockVisionDescription = null;
   mockEndCardMediaUrl = null;
   endCardCalls = [];
   structuredGenerationResult = { configured: false };
@@ -750,6 +767,50 @@ test("video processing failure keeps the uploaded video and still saves a DRAFT"
   assert.equal(saved.mediaType, "video/mp4");
   assert.match(saved.generationWarning, /original uploaded video was kept/i);
   assert.equal(rows.content_pieces.length, 1);
+});
+
+test("generation still requires a topic when no media is uploaded", async () => {
+  const response = await request("/posts/generate", "owner-token", {
+    method: "POST",
+    body: JSON.stringify({}),
+  });
+  assert.equal(response.status, 400);
+  assert.match((await response.json()).error, /topic or upload an image or video/i);
+  assert.equal(rows.content_pieces.length, 0);
+});
+
+test("media-only image and video drafts use Vision without a written topic or visible phone number", async () => {
+  const owner = rows.users.find((user) => user.id === ownerId);
+  owner.whatsappNumber = "+256773924299";
+  mockVisionDescription = "A cup of coffee is poured beside roasted beans.";
+  const mediaUrl = `/api/storage/objects/uploads/${ownerId}/${mediaId}`;
+
+  for (const mediaType of ["image/jpeg", "video/mp4"]) {
+    mockUploadedContentType = mediaType;
+    if (mediaType === "video/mp4") {
+      mockEndCardMediaUrl = `/api/storage/objects/uploads/${ownerId}/${otherMediaId}`;
+    }
+    const response = await request("/posts/generate", "owner-token", {
+      method: "POST",
+      body: JSON.stringify({
+        mediaUrl,
+        originalMediaUrl: mediaUrl,
+        mediaType,
+      }),
+    });
+
+    assert.equal(response.status, 201);
+    const saved = await response.json();
+    assert.equal(saved.status, "DRAFT");
+    assert.match(saved.title, /coffee|poured|beans/i);
+    assert.match(saved.caption, /coffee|poured|beans/i);
+    assert.ok(saved.hashtags.some((tag) => /coffee|beans/i.test(tag)));
+    assert.equal(saved.ctaText, "Chat on WhatsApp");
+    assert.equal(saved.whatsappCtaUrl, "https://wa.me/256773924299");
+    assert.doesNotMatch(saved.caption, /256773924299|wa\.me/i);
+  }
+
+  assert.equal(rows.content_pieces.length, 2);
 });
 
 test("saving a trimmed Create-flow video edit adds one ending and keeps the original upload linked", async () => {

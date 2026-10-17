@@ -537,7 +537,7 @@ export const generatePostBodyThumbnailUrlMax = 12000;
 
 
 export const GeneratePostBody = zod.object({
-  "topic": zod.string().min(generatePostBodyTopicMin).max(generatePostBodyTopicMax),
+  "topic": zod.string().min(generatePostBodyTopicMin).max(generatePostBodyTopicMax).optional(),
   "clientId": zod.string().uuid().nullish(),
   "mediaUrl": zod.string().max(generatePostBodyMediaUrlMax).nullish(),
   "mediaType": zod.string().max(generatePostBodyMediaTypeMax).nullish(),
