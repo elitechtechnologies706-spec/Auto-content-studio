@@ -12,4 +12,5 @@ export type PostStatusUpdateStatus = typeof PostStatusUpdateStatus[keyof typeof 
 export const PostStatusUpdateStatus = {
   APPROVED: 'APPROVED',
   REJECTED: 'REJECTED',
+  REQUEST_CHANGES: 'REQUEST_CHANGES',
 } as const;

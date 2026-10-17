@@ -1,0 +1,421 @@
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import type { LucideIcon } from 'lucide-react';
+import { Link, useLocation } from 'wouter';
+import {
+  Activity, ArrowRight, BarChart3, CalendarDays, Check, CheckCircle2, Clock3,
+  FileText, Instagram, LayoutDashboard, Plus, RefreshCw, Send,
+  Settings2, Sparkles, Users, X,
+} from 'lucide-react';
+import {
+  getGetDashboardActivityQueryKey, getGetDashboardContentQueryKey,
+  getGetDashboardSummaryQueryKey, getGetPlatformResultsQueryKey,
+  getListClientPostsQueryKey, getListClientsQueryKey, getListSocialAccountsQueryKey,
+  useGetDashboardActivity, useGetDashboardContent, useGetDashboardSummary,
+  useGetPlatformResults, useInitializeClients, useListClientPosts, useListClients,
+  useListSocialAccounts, useUpdatePost, useUpdatePostStatus,
+} from '@workspace/api-client-react';
+import type { Client, PlatformPublishResult, PostItem, SocialAccountSummary } from '@workspace/api-client-react';
+import { useAuthSession } from '@/lib/auth-session';
+
+const cookieRequest = { credentials: 'include' as RequestCredentials };
+const initializedUsers = new Set<string>();
+const navItems = [
+  { path: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
+  { path: '/calendar', label: 'Calendar', icon: CalendarDays },
+  { path: '/posts', label: 'Posts', icon: FileText },
+  { path: '/queue', label: 'Queue', icon: Clock3 },
+  { path: '/approvals', label: 'Approvals', icon: CheckCircle2 },
+  { path: '/analytics', label: 'Analytics', icon: BarChart3 },
+  { path: '/integrations', label: 'Integrations', icon: Instagram },
+  { path: '/settings', label: 'Settings', icon: Settings2 },
+];
+const platformChoices: PostItem['platforms'] = ['instagram', 'facebook', 'tiktok', 'linkedin', 'x'];
+
+export function useClientScope(initializeIfEmpty = false) {
+  const session = useAuthSession();
+  const queryClient = useQueryClient();
+  const list = useListClients({
+    query: { queryKey: getListClientsQueryKey(), enabled: !!session.data?.user },
+    request: cookieRequest,
+  });
+  const initialize = useInitializeClients({ request: cookieRequest });
+  const [selectedClientId, setSelectedClientId] = useState(() => {
+    try { return window.localStorage.getItem('acs:selected-client') || ''; } catch { return ''; }
+  });
+
+  useEffect(() => {
+    const userId = session.data?.user?.id;
+    if (!initializeIfEmpty || !userId || !list.isSuccess || (list.data || []).length > 0 || initializedUsers.has(userId)) return;
+    initializedUsers.add(userId);
+    initialize.mutate(undefined, {
+      onSuccess: () => { void queryClient.invalidateQueries({ queryKey: getListClientsQueryKey() }); },
+      onError: () => { initializedUsers.delete(userId); },
+    });
+  }, [initializeIfEmpty, initialize, list.data, list.isSuccess, queryClient, session.data?.user?.id]);
+
+  useEffect(() => {
+    if (!list.isSuccess) return;
+    const rows = list.data || [];
+    const valid = rows.some((client) => client.id === selectedClientId);
+    if (valid) return;
+    const fallback = rows[0]?.id || '';
+    setSelectedClientId(fallback);
+    try {
+      if (fallback) window.localStorage.setItem('acs:selected-client', fallback);
+      else window.localStorage.removeItem('acs:selected-client');
+    } catch { /* Storage may be unavailable in private browsing. */ }
+  }, [list.data, list.isSuccess, selectedClientId]);
+
+  useEffect(() => {
+    const syncSelection = () => {
+      try { setSelectedClientId(window.localStorage.getItem('acs:selected-client') || ''); } catch { /* Use the in-memory selection. */ }
+    };
+    window.addEventListener('acs:client-changed', syncSelection);
+    return () => window.removeEventListener('acs:client-changed', syncSelection);
+  }, []);
+
+  const clients = list.data || [];
+  const selectedClient = clients.find((client) => client.id === selectedClientId);
+  const selectClient = (id: string) => {
+    if (!clients.some((client) => client.id === id)) return;
+    setSelectedClientId(id);
+    try { window.localStorage.setItem('acs:selected-client', id); } catch { /* Keep in-memory selection. */ }
+    window.dispatchEvent(new Event('acs:client-changed'));
+  };
+  return { clients, list, selectedClient, selectedClientId: selectedClient?.id || '', selectClient };
+}
+
+export function ClientSwitcher() {
+  const { clients, list, selectedClient, selectClient } = useClientScope(true);
+  return <label className="p2-client-switcher">
+    <span className="p2-overline">Client workspace</span>
+    {list.isLoading ? <span className="p2-select-loading">Loading clients…</span> : list.isError
+      ? <span className="p2-select-error">Client list unavailable</span>
+      : clients.length ? <select value={selectedClient?.id || ''} onChange={(event) => selectClient(event.target.value)} aria-label="Select client workspace">
+        {clients.map((client) => <option key={client.id} value={client.id}>{client.name}</option>)}
+      </select>
+      : <span className="p2-select-loading">{list.isFetching ? 'Setting up workspace…' : 'No client workspaces'}</span>}
+  </label>;
+}
+
+export function Phase2NavigationLinks() {
+  const [location] = useLocation();
+  const items = [...navItems, { path: '/settings', label: 'Settings', icon: Settings2 }].filter((item, index, all) => all.findIndex((candidate) => candidate.path === item.path) === index);
+  return <>
+    <nav className="p2-desktop-nav" aria-label="Workspace navigation">{items.map(({ path, label, icon: Icon }) =>
+      <Link key={path} href={path} className={`side-link${location === path ? ' active' : ''}`}><Icon size={16} />{label}</Link>)}
+      <Link href="/create" className={`side-link${location === '/create' ? ' active' : ''}`}><Plus size={16} />Create</Link>
+    </nav>
+    <nav className="p2-mobile-nav" aria-label="Workspace navigation">{[
+      ...navItems.slice(0, 5), { path: '/create', label: 'Create', icon: Plus },
+      ...navItems.slice(5),
+    ].map(({ path, label, icon: Icon }) =>
+      <Link key={path} href={path} className={location === path ? 'active' : ''}><Icon size={16} /><span>{label}</span></Link>)}
+    </nav>
+  </>;
+}
+
+function PageFrame({ title, intro, children, action }: { title: string; intro: string; children: ReactNode; action?: ReactNode }) {
+  return <div className="p2-page">
+    <header className="p2-heading"><div><span className="p2-kicker">AUTO CONTENT STUDIO / WORKSPACE</span><h1>{title}</h1><p>{intro}</p></div>{action}</header>
+    {children}
+  </div>;
+}
+
+function LoadingBlock({ label = 'Loading workspace data' }: { label?: string }) {
+  return <div className="p2-loading" role="status" aria-label={label}><span className="p2-skeleton wide" /><span className="p2-skeleton" /><span className="p2-skeleton" /></div>;
+}
+
+function ErrorBlock({ text, retry }: { text: string; retry: () => void }) {
+  return <div className="p2-error" role="alert"><span>{text}</span><button className="p2-button subtle" onClick={retry}><RefreshCw size={14} /> Retry</button></div>;
+}
+
+function EmptyBlock({ title, detail, link }: { title: string; detail: string; link?: string }) {
+  return <div className="p2-empty"><span className="p2-empty-icon"><Sparkles size={18} /></span><strong>{title}</strong><p>{detail}</p>{link && <Link href={link} className="p2-button secondary">Create a post <ArrowRight size={14} /></Link>}</div>;
+}
+
+function StatusPill({ status }: { status: string }) {
+  const readable = status.toLowerCase().replaceAll('_', ' ');
+  return <span className={`p2-status p2-status-${status.toLowerCase()}`}>{readable}</span>;
+}
+
+function formatDate(value: string | null | undefined, time = false) {
+  if (!value) return 'Not scheduled';
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return 'Date unavailable';
+  return parsed.toLocaleString('en-UG', {
+    timeZone: 'Africa/Kampala', weekday: time ? undefined : 'short', month: 'short', day: 'numeric',
+    ...(time ? { hour: '2-digit', minute: '2-digit' } : {}),
+  });
+}
+
+function PostTile({ post, client, actions }: { post: PostItem; client?: Client; actions?: React.ReactNode }) {
+  return <article className="p2-post">
+    <div className="p2-post-top"><span className="p2-post-client">{client?.name || 'Client post'}</span><StatusPill status={post.status} /></div>
+    {post.mediaUrl && post.mediaType?.startsWith('image/') && <img className="p2-post-image" src={post.mediaUrl} alt="" loading="lazy" />}
+    {post.mediaUrl && post.mediaType?.startsWith('video/') && <video className="p2-post-image" src={post.mediaUrl} poster={post.thumbnailUrl || undefined} controls preload="metadata" aria-label={`Video preview for ${post.title}`} />}
+    <h3>{post.title}</h3><p className="p2-caption">{post.caption || 'No caption added yet.'}</p>
+    {!!post.hashtags.length && <p className="p2-hashtags">{post.hashtags.join(' ')}</p>}
+    <div className="p2-post-meta"><span>{post.platforms.join(' · ') || 'No platform selected'}</span><span>{post.scheduledAt ? formatDate(post.scheduledAt, true) : formatDate(post.createdAt)}</span></div>
+    {actions && <div className="p2-post-actions">{actions}</div>}
+  </article>;
+}
+
+function WorkspaceDataState({ scope }: { scope: ReturnType<typeof useClientScope> }) {
+  if (scope.list.isLoading) return <LoadingBlock label="Loading client workspaces" />;
+  if (scope.list.isError) return <ErrorBlock text="Client workspaces could not be loaded." retry={() => void scope.list.refetch()} />;
+  if (!scope.clients.length) return <EmptyBlock title="No client workspaces yet" detail="Your workspace has no client records. Refresh to check again." />;
+  return null;
+}
+
+export function Phase2Dashboard() {
+  const scope = useClientScope();
+  const clientId = scope.selectedClientId;
+  const summary = useGetDashboardSummary({ clientId }, { query: { queryKey: getGetDashboardSummaryQueryKey({ clientId }), enabled: !!clientId }, request: cookieRequest });
+  const content = useGetDashboardContent({ clientId }, { query: { queryKey: getGetDashboardContentQueryKey({ clientId }), enabled: !!clientId }, request: cookieRequest });
+  const activity = useGetDashboardActivity({ query: { queryKey: getGetDashboardActivityQueryKey(), enabled: !!clientId }, request: cookieRequest });
+  const results = useGetPlatformResults({ clientId }, { query: { queryKey: getGetPlatformResultsQueryKey({ clientId }), enabled: !!clientId }, request: cookieRequest });
+  const accounts = useListSocialAccounts({ query: { queryKey: getListSocialAccountsQueryKey(), enabled: !!clientId }, request: cookieRequest });
+  const workspaceState = <WorkspaceDataState scope={scope} />;
+  if (workspaceState) return <PageFrame title="Dashboard" intro="The pulse of your content workspace">{workspaceState}</PageFrame>;
+  const counts = summary.data;
+  return <PageFrame title="Dashboard" intro={`A clear view of ${scope.selectedClient?.name || 'your client'} and what is moving.`} action={<ClientBadge name={scope.selectedClient?.name || ''} />}>
+    <div className="p2-client-pills" role="group" aria-label="Choose a client workspace">
+      {scope.clients.map((client) => <button type="button" className={scope.selectedClientId === client.id ? 'active' : ''} aria-pressed={scope.selectedClientId === client.id} onClick={() => scope.selectClient(client.id)} key={client.id}>{client.name}</button>)}
+    </div>
+    <section className="p2-welcome"><div><span className="p2-overline">KAMPALA TIME · AFRICA/KAMPALA</span><h2>Good work travels when it shows up.</h2><p>Your content, review, and publishing activity in one place.</p></div><Link href="/create" className="p2-button primary"><Plus size={15} /> Create post</Link></section>
+    {summary.isLoading ? <div className="p2-kpi-grid">{[0,1,2,3].map((item) => <div className="p2-kpi" key={item}><span className="p2-skeleton" /><span className="p2-skeleton wide" /></div>)}</div>
+      : summary.isError ? <ErrorBlock text="Summary metrics could not be loaded." retry={() => void summary.refetch()} />
+      : <section className="p2-kpi-grid" aria-label="Client content summary">
+        {([
+          { label: 'Awaiting approval', number: counts?.needsReview, detail: 'Your decision', icon: CheckCircle2 },
+          { label: 'Scheduled', number: counts?.scheduled, detail: 'In the queue', icon: CalendarDays },
+          { label: 'Published this month', number: counts?.publishedThisMonth, detail: 'This client', icon: Send },
+          { label: 'Failed', number: counts?.failed, detail: 'Needs attention', icon: X },
+        ] satisfies { label: string; number: number | undefined; detail: string; icon: LucideIcon }[]).map(({ label, number, detail, icon: Icon }) =>
+          <article className="p2-kpi" key={label}><span className="p2-kpi-icon"><Icon size={16} /></span><span className="p2-kpi-label">{label}</span><strong>{number ?? '—'}</strong><small>{detail}</small></article>)}
+      </section>}
+    <div className="p2-dashboard-grid">
+      <section className="p2-panel"><div className="p2-section-head"><div><span className="p2-overline">WORK IN MOTION</span><h2>Recent posts</h2></div><Link href="/posts">All posts <ArrowRight size={13} /></Link></div>
+        {content.isLoading ? <LoadingBlock /> : content.isError ? <ErrorBlock text="Recent client content could not be loaded." retry={() => void content.refetch()} />
+          : (content.data?.posts || []).length ? <div className="p2-post-stack">{content.data?.posts.slice(0, 3).map((post) => <PostTile key={post.id} post={post} client={scope.selectedClient} />)}</div>
+            : <EmptyBlock title="A fresh page" detail="There are no posts for this client yet." link="/create" />}
+      </section>
+      <aside className="p2-side-stack">
+        <section className="p2-panel"><div className="p2-section-head"><div><span className="p2-overline">CONNECTED DESTINATIONS</span><h2>Social accounts</h2></div><Link href="/integrations">Manage</Link></div>
+          {accounts.isLoading ? <LoadingBlock /> : accounts.isError ? <ErrorBlock text="Social accounts could not be loaded." retry={() => void accounts.refetch()} /> : accounts.data?.length
+            ? <div className="p2-account-list">{accounts.data.slice(0, 4).map((account) => <AccountLine key={account.id} account={account} />)}</div>
+            : <EmptyBlock title="No accounts connected" detail="Connect a social account before sending approved posts." link="/integrations" />}
+        </section>
+        <section className="p2-panel"><div className="p2-section-head"><div><span className="p2-overline">LATEST ACTIVITY</span><h2>Workspace activity</h2></div><Activity size={16} /></div>
+          {activity.isLoading ? <LoadingBlock /> : activity.isError ? <ErrorBlock text="Activity could not be loaded." retry={() => void activity.refetch()} /> : activity.data?.length
+            ? <div className="p2-activity-list">{activity.data.slice(0, 5).map((item) => <div className="p2-activity" key={item.id}><span /><div><strong>{item.message}</strong><small>{formatDate(item.createdAt, true)}</small></div></div>)}</div>
+            : <div className="p2-inline-empty">No recent activity to show.</div>}
+        </section>
+      </aside>
+    </div>
+    <section className="p2-panel p2-plan-panel"><div className="p2-section-head"><div><span className="p2-overline">CLIENT CONTENT PLAN</span><h2>{content.data?.plan?.title || 'Content direction'}</h2></div><Sparkles size={16} /></div>
+      {content.isLoading ? <LoadingBlock /> : content.isError ? <ErrorBlock text="The client content plan could not be loaded." retry={() => void content.refetch()} />
+        : content.data?.plan ? <><p className="p2-plan-summary">{content.data.plan.summary}</p><div className="p2-plan-items">{content.data.plan.items.slice(0, 4).map((item) => <article key={`${item.day}-${item.topic}`}><span>DAY {item.day} · {item.category}</span><strong>{item.topic}</strong><small>{item.objective}</small></article>)}</div></>
+          : <div className="p2-inline-empty">No saved content plan is available for this client.</div>}
+    </section>
+    <section className="p2-panel p2-results-panel"><div className="p2-section-head"><div><span className="p2-overline">REAL PUBLISHING DATA</span><h2>Platform results</h2></div><Link href="/analytics">View analytics <ArrowRight size={13} /></Link></div>
+      <Results data={results.data || []} loading={results.isLoading} error={results.isError} retry={() => void results.refetch()} />
+    </section>
+  </PageFrame>;
+}
+
+function ClientBadge({ name }: { name: string }) {
+  return <div className="p2-client-badge"><Users size={14} /><span>{name}</span></div>;
+}
+
+function AccountLine({ account }: { account: SocialAccountSummary }) {
+  return <div className="p2-account-line"><span className={`p2-platform-mark ${account.platform}`}>{account.platform.slice(0, 1).toUpperCase()}</span><span><strong>{account.accountName}</strong><small>{account.platform}</small></span><StatusPill status={account.status.toUpperCase()} /></div>;
+}
+
+function Results({ data, loading, error, retry }: { data: PlatformPublishResult[]; loading: boolean; error: boolean; retry: () => void }) {
+  if (loading) return <LoadingBlock />;
+  if (error) return <ErrorBlock text="Platform results could not be loaded." retry={retry} />;
+  if (!data.length) return <div className="p2-inline-empty">No publishing results have been returned yet.</div>;
+  return <div className="p2-results-table"><div className="p2-results-row header"><span>Post / Platform</span><span>Reach</span><span>Views</span><span>Likes</span><span>Comments</span><span>Updated</span></div>
+    {data.slice(0, 7).map((item) => <div className="p2-results-row" key={item.id}><span><strong>{item.title || 'Published post'}</strong><small>{item.platform || 'Platform'} · {item.insightsStatus.replaceAll('_', ' ')}</small></span><b>{item.reach ?? '—'}</b><b>{item.views ?? '—'}</b><b>{item.likes ?? '—'}</b><b>{item.comments ?? '—'}</b><small>{formatDate(item.metricsCheckedAt || item.createdAt)}</small></div>)}
+  </div>;
+}
+
+export function Phase2Posts({ mode = 'all' }: { mode?: 'all' | 'queue' | 'approvals' }) {
+  const scope = useClientScope();
+  const clientId = scope.selectedClientId;
+  const posts = useListClientPosts(clientId, { query: { queryKey: getListClientPostsQueryKey(clientId), enabled: !!clientId, refetchInterval: 30000 }, request: cookieRequest });
+  const modeConfig = {
+    all: { title: 'Posts', intro: 'Every draft, review, and published story for this client.', filter: () => true },
+    queue: { title: 'Queue', intro: 'Approved content waiting for its scheduled moment.', filter: (post: PostItem) => post.status === 'SCHEDULED' || post.status === 'APPROVED' },
+    approvals: { title: 'Approvals', intro: 'Review content before it moves toward publishing.', filter: (post: PostItem) => post.status === 'AWAITING_APPROVAL' },
+  }[mode];
+  const filtered = useMemo(() => (posts.data || []).filter(modeConfig.filter), [posts.data, modeConfig.filter]);
+  if (scope.list.isLoading || (scope.list.isSuccess && !scope.clients.length)) return <PageFrame title={modeConfig.title} intro={modeConfig.intro}><WorkspaceDataState scope={scope} /></PageFrame>;
+  return <PageFrame title={modeConfig.title} intro={modeConfig.intro} action={<ClientBadge name={scope.selectedClient?.name || ''} />}>
+    {posts.isLoading ? <LoadingBlock /> : posts.isError ? <ErrorBlock text="Posts could not be loaded for this client." retry={() => void posts.refetch()} />
+      : filtered.length ? <div className="p2-post-grid">{filtered.map((post) => <PostTile key={post.id} post={post} client={scope.selectedClient} actions={mode === 'approvals' ? <Link className="p2-button secondary" href="/approvals">Review actions <ArrowRight size={13} /></Link> : undefined} />)}</div>
+        : <EmptyBlock title={mode === 'approvals' ? 'Nothing waiting for your review' : mode === 'queue' ? 'Queue is clear' : 'No posts for this client'} detail={mode === 'all' ? 'Create a post for this client to begin.' : 'When client posts enter this stage, they will appear here.'} link="/create" />}
+  </PageFrame>;
+}
+
+const pipeline = [
+  'Business context', 'Audience & objective', 'Topic selection', 'Brand voice', 'Content angle', 'Caption draft', 'Hashtag set',
+  'Visual direction', 'Media preparation', 'Quality review', 'WhatsApp CTA', 'Human approval', 'Destination selection', 'Local-time schedule',
+];
+
+export function CreatePipeline() {
+  return <section className="p2-pipeline" aria-label="The 14-step content pipeline"><div className="p2-section-head"><div><span className="p2-overline">THE WORKFLOW</span><h2>From idea to the right moment</h2></div><span className="p2-step-count">14 steps · your approval stays in control</span></div>
+    <ol>{pipeline.map((step, index) => <li key={step}><span>{String(index + 1).padStart(2, '0')}</span><strong>{step}</strong></li>)}</ol>
+  </section>;
+}
+
+export function Phase2Calendar() {
+  const scope = useClientScope();
+  const clientId = scope.selectedClientId;
+  const posts = useListClientPosts(clientId, { query: { queryKey: getListClientPostsQueryKey(clientId), enabled: !!clientId, refetchInterval: 30000 }, request: cookieRequest });
+  const [weekOffset, setWeekOffset] = useState(0);
+  const week = useMemo(() => {
+    const localParts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Kampala', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
+    const value = (type: string) => Number(localParts.find((part) => part.type === type)?.value || 0);
+    const start = new Date(Date.UTC(value('year'), value('month') - 1, value('day') + weekOffset * 7));
+    start.setUTCDate(start.getUTCDate() - ((start.getUTCDay() + 6) % 7));
+    return Array.from({ length: 7 }, (_, index) => { const date = new Date(start); date.setUTCDate(start.getUTCDate() + index); return date; });
+  }, [weekOffset]);
+  const scheduled = (posts.data || []).filter((post) => post.scheduledAt && !Number.isNaN(new Date(post.scheduledAt).getTime())).sort((a, b) => new Date(a.scheduledAt || '').getTime() - new Date(b.scheduledAt || '').getTime());
+  const scheduledByDate = (day: Date) => scheduled.filter((post) => {
+    const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Kampala', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date(post.scheduledAt || ''));
+    const key = parts.filter((part) => ['year','month','day'].includes(part.type)).map((part) => part.value).join('-');
+    const dayKey = `${day.getUTCFullYear()}-${String(day.getUTCMonth() + 1).padStart(2, '0')}-${String(day.getUTCDate()).padStart(2, '0')}`;
+    return key === dayKey;
+  });
+  if (scope.list.isLoading || (scope.list.isSuccess && !scope.clients.length)) return <PageFrame title="Calendar" intro="Scheduled moments in Kampala time"><WorkspaceDataState scope={scope} /></PageFrame>;
+  return <PageFrame title="Calendar" intro={`Scheduled content for ${scope.selectedClient?.name || 'this client'} · Africa/Kampala`} action={<ClientBadge name={scope.selectedClient?.name || ''} />}>
+    <div className="p2-calendar-toolbar"><div><span className="p2-overline">WEEK OF</span><strong>{week[0].toLocaleDateString('en-UG', { timeZone: 'Africa/Kampala', month: 'long', day: 'numeric' })}</strong></div><div className="p2-toolbar-actions"><button className="p2-button subtle" onClick={() => setWeekOffset((value) => value - 1)}>Previous</button><button className="p2-button subtle" onClick={() => setWeekOffset(0)}>Today</button><button className="p2-button subtle" onClick={() => setWeekOffset((value) => value + 1)}>Next</button></div></div>
+    {posts.isLoading ? <LoadingBlock /> : posts.isError ? <ErrorBlock text="Calendar posts could not be loaded." retry={() => void posts.refetch()} />
+      : !scheduled.length ? <EmptyBlock title="Nothing scheduled yet" detail="Approved scheduled posts will appear here using their saved local-time date." link="/create" />
+        : <div className="p2-calendar">
+          {week.map((day) => {
+            const dayPosts = scheduledByDate(day);
+            return <section className="p2-day" key={day.toISOString()}><header><span>{day.toLocaleDateString('en-UG', { timeZone: 'Africa/Kampala', weekday: 'short' })}</span><strong>{day.toLocaleDateString('en-UG', { timeZone: 'Africa/Kampala', day: '2-digit' })}</strong></header>
+              {[['09:00', 9], ['13:00', 13], ['18:00', 18]].map(([slot, hour]) => {
+                const items = dayPosts.filter((post) => Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Kampala', hour: '2-digit', hourCycle: 'h23' }).format(new Date(post.scheduledAt || ''))) === hour);
+                return <div className="p2-slot" key={String(slot)}><span>{slot}</span>{items.length ? items.map((item) => <Link key={item.id} href="/posts" className="p2-slot-post"><strong>{item.title}</strong><small>{item.platforms.join(' · ')}</small></Link>) : <span className="p2-slot-open">Available</span>}</div>;
+              })}
+              {dayPosts.filter((post) => ![9,13,18].includes(Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Kampala', hour: '2-digit', hourCycle: 'h23' }).format(new Date(post.scheduledAt || ''))))).map((post) => <Link className="p2-unslotted" href="/posts" key={post.id}><strong>{formatDate(post.scheduledAt, true)}</strong> {post.title}</Link>)}
+            </section>;
+          })}
+        </div>}
+    <p className="p2-calendar-note"><Clock3 size={14} /> Schedule times are read from saved posts. Manual scheduling is not available here.</p>
+  </PageFrame>;
+}
+
+function ApprovalCard({ post, client, accounts, onRefresh }: { post: PostItem; client?: Client; accounts: SocialAccountSummary[]; onRefresh: () => void }) {
+  const queryClient = useQueryClient();
+  const updateStatus = useUpdatePostStatus({ request: cookieRequest });
+  const updatePost = useUpdatePost({ request: cookieRequest });
+  const [editOpen, setEditOpen] = useState(false);
+  const [caption, setCaption] = useState(post.caption || '');
+  const [note, setNote] = useState('');
+  const [noteError, setNoteError] = useState('');
+  const [destinationsOpen, setDestinationsOpen] = useState(false);
+  const [platforms, setPlatforms] = useState<PostItem['platforms']>(post.platforms || []);
+  const [accountIds, setAccountIds] = useState<string[]>(post.socialAccountIds ?? []);
+  const [accountSelectionChanged, setAccountSelectionChanged] = useState(false);
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+  const invalidate = () => {
+    void queryClient.invalidateQueries({ queryKey: getListClientPostsQueryKey(post.clientId || '') });
+    void queryClient.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey({ clientId: post.clientId || '' }) });
+    void queryClient.invalidateQueries({ queryKey: getGetDashboardContentQueryKey({ clientId: post.clientId || '' }) });
+    onRefresh();
+  };
+  const performStatus = (status: 'APPROVED' | 'REJECTED' | 'REQUEST_CHANGES', changeNote?: string) => {
+    setError(''); setMessage('');
+    updateStatus.mutate({ id: post.id, data: { status, ...(changeNote ? { changeNote } : {}), platforms, ...(post.socialAccountIds === null && !accountSelectionChanged ? {} : { socialAccountIds: accountIds }) } }, {
+      onSuccess: () => { setMessage(status === 'APPROVED' ? 'Approved and moved forward.' : status === 'REJECTED' ? 'Post rejected.' : 'Changes requested.'); invalidate(); },
+      onError: () => setError('That review action could not be saved. Try again.'),
+    });
+  };
+  const requestChanges = () => {
+    if (note.trim().length < 3) { setNoteError('Add a short note (at least 3 characters).'); return; }
+    setNoteError(''); performStatus('REQUEST_CHANGES', note.trim());
+  };
+  const saveEdit = (event: FormEvent) => {
+    event.preventDefault();
+    updatePost.mutate({ id: post.id, data: { caption } }, {
+      onSuccess: () => { setEditOpen(false); setMessage('Caption updated.'); invalidate(); },
+      onError: () => setError('Caption could not be saved. Try again.'),
+    });
+  };
+  const changeRequest = typeof post.qualityReport.changeRequest === 'string' ? post.qualityReport.changeRequest : '';
+  return <article className="p2-approval-card"><PostTile post={post} client={client} />
+    {changeRequest && <p className="p2-change-request"><strong>Requested changes:</strong> {changeRequest}</p>}
+    <div className="p2-approval-controls">
+      <div className="p2-approval-actions">
+        <button className="p2-button secondary" onClick={() => { setCaption(post.caption || ''); setEditOpen(true); }}><FileText size={14} /> Edit</button>
+        <button className="p2-button primary" onClick={() => setDestinationsOpen((value) => !value)} disabled={updateStatus.isPending}><Check size={14} /> Approve</button>
+        <button className="p2-button danger" onClick={() => performStatus('REJECTED')} disabled={updateStatus.isPending}><X size={14} /> Reject</button>
+      </div>
+      {destinationsOpen && <div className="p2-destination-box"><strong>Keep the selected publishing destinations</strong>
+        {post.socialAccountIds === null && !accountSelectionChanged && <small>Using the saved default destination selection.</small>}
+        <span className="p2-overline">Platforms</span>
+        <div className="p2-choice-list">{platformChoices.map((platform) => <label key={platform}><input type="checkbox" checked={platforms.includes(platform)} onChange={() => {
+          const next = platforms.includes(platform) ? platforms.filter((item) => item !== platform) : [...platforms, platform];
+          setPlatforms(next);
+          if (post.socialAccountIds !== null) {
+            setAccountSelectionChanged(true);
+            setAccountIds((items) => items.filter((id) => accounts.some((account) => account.id === id && next.includes(account.platform))));
+          }
+        }} />{platform}</label>)}</div>
+        {accounts.filter((account) => account.status === 'connected' && platforms.includes(account.platform)).length ? <div className="p2-choice-list">{accounts.filter((account) => account.status === 'connected' && platforms.includes(account.platform)).map((account) => <label key={account.id}><input type="checkbox" checked={accountIds.includes(account.id)} onChange={() => { setAccountSelectionChanged(true); setAccountIds((items) => items.includes(account.id) ? items.filter((id) => id !== account.id) : [...items, account.id]); }} />{account.accountName} · {account.platform}</label>)}</div> : <small>No connected account is available for these platforms. You can still use saved destination defaults.</small>}
+        <button className="p2-button primary" onClick={() => { performStatus('APPROVED'); setDestinationsOpen(false); }} disabled={updateStatus.isPending}>Approve with these destinations</button>
+      </div>}
+      <div className="p2-request-box"><label htmlFor={`change-${post.id}`}>Request changes</label><div><input id={`change-${post.id}`} value={note} onChange={(event) => setNote(event.target.value)} placeholder="A short note for the next edit" maxLength={1000} /><button className="p2-button secondary" onClick={requestChanges} disabled={updateStatus.isPending}>Send note</button></div>{noteError && <small className="p2-field-error">{noteError}</small>}</div>
+      {message && <p className="p2-success" role="status">{message}</p>}{error && <p className="p2-field-error" role="alert">{error}</p>}
+    </div>
+    {editOpen && <div className="p2-modal-backdrop" role="presentation"><form className="p2-modal" onSubmit={saveEdit} aria-label="Edit post caption"><button className="p2-modal-close" type="button" onClick={() => setEditOpen(false)} aria-label="Close edit"><X size={18} /></button><span className="p2-overline">POST EDITOR</span><h2>Refine the caption</h2><label htmlFor={`caption-${post.id}`}>Caption</label><textarea id={`caption-${post.id}`} value={caption} onChange={(event) => setCaption(event.target.value)} required maxLength={5000} /><div className="p2-modal-actions"><button className="p2-button subtle" type="button" onClick={() => setEditOpen(false)}>Cancel</button><button className="p2-button primary" disabled={updatePost.isPending}>{updatePost.isPending ? 'Saving…' : 'Save changes'}</button></div></form></div>}
+  </article>;
+}
+
+export function Phase2Approvals() {
+  const scope = useClientScope();
+  const clientId = scope.selectedClientId;
+  const posts = useListClientPosts(clientId, { query: { queryKey: getListClientPostsQueryKey(clientId), enabled: !!clientId, refetchInterval: 30000 }, request: cookieRequest });
+  const accounts = useListSocialAccounts({ query: { queryKey: getListSocialAccountsQueryKey(), enabled: !!clientId }, request: cookieRequest });
+  if (scope.list.isLoading || (scope.list.isSuccess && !scope.clients.length)) return <PageFrame title="Approvals" intro="Your decision comes before publishing"><WorkspaceDataState scope={scope} /></PageFrame>;
+  return <PageFrame title="Approvals" intro="Review each client post before it moves toward publishing." action={<ClientBadge name={scope.selectedClient?.name || ''} />}>
+    {posts.isLoading ? <LoadingBlock /> : posts.isError ? <ErrorBlock text="Approval posts could not be loaded." retry={() => void posts.refetch()} /> : (() => {
+      const pending = (posts.data || []).filter((post) => post.status === 'AWAITING_APPROVAL');
+      return pending.length ? <div className="p2-approval-grid">{pending.map((post) => <ApprovalCard key={post.id} post={post} client={scope.selectedClient} accounts={accounts.data || []} onRefresh={() => void posts.refetch()} />)}</div>
+        : <EmptyBlock title="All clear for now" detail="There are no posts waiting for approval in this client workspace." link="/posts" />;
+    })()}
+  </PageFrame>;
+}
+
+export function Phase2Analytics() {
+  const scope = useClientScope();
+  const results = useGetPlatformResults({ clientId: scope.selectedClientId }, { query: { queryKey: getGetPlatformResultsQueryKey({ clientId: scope.selectedClientId }), enabled: !!scope.selectedClientId }, request: cookieRequest });
+  if (scope.list.isLoading || (scope.list.isSuccess && !scope.clients.length)) return <PageFrame title="Analytics" intro="Measured from published content"><WorkspaceDataState scope={scope} /></PageFrame>;
+  const total = (key: 'reach' | 'views' | 'likes' | 'comments') => (results.data || []).reduce((sum, row) => sum + (row[key] || 0), 0);
+  return <PageFrame title="Analytics" intro={`Real platform insights returned for ${scope.selectedClient?.name || 'this client'}.`} action={<ClientBadge name={scope.selectedClient?.name || ''} />}>
+    {results.isLoading ? <LoadingBlock /> : results.isError ? <ErrorBlock text="Analytics could not be loaded." retry={() => void results.refetch()} /> : results.data?.length
+      ? <>
+        <div className="p2-analytics-highlight"><div><span className="p2-overline">RECORDED PERFORMANCE</span><h2>What landed with your audience</h2><p>Only metrics returned by connected platforms are included. Unsupported or unavailable values stay blank.</p></div><BarChart3 size={34} /></div>
+        <div className="p2-kpi-grid p2-analytics-kpis">{[['Reach', total('reach')], ['Views', total('views')], ['Likes', total('likes')], ['Comments', total('comments')]].map(([label, value]) => <article className="p2-kpi" key={String(label)}><span className="p2-kpi-label">{label}</span><strong>{Number(value).toLocaleString()}</strong><small>Returned insight values</small></article>)}</div>
+        <section className="p2-panel"><div className="p2-section-head"><div><span className="p2-overline">BY PUBLICATION</span><h2>Post results</h2></div></div><Results data={results.data || []} loading={false} error={false} retry={() => void results.refetch()} /></section>
+      </>
+      : <EmptyBlock title="Insights arrive after publishing" detail="There are no platform metric records available yet. Once connected platforms return results, they will appear here." />}
+  </PageFrame>;
+}
+
+export function Phase2Integrations() {
+  const accounts = useListSocialAccounts({ query: { queryKey: getListSocialAccountsQueryKey(), refetchInterval: 30000 }, request: cookieRequest });
+  return <PageFrame title="Integrations" intro="Social destinations connected to your workspace." action={<Link href="/settings" className="p2-button secondary"><Settings2 size={14} /> Account settings</Link>}>
+    {accounts.isLoading ? <LoadingBlock /> : accounts.isError ? <ErrorBlock text="Social accounts could not be loaded." retry={() => void accounts.refetch()} /> : accounts.data?.length
+      ? <div className="p2-integration-list">{accounts.data.map((account) => <article className="p2-integration" key={account.id}><div className="p2-integration-icon"><span className={`p2-platform-mark ${account.platform}`}>{account.platform.slice(0, 1).toUpperCase()}</span></div><div><span className="p2-overline">{account.platform}</span><h2>{account.accountName}</h2><p>{account.status === 'connected' ? 'Ready as a publishing destination.' : account.lastError || 'This connection needs attention.'}</p>{account.missingScopes.length > 0 && <small>Missing permissions: {account.missingScopes.join(', ')}</small>}</div><StatusPill status={account.status.toUpperCase()} /></article>)}</div>
+      : <EmptyBlock title="No social accounts connected" detail="Connect an account to prepare destinations for approved content. Account linking remains available in the existing settings flow." link="/settings" />}
+  </PageFrame>;
+}

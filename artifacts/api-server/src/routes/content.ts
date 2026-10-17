@@ -13,6 +13,7 @@ import {
 import {
   activityLogsTable,
   brandProfilesTable,
+  clientsTable,
   contentPiecesTable,
   db,
   mediaAssetsTable,
@@ -53,6 +54,22 @@ router.post("/posts/generate", async (req, res): Promise<void> => {
   if (!user) {
     res.status(404).json({ error: "Profile not found." });
     return;
+  }
+  let clientId: string | null = input.data.clientId ?? null;
+  if (clientId) {
+    const [client] = await db
+      .select({ id: clientsTable.id, userId: clientsTable.userId })
+      .from(clientsTable)
+      .where(eq(clientsTable.id, clientId))
+      .limit(1);
+    if (!client) {
+      res.status(404).json({ error: "Client not found." });
+      return;
+    }
+    if (client.userId !== authUser.id) {
+      res.status(403).json({ error: "You cannot create a post for another workspace's client." });
+      return;
+    }
   }
   if (!user.businessName?.trim()) {
     res.status(400).json({ error: "Save your business name before creating a post." });
@@ -171,9 +188,18 @@ router.post("/posts/generate", async (req, res): Promise<void> => {
         res.status(409).json({ error: "Only a draft can be retried." });
         return;
       }
+      if (!clientId) {
+        const [existingDraft] = await db
+          .select({ clientId: contentPiecesTable.clientId })
+          .from(contentPiecesTable)
+          .where(eq(contentPiecesTable.id, input.data.replaceDraftId))
+          .limit(1);
+        clientId = existingDraft?.clientId ?? null;
+      }
     }
     const result = await generatePost({
       userId: authUser.id,
+      clientId,
       brandBrain: brand?.brandBrain ?? null,
       brandProfile: brand
         ? {
@@ -418,6 +444,7 @@ router.patch("/posts/:id/status", async (req, res): Promise<void> => {
       userId: contentPiecesTable.userId,
       status: contentPiecesTable.status,
       qualityStatus: contentPiecesTable.qualityStatus,
+      qualityReport: contentPiecesTable.qualityReport,
       title: contentPiecesTable.title,
       platforms: contentPiecesTable.platforms,
       socialAccountIds: contentPiecesTable.socialAccountIds,
@@ -434,7 +461,11 @@ router.patch("/posts/:id/status", async (req, res): Promise<void> => {
     return;
   }
   if (!editableStatuses.includes(owner.status as (typeof editableStatuses)[number])) {
-    res.status(409).json({ error: "Only draft or awaiting-review posts can be approved or rejected." });
+    res.status(409).json({ error: "Only draft or awaiting-review posts can be approved, rejected, or returned for changes." });
+    return;
+  }
+  if (body.data.status === "REQUEST_CHANGES" && !body.data.changeNote?.trim()) {
+    res.status(400).json({ error: "Add a short note describing the requested changes." });
     return;
   }
   if (body.data.status === "APPROVED" && owner.qualityStatus === "BLOCKED") {
@@ -468,12 +499,22 @@ router.patch("/posts/:id/status", async (req, res): Promise<void> => {
     }
   }
 
+  const persistedStatus = body.data.status === "REQUEST_CHANGES" ? "REVIEW" : body.data.status;
+  const changeNote = body.data.changeNote?.trim();
   const [post] = await db
     .update(contentPiecesTable)
     .set({
-      status: body.data.status,
+      status: persistedStatus,
       platforms,
       socialAccountIds: body.data.socialAccountIds ?? owner.socialAccountIds,
+      ...(body.data.status === "REQUEST_CHANGES"
+        ? {
+            qualityReport: {
+              ...owner.qualityReport,
+              changeRequest: changeNote,
+            },
+          }
+        : {}),
       updatedAt: new Date(),
     })
     .where(
@@ -501,10 +542,16 @@ router.patch("/posts/:id/status", async (req, res): Promise<void> => {
   }
   await db.insert(activityLogsTable).values({
     userId: authUser.id,
-    action: body.data.status === "APPROVED" ? "post_approved" : "post_rejected",
-    message:
+    action:
       body.data.status === "APPROVED"
-        ? `“${owner.title}” was approved and will be scheduled automatically.`
+        ? "post_approved"
+        : body.data.status === "REQUEST_CHANGES"
+          ? "post_changes_requested"
+          : "post_rejected",
+    message: body.data.status === "APPROVED"
+      ? `“${owner.title}” was approved and will be scheduled automatically.`
+      : body.data.status === "REQUEST_CHANGES"
+        ? `Changes requested for “${owner.title}”: ${changeNote}`
         : `“${owner.title}” was rejected.`,
   });
   res.json(UpdatePostStatusResponse.parse(toPostResponse(responsePost)));

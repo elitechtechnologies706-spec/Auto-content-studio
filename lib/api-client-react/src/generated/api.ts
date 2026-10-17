@@ -21,6 +21,7 @@ import type {
 
 import type {
   ActivityItem,
+  Client,
   CompleteUploadRequest,
   CompleteUploadResponse,
   DashboardContent,
@@ -28,6 +29,9 @@ import type {
   EmailPasswordCredentials,
   EmailSignupResult,
   GeneratePostInput,
+  GetDashboardContentParams,
+  GetDashboardSummaryParams,
+  GetPlatformResultsParams,
   GoogleAuthCompleteBody,
   HealthStatus,
   LogoutResult,
@@ -989,20 +993,20 @@ export const useUpdateProfile = <TError = ErrorType<void>,
       return useMutation(getUpdateProfileMutationOptions(options));
     }
 
-export const getGetDashboardSummaryUrl = () => {
+export const getListClientsUrl = () => {
 
 
 
 
-  return `/api/dashboard/summary`
+  return `/api/clients`
 }
 
 /**
- * @summary Get the current user's dashboard counts
+ * @summary List clients owned by the authenticated workspace
  */
-export const getDashboardSummary = async ( options?: Parameters<typeof customFetch>[1]): Promise<DashboardSummary> => {
+export const listClients = async ( options?: Parameters<typeof customFetch>[1]): Promise<Client[]> => {
 
-  return customFetch<DashboardSummary>(getGetDashboardSummaryUrl(),
+  return customFetch<Client[]>(getListClientsUrl(),
   {
     ...options,
     method: 'GET'
@@ -1015,23 +1019,258 @@ export const getDashboardSummary = async ( options?: Parameters<typeof customFet
 
 
 
-export const getGetDashboardSummaryQueryKey = () => {
+export const getListClientsQueryKey = () => {
     return [
-    `/api/dashboard/summary`
+    `/api/clients`
     ] as const;
     }
 
 
-export const getGetDashboardSummaryQueryOptions = <TData = Awaited<ReturnType<typeof getDashboardSummary>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getDashboardSummary>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+export const getListClientsQueryOptions = <TData = Awaited<ReturnType<typeof listClients>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listClients>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
 
-  const queryKey =  queryOptions?.queryKey ?? getGetDashboardSummaryQueryKey();
+  const queryKey =  queryOptions?.queryKey ?? getListClientsQueryKey();
 
 
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof getDashboardSummary>>> = ({ signal }) => getDashboardSummary({ signal, ...requestOptions });
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listClients>>> = ({ signal }) => listClients({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listClients>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListClientsQueryResult = NonNullable<Awaited<ReturnType<typeof listClients>>>
+export type ListClientsQueryError = ErrorType<void>
+
+
+/**
+ * @summary List clients owned by the authenticated workspace
+ */
+
+export function useListClients<TData = Awaited<ReturnType<typeof listClients>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listClients>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListClientsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getInitializeClientsUrl = () => {
+
+
+
+
+  return `/api/clients/initialize`
+}
+
+/**
+ * @summary Create the workspace's four starter client records when none exist
+ */
+export const initializeClients = async ( options?: Parameters<typeof customFetch>[1]): Promise<Client[]> => {
+
+  return customFetch<Client[]>(getInitializeClientsUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getInitializeClientsMutationKey = () => ['initializeClients'] as const;
+
+export const getInitializeClientsMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof initializeClients>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof initializeClients>>, TError,void, TContext> => {
+
+const mutationKey = getInitializeClientsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof initializeClients>>, void> = () => {
+
+
+          return  initializeClients(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type InitializeClientsMutationResult = NonNullable<Awaited<ReturnType<typeof initializeClients>>>
+
+    export type InitializeClientsMutationError = ErrorType<void>
+
+
+    /**
+ * @summary Create the workspace's four starter client records when none exist
+ */
+export const useInitializeClients = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof initializeClients>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof initializeClients>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getInitializeClientsMutationOptions(options));
+    }
+
+export const getListClientPostsUrl = (clientId: string,) => {
+
+
+
+
+  return `/api/clients/${clientId}/posts`
+}
+
+/**
+ * @summary List posts belonging to a client owned by the authenticated workspace
+ */
+export const listClientPosts = async (clientId: string, options?: Parameters<typeof customFetch>[1]): Promise<PostItem[]> => {
+
+  return customFetch<PostItem[]>(getListClientPostsUrl(clientId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListClientPostsQueryKey = (clientId: string,) => {
+    return [
+    `/api/clients/${clientId}/posts`
+    ] as const;
+    }
+
+
+export const getListClientPostsQueryOptions = <TData = Awaited<ReturnType<typeof listClientPosts>>, TError = ErrorType<void>>(clientId: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listClientPosts>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListClientPostsQueryKey(clientId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listClientPosts>>> = ({ signal }) => listClientPosts(clientId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: clientId !== null && clientId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listClientPosts>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListClientPostsQueryResult = NonNullable<Awaited<ReturnType<typeof listClientPosts>>>
+export type ListClientPostsQueryError = ErrorType<void>
+
+
+/**
+ * @summary List posts belonging to a client owned by the authenticated workspace
+ */
+
+export function useListClientPosts<TData = Awaited<ReturnType<typeof listClientPosts>>, TError = ErrorType<void>>(
+ clientId: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listClientPosts>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListClientPostsQueryOptions(clientId,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetDashboardSummaryUrl = (params?: GetDashboardSummaryParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/dashboard/summary?${stringifiedParams}` : `/api/dashboard/summary`
+}
+
+/**
+ * @summary Get the current user's dashboard counts
+ */
+export const getDashboardSummary = async (params?: GetDashboardSummaryParams, options?: Parameters<typeof customFetch>[1]): Promise<DashboardSummary> => {
+
+  return customFetch<DashboardSummary>(getGetDashboardSummaryUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetDashboardSummaryQueryKey = (params?: GetDashboardSummaryParams,) => {
+    return [
+    `/api/dashboard/summary`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetDashboardSummaryQueryOptions = <TData = Awaited<ReturnType<typeof getDashboardSummary>>, TError = ErrorType<void>>(params?: GetDashboardSummaryParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getDashboardSummary>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetDashboardSummaryQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getDashboardSummary>>> = ({ signal }) => getDashboardSummary(params, { signal, ...requestOptions });
 
 
 
@@ -1049,11 +1288,11 @@ export type GetDashboardSummaryQueryError = ErrorType<void>
  */
 
 export function useGetDashboardSummary<TData = Awaited<ReturnType<typeof getDashboardSummary>>, TError = ErrorType<void>>(
-  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getDashboardSummary>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+ params?: GetDashboardSummaryParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getDashboardSummary>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
-  const queryOptions = getGetDashboardSummaryQueryOptions(options)
+  const queryOptions = getGetDashboardSummaryQueryOptions(params,options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 
@@ -1143,20 +1382,27 @@ export function useGetDashboardActivity<TData = Awaited<ReturnType<typeof getDas
 
 
 
-export const getGetDashboardContentUrl = () => {
+export const getGetDashboardContentUrl = (params?: GetDashboardContentParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/api/dashboard/content`
+  return stringifiedParams.length > 0 ? `/api/dashboard/content?${stringifiedParams}` : `/api/dashboard/content`
 }
 
 /**
  * @summary Get the latest content plan and the current user's posts
  */
-export const getDashboardContent = async ( options?: Parameters<typeof customFetch>[1]): Promise<DashboardContent> => {
+export const getDashboardContent = async (params?: GetDashboardContentParams, options?: Parameters<typeof customFetch>[1]): Promise<DashboardContent> => {
 
-  return customFetch<DashboardContent>(getGetDashboardContentUrl(),
+  return customFetch<DashboardContent>(getGetDashboardContentUrl(params),
   {
     ...options,
     method: 'GET'
@@ -1169,23 +1415,23 @@ export const getDashboardContent = async ( options?: Parameters<typeof customFet
 
 
 
-export const getGetDashboardContentQueryKey = () => {
+export const getGetDashboardContentQueryKey = (params?: GetDashboardContentParams,) => {
     return [
-    `/api/dashboard/content`
+    `/api/dashboard/content`, ...(params ? [params] : [])
     ] as const;
     }
 
 
-export const getGetDashboardContentQueryOptions = <TData = Awaited<ReturnType<typeof getDashboardContent>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getDashboardContent>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+export const getGetDashboardContentQueryOptions = <TData = Awaited<ReturnType<typeof getDashboardContent>>, TError = ErrorType<void>>(params?: GetDashboardContentParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getDashboardContent>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
 
-  const queryKey =  queryOptions?.queryKey ?? getGetDashboardContentQueryKey();
+  const queryKey =  queryOptions?.queryKey ?? getGetDashboardContentQueryKey(params);
 
 
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof getDashboardContent>>> = ({ signal }) => getDashboardContent({ signal, ...requestOptions });
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getDashboardContent>>> = ({ signal }) => getDashboardContent(params, { signal, ...requestOptions });
 
 
 
@@ -1203,11 +1449,11 @@ export type GetDashboardContentQueryError = ErrorType<void>
  */
 
 export function useGetDashboardContent<TData = Awaited<ReturnType<typeof getDashboardContent>>, TError = ErrorType<void>>(
-  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getDashboardContent>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+ params?: GetDashboardContentParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getDashboardContent>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
-  const queryOptions = getGetDashboardContentQueryOptions(options)
+  const queryOptions = getGetDashboardContentQueryOptions(params,options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 
@@ -1611,20 +1857,27 @@ export const usePublishSocialTestPost = <TError = ErrorType<void>,
       return useMutation(getPublishSocialTestPostMutationOptions(options));
     }
 
-export const getGetPlatformResultsUrl = () => {
+export const getGetPlatformResultsUrl = (params?: GetPlatformResultsParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/api/analytics/platform-results`
+  return stringifiedParams.length > 0 ? `/api/analytics/platform-results?${stringifiedParams}` : `/api/analytics/platform-results`
 }
 
 /**
  * @summary Get recent per-platform publish and test results for the current user
  */
-export const getPlatformResults = async ( options?: Parameters<typeof customFetch>[1]): Promise<PlatformPublishResult[]> => {
+export const getPlatformResults = async (params?: GetPlatformResultsParams, options?: Parameters<typeof customFetch>[1]): Promise<PlatformPublishResult[]> => {
 
-  return customFetch<PlatformPublishResult[]>(getGetPlatformResultsUrl(),
+  return customFetch<PlatformPublishResult[]>(getGetPlatformResultsUrl(params),
   {
     ...options,
     method: 'GET'
@@ -1637,23 +1890,23 @@ export const getPlatformResults = async ( options?: Parameters<typeof customFetc
 
 
 
-export const getGetPlatformResultsQueryKey = () => {
+export const getGetPlatformResultsQueryKey = (params?: GetPlatformResultsParams,) => {
     return [
-    `/api/analytics/platform-results`
+    `/api/analytics/platform-results`, ...(params ? [params] : [])
     ] as const;
     }
 
 
-export const getGetPlatformResultsQueryOptions = <TData = Awaited<ReturnType<typeof getPlatformResults>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getPlatformResults>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+export const getGetPlatformResultsQueryOptions = <TData = Awaited<ReturnType<typeof getPlatformResults>>, TError = ErrorType<void>>(params?: GetPlatformResultsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getPlatformResults>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
 
-  const queryKey =  queryOptions?.queryKey ?? getGetPlatformResultsQueryKey();
+  const queryKey =  queryOptions?.queryKey ?? getGetPlatformResultsQueryKey(params);
 
 
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPlatformResults>>> = ({ signal }) => getPlatformResults({ signal, ...requestOptions });
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPlatformResults>>> = ({ signal }) => getPlatformResults(params, { signal, ...requestOptions });
 
 
 
@@ -1671,11 +1924,11 @@ export type GetPlatformResultsQueryError = ErrorType<void>
  */
 
 export function useGetPlatformResults<TData = Awaited<ReturnType<typeof getPlatformResults>>, TError = ErrorType<void>>(
-  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getPlatformResults>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+ params?: GetPlatformResultsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getPlatformResults>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
-  const queryOptions = getGetPlatformResultsQueryOptions(options)
+  const queryOptions = getGetPlatformResultsQueryOptions(params,options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 

@@ -13,6 +13,8 @@ export interface GeneratePostInput {
      * @maxLength 200
      */
   topic: string;
+  /** @nullable */
+  clientId?: string | null;
   /**
      * @maxLength 12000
      * @nullable

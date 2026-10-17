@@ -10,6 +10,11 @@ import type { SocialPlatform } from './socialPlatform';
 
 export interface PostStatusUpdate {
   status: PostStatusUpdateStatus;
+  /**
+     * @minLength 3
+     * @maxLength 1000
+     */
+  changeNote?: string;
   platforms?: SocialPlatform[];
   socialAccountIds?: string[];
 }

@@ -132,6 +132,8 @@ export interface GeneratePostInput {
      * @maxLength 200
      */
   topic: string;
+  /** @nullable */
+  clientId?: string | null;
   /**
      * @maxLength 12000
      * @nullable
@@ -245,10 +247,16 @@ export type PostStatusUpdateStatus = typeof PostStatusUpdateStatus[keyof typeof 
 export const PostStatusUpdateStatus = {
   APPROVED: 'APPROVED',
   REJECTED: 'REJECTED',
+  REQUEST_CHANGES: 'REQUEST_CHANGES',
 } as const;
 
 export interface PostStatusUpdate {
   status: PostStatusUpdateStatus;
+  /**
+     * @minLength 3
+     * @maxLength 1000
+     */
+  changeNote?: string;
   platforms?: SocialPlatform[];
   socialAccountIds?: string[];
 }
@@ -266,6 +274,12 @@ export interface ContentPlan {
   title: string;
   summary: string;
   items: ContentPlanItem[];
+  createdAt: string;
+}
+
+export interface Client {
+  id: string;
+  name: string;
   createdAt: string;
 }
 
@@ -295,6 +309,8 @@ export type PostItemQualityReport = { [key: string]: unknown };
 
 export interface PostItem {
   id: string;
+  /** @nullable */
+  clientId?: string | null;
   title: string;
   /** @nullable */
   caption: string | null;
@@ -340,6 +356,7 @@ export interface DashboardSummary {
   drafts: number;
   needsReview: number;
   scheduled: number;
+  failed: number;
   publishedThisMonth: number;
   demosUsed: number;
   demoLimit: number;
@@ -443,4 +460,16 @@ export interface PlatformPublishResult {
   /** @nullable */
   metricsRefreshedAt: string | null;
 }
+
+export type GetDashboardSummaryParams = {
+clientId?: string;
+};
+
+export type GetDashboardContentParams = {
+clientId?: string;
+};
+
+export type GetPlatformResultsParams = {
+clientId?: string;
+};
 

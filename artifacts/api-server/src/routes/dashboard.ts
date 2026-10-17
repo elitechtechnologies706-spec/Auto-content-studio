@@ -3,11 +3,14 @@ import { Router, type IRouter } from "express";
 import {
   GetDashboardActivityResponse,
   GetDashboardContentResponse,
+  GetDashboardContentQueryParams,
   GetDashboardSummaryResponse,
+  GetDashboardSummaryQueryParams,
 } from "@workspace/api-zod";
 import {
   analyticsTable,
   activityLogsTable,
+  clientsTable,
   contentPlansTable,
   contentPiecesTable,
   db,
@@ -32,6 +35,7 @@ function kampalaMonthStart(now: Date): Date {
 async function countContent(
   userId: string,
   statusFilter: string | string[],
+  clientId: string | undefined,
   additionalCondition?: ReturnType<typeof gte>,
 ): Promise<number> {
   const statuses = Array.isArray(statusFilter) ? statusFilter : [statusFilter];
@@ -41,6 +45,7 @@ async function countContent(
     .where(
       and(
         eq(contentPiecesTable.userId, userId),
+        clientId ? eq(contentPiecesTable.clientId, clientId) : undefined,
         inArray(contentPiecesTable.status, statuses as never[]),
         additionalCondition,
       ),
@@ -51,15 +56,38 @@ async function countContent(
 router.get("/dashboard/summary", async (req, res): Promise<void> => {
   const authUser = await requireAuthenticatedUser(req, res);
   if (!authUser) return;
+  const query = GetDashboardSummaryQueryParams.safeParse(req.query);
+  if (!query.success) {
+    res.status(400).json({ error: "The selected client is invalid." });
+    return;
+  }
+  const clientId = query.data.clientId;
+  if (clientId) {
+    const [client] = await db
+      .select({ userId: clientsTable.userId })
+      .from(clientsTable)
+      .where(eq(clientsTable.id, clientId))
+      .limit(1);
+    if (!client) {
+      res.status(404).json({ error: "Client not found." });
+      return;
+    }
+    if (client.userId !== authUser.id) {
+      res.status(403).json({ error: "You cannot view another workspace's client." });
+      return;
+    }
+  }
 
-  const [drafts, needsReview, scheduled, publishedThisMonth, subscription] =
+  const [drafts, needsReview, scheduled, failed, publishedThisMonth, subscription] =
     await Promise.all([
-      countContent(authUser.id, "DRAFT"),
-      countContent(authUser.id, ["REVIEW"]),
-      countContent(authUser.id, ["SCHEDULED"]),
+      countContent(authUser.id, "DRAFT", clientId),
+      countContent(authUser.id, ["REVIEW"], clientId),
+      countContent(authUser.id, ["SCHEDULED"], clientId),
+      countContent(authUser.id, "FAILED", clientId),
       countContent(
         authUser.id,
         "PUBLISHED",
+        clientId,
         gte(contentPiecesTable.publishedAt, kampalaMonthStart(new Date())),
       ),
       db
@@ -74,6 +102,7 @@ router.get("/dashboard/summary", async (req, res): Promise<void> => {
       drafts,
       needsReview,
       scheduled,
+      failed,
       publishedThisMonth,
       demosUsed: subscription[0]?.demosUsed ?? 0,
       demoLimit: 1,
@@ -103,6 +132,27 @@ router.get("/dashboard/activity", async (req, res): Promise<void> => {
 router.get("/dashboard/content", async (req, res): Promise<void> => {
   const authUser = await requireAuthenticatedUser(req, res);
   if (!authUser) return;
+  const query = GetDashboardContentQueryParams.safeParse(req.query);
+  if (!query.success) {
+    res.status(400).json({ error: "The selected client is invalid." });
+    return;
+  }
+  const clientId = query.data.clientId;
+  if (clientId) {
+    const [client] = await db
+      .select({ userId: clientsTable.userId })
+      .from(clientsTable)
+      .where(eq(clientsTable.id, clientId))
+      .limit(1);
+    if (!client) {
+      res.status(404).json({ error: "Client not found." });
+      return;
+    }
+    if (client.userId !== authUser.id) {
+      res.status(403).json({ error: "You cannot view another workspace's client." });
+      return;
+    }
+  }
 
   const [plan, posts] = await Promise.all([
     db
@@ -114,7 +164,12 @@ router.get("/dashboard/content", async (req, res): Promise<void> => {
     db
       .select()
       .from(contentPiecesTable)
-      .where(eq(contentPiecesTable.userId, authUser.id))
+      .where(
+        and(
+          eq(contentPiecesTable.userId, authUser.id),
+          clientId ? eq(contentPiecesTable.clientId, clientId) : undefined,
+        ),
+      )
       .orderBy(desc(contentPiecesTable.createdAt))
       .limit(12),
   ]);

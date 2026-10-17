@@ -24,11 +24,12 @@ const tables = {
   usersTable: makeTable("users", ["id", "userId", "businessName", "platforms", "defaultSocialAccountIds", "whatsappNumber", "phone"]),
   brandProfilesTable: makeTable("brand_profiles", ["id", "userId", "brandBrain", "tone"]),
   contentPiecesTable: makeTable("content_pieces", [
-    "id", "userId", "status", "qualityStatus", "qualityReport", "qualityScore",
+    "id", "userId", "clientId", "status", "qualityStatus", "qualityReport", "qualityScore",
     "title", "caption", "hashtags", "ctaText", "platforms", "socialAccountIds", "mediaUrl", "mediaType",
     "originalMediaUrl", "thumbnailUrl", "aiAnalysis", "websiteLink", "scheduledAt",
     "publishedAt", "createdAt", "updatedAt",
   ]),
+  clientsTable: makeTable("clients", ["id", "userId", "name", "createdAt"]),
   mediaAssetsTable: makeTable("media_assets", ["id", "userId", "objectPath", "metadata"]),
   activityLogsTable: makeTable("activity_logs", ["id", "userId", "action", "message"]),
   contentPlansTable: makeTable("content_plans", ["id", "userId", "createdAt"]),
@@ -110,6 +111,7 @@ class InsertQuery {
   constructor(table) { this.table = table; }
   values(values) { this.insertValues = values; return this; }
   onConflictDoUpdate() { return this; }
+  onConflictDoNothing() { return this; }
   execute() {
     if (this.result) return this.result;
     const inserted = (Array.isArray(this.insertValues) ? this.insertValues : [this.insertValues])
@@ -211,9 +213,10 @@ mock.module(new URL("../src/lib/social-account-tokens.ts", import.meta.url).href
   },
 });
 
-const [{ default: profileRouter }, { default: contentRouter }, { default: storageRouter }, { default: socialAccountsRouter }] =
+const [{ default: profileRouter }, { default: clientsRouter }, { default: contentRouter }, { default: storageRouter }, { default: socialAccountsRouter }] =
   await Promise.all([
     import("../src/routes/profile.ts"),
+    import("../src/routes/clients.ts"),
     import("../src/routes/content.ts"),
     import("../src/routes/storage.ts"),
     import("../src/routes/social-accounts.ts"),
@@ -228,7 +231,7 @@ app.use((req, _res, next) => {
   req.log = { error() {}, warn() {} };
   next();
 });
-app.use("/api", profileRouter, contentRouter, storageRouter, socialAccountsRouter);
+app.use("/api", profileRouter, clientsRouter, contentRouter, storageRouter, socialAccountsRouter);
 
 const originalFetch = globalThis.fetch;
 globalThis.fetch = async (input, init) => {
@@ -329,6 +332,63 @@ test("profile reads are scoped to the authenticated business account", async () 
 
   const unauthenticated = await request("/profile");
   assert.equal(unauthenticated.status, 401);
+});
+
+test("client initialization persists the four starter clients per workspace without creating sample posts", async () => {
+  const response = await request("/clients/initialize", "owner-token", { method: "POST" });
+  assert.equal(response.status, 200);
+  const clients = await response.json();
+  assert.deepEqual(clients.map((client) => client.name), [
+    "Nile Eats",
+    "Kampala Coffee Co",
+    "Pearl Logistics",
+    "Safari Goods",
+  ]);
+  assert.ok(clients.every((client) => client.id && client.createdAt));
+  assert.ok(rows.clients.every((client) => client.userId === ownerId));
+  assert.equal(rows.content_pieces.length, 0);
+
+  const repeated = await request("/clients/initialize", "owner-token", { method: "POST" });
+  assert.equal(repeated.status, 200);
+  assert.equal((await repeated.json()).length, 4);
+  assert.equal(rows.clients.length, 4);
+
+  rows.clients.push({
+    id: "88888888-8888-4888-8888-888888888888",
+    userId: otherId,
+    name: "Nile Eats",
+    createdAt: new Date(),
+  });
+  const completedPartialWorkspace = await request("/clients/initialize", "other-token", { method: "POST" });
+  assert.equal(completedPartialWorkspace.status, 200);
+  assert.deepEqual((await completedPartialWorkspace.json()).map((client) => client.name), [
+    "Nile Eats",
+    "Kampala Coffee Co",
+    "Pearl Logistics",
+    "Safari Goods",
+  ]);
+
+  const otherWorkspace = await request("/clients", "other-token");
+  assert.equal(otherWorkspace.status, 200);
+  assert.equal((await otherWorkspace.json()).length, 4);
+});
+
+test("client post reads reject a client owned by another workspace", async () => {
+  const foreignClientId = "66666666-6666-4666-8666-666666666666";
+  rows.clients.push({
+    id: foreignClientId,
+    userId: otherId,
+    name: "Private client",
+    createdAt: new Date(),
+  });
+
+  const response = await request(`/clients/${foreignClientId}/posts`, "owner-token");
+  assert.equal(response.status, 403);
+  const analyticsResponse = await request(
+    `/analytics/platform-results?clientId=${foreignClientId}`,
+    "owner-token",
+  );
+  assert.equal(analyticsResponse.status, 403);
 });
 
 test("platform result insights use only the owner's linked account and never return credentials", async () => {
@@ -508,6 +568,30 @@ test("approval without a confirmed platform returns 400 and does not schedule", 
   });
   assert.equal(response.status, 400);
   assert.equal(rows.content_pieces[0].status, "DRAFT");
+  assert.equal(rows.publish_jobs.length, 0);
+});
+
+test("request changes returns a review post to the queue with the owner's note", async () => {
+  const id = "77777777-7777-4777-8777-777777777777";
+  rows.content_pieces.push(defaults(tables.contentPiecesTable, {
+    id,
+    userId: ownerId,
+    status: "REVIEW",
+    title: "Review request",
+  }));
+
+  const response = await request(`/posts/${id}/status`, "owner-token", {
+    method: "PATCH",
+    body: JSON.stringify({
+      status: "REQUEST_CHANGES",
+      changeNote: "Please make the opening clearer.",
+    }),
+  });
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.equal(result.status, "AWAITING_APPROVAL");
+  assert.equal(rows.content_pieces[0].status, "REVIEW");
+  assert.equal(rows.content_pieces[0].qualityReport.changeRequest, "Please make the opening clearer.");
   assert.equal(rows.publish_jobs.length, 0);
 });
 

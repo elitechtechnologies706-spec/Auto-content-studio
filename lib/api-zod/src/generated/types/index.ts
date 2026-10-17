@@ -7,6 +7,7 @@
  */
 
 export * from './activityItem';
+export * from './client';
 export * from './completeUploadRequest';
 export * from './completeUploadResponse';
 export * from './contentPlan';
@@ -16,6 +17,9 @@ export * from './dashboardSummary';
 export * from './emailPasswordCredentials';
 export * from './emailSignupResult';
 export * from './generatePostInput';
+export * from './getDashboardContentParams';
+export * from './getDashboardSummaryParams';
+export * from './getPlatformResultsParams';
 export * from './googleAuthCompleteBody';
 export * from './healthStatus';
 export * from './logoutResult';

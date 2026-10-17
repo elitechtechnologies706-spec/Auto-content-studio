@@ -10,6 +10,7 @@ export interface DashboardSummary {
   drafts: number;
   needsReview: number;
   scheduled: number;
+  failed: number;
   publishedThisMonth: number;
   demosUsed: number;
   demoLimit: number;

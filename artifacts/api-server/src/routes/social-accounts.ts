@@ -2,6 +2,7 @@ import { and, desc, eq } from "drizzle-orm";
 import { Router, type IRouter } from "express";
 import {
   DeleteSocialAccountParams,
+  GetPlatformResultsQueryParams,
   GetPlatformResultsResponse,
   PublishSocialTestPostBody,
   PublishSocialTestPostParams,
@@ -12,6 +13,7 @@ import {
 import {
   activityLogsTable,
   analyticsTable,
+  clientsTable,
   contentPiecesTable,
   db,
   socialAccountsTable,
@@ -223,6 +225,27 @@ router.post("/social-accounts/:id/test", async (req, res): Promise<void> => {
 router.get("/analytics/platform-results", async (req, res): Promise<void> => {
   const authUser = await requireAuthenticatedUser(req, res);
   if (!authUser) return;
+  const query = GetPlatformResultsQueryParams.safeParse(req.query);
+  if (!query.success) {
+    res.status(400).json({ error: "The selected client is invalid." });
+    return;
+  }
+  const clientId = query.data.clientId;
+  if (clientId) {
+    const [client] = await db
+      .select({ userId: clientsTable.userId })
+      .from(clientsTable)
+      .where(eq(clientsTable.id, clientId))
+      .limit(1);
+    if (!client) {
+      res.status(404).json({ error: "Client not found." });
+      return;
+    }
+    if (client.userId !== authUser.id) {
+      res.status(403).json({ error: "You cannot view another workspace's client results." });
+      return;
+    }
+  }
   const results = await db.select({
     id: analyticsTable.id,
     socialAccountId: analyticsTable.socialAccountId,
@@ -245,7 +268,12 @@ router.get("/analytics/platform-results", async (req, res): Promise<void> => {
   })
     .from(analyticsTable)
     .leftJoin(contentPiecesTable, eq(analyticsTable.contentPieceId, contentPiecesTable.id))
-    .where(eq(analyticsTable.userId, authUser.id))
+    .where(
+      and(
+        eq(analyticsTable.userId, authUser.id),
+        clientId ? eq(contentPiecesTable.clientId, clientId) : undefined,
+      ),
+    )
     .orderBy(desc(analyticsTable.createdAt))
     .limit(30);
   const accounts = await db.select().from(socialAccountsTable)

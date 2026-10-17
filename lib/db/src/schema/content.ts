@@ -1,6 +1,7 @@
 import { createInsertSchema } from "drizzle-zod";
 import {
   integer,
+  index,
   jsonb,
   pgEnum,
   pgTable,
@@ -10,7 +11,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { z } from "zod/v4";
 import { contentPlansTable } from "./content-plans";
-import { usersTable, type SocialPlatform } from "./identity";
+import { clientsTable, usersTable, type SocialPlatform } from "./identity";
 
 export const contentStatusEnum = pgEnum("content_status", [
   "DRAFT",
@@ -74,6 +75,9 @@ export const contentPiecesTable = pgTable("content_pieces", {
   userId: uuid("user_id")
     .notNull()
     .references(() => usersTable.id, { onDelete: "cascade" }),
+  clientId: uuid("client_id").references(() => clientsTable.id, {
+    onDelete: "set null",
+  }),
   campaignId: uuid("campaign_id").references(() => campaignsTable.id, {
     onDelete: "set null",
   }),
@@ -115,7 +119,7 @@ export const contentPiecesTable = pgTable("content_pieces", {
     .notNull()
     .defaultNow()
     .$onUpdate(() => new Date()),
-});
+}, (table) => [index("content_pieces_user_client_idx").on(table.userId, table.clientId)]);
 
 export const contentVariantsTable = pgTable("content_variants", {
   id: uuid("id").defaultRandom().primaryKey(),

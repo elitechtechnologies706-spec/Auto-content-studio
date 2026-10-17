@@ -16,6 +16,8 @@ tags:
     description: Current user's business profile
   - name: dashboard
     description: User-scoped dashboard data
+  - name: clients
+    description: User-owned client workspaces and their posts
   - name: storage
     description: Private user media uploads and serving
   - name: social
@@ -203,11 +205,75 @@ paths:
                 $ref: "#/components/schemas/ProfileSaveResult"
         "401":
           description: Authentication required
+  /clients:
+    get:
+      operationId: listClients
+      tags: [clients]
+      summary: List clients owned by the authenticated workspace
+      responses:
+        "200":
+          description: Client records
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Client"
+        "401":
+          description: Authentication required
+  /clients/initialize:
+    post:
+      operationId: initializeClients
+      tags: [clients]
+      summary: Create the workspace's four starter client records when none exist
+      responses:
+        "200":
+          description: Existing or newly created client records
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Client"
+        "401":
+          description: Authentication required
+  /clients/{clientId}/posts:
+    get:
+      operationId: listClientPosts
+      tags: [clients]
+      summary: List posts belonging to a client owned by the authenticated workspace
+      parameters:
+        - name: clientId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Client posts
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PostItem"
+        "401":
+          description: Authentication required
+        "403":
+          description: Client belongs to another workspace
   /dashboard/summary:
     get:
       operationId: getDashboardSummary
       tags: [dashboard]
       summary: Get the current user's dashboard counts
+      parameters:
+        - name: clientId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
       responses:
         "200":
           description: Dashboard counts
@@ -238,6 +304,13 @@ paths:
       operationId: getDashboardContent
       tags: [dashboard]
       summary: Get the latest content plan and the current user's posts
+      parameters:
+        - name: clientId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
       responses:
         "200":
           description: Content plan and recent posts
@@ -356,6 +429,13 @@ paths:
       operationId: getPlatformResults
       tags: [social]
       summary: Get recent per-platform publish and test results for the current user
+      parameters:
+        - in: query
+          name: clientId
+          required: false
+          schema:
+            type: string
+            format: uuid
       responses:
         "200":
           description: Recent platform publishing results
@@ -689,6 +769,9 @@ components:
           type: string
           minLength: 3
           maxLength: 200
+        clientId:
+          type: ["string", "null"]
+          format: uuid
         mediaUrl:
           type: ["string", "null"]
           maxLength: 12000
@@ -803,7 +886,11 @@ components:
       properties:
         status:
           type: string
-          enum: [APPROVED, REJECTED]
+          enum: [APPROVED, REJECTED, REQUEST_CHANGES]
+        changeNote:
+          type: string
+          minLength: 3
+          maxLength: 1000
         platforms:
           type: array
           items:
@@ -846,11 +933,26 @@ components:
           type: string
           format: date-time
       required: [id, title, summary, items, createdAt]
+    Client:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+      required: [id, name, createdAt]
     PostItem:
       type: object
       properties:
         id:
           type: string
+          format: uuid
+        clientId:
+          type: ["string", "null"]
           format: uuid
         title:
           type: string
@@ -930,13 +1032,15 @@ components:
           type: integer
         scheduled:
           type: integer
+        failed:
+          type: integer
         publishedThisMonth:
           type: integer
         demosUsed:
           type: integer
         demoLimit:
           type: integer
-      required: [drafts, needsReview, scheduled, publishedThisMonth, demosUsed, demoLimit]
+      required: [drafts, needsReview, scheduled, failed, publishedThisMonth, demosUsed, demoLimit]
     ActivityItem:
       type: object
       properties:

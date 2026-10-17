@@ -239,6 +239,7 @@ export async function generateBrandPlan(input: {
 
 export async function generatePost(input: {
   userId: string;
+  clientId?: string | null;
   brandBrain: BrandBrainDocument | null;
   brandProfile: {
     industry: string | null;
@@ -409,6 +410,7 @@ export async function generatePost(input: {
 
   const post = await db.transaction(async (tx) => {
     const postValues = {
+      clientId: input.clientId ?? null,
       contentPlanId: input.contentPlanId ?? null,
       planItemIndex: input.planItemIndex ?? null,
       title: input.topic.trim(),

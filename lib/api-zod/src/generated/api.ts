@@ -258,12 +258,74 @@ export const UpdateProfileResponse = zod.object({
 
 
 /**
+ * @summary List clients owned by the authenticated workspace
+ */
+export const ListClientsResponseItem = zod.object({
+  "id": zod.string().uuid(),
+  "name": zod.string(),
+  "createdAt": zod.coerce.date()
+})
+export const ListClientsResponse = zod.array(ListClientsResponseItem)
+
+
+/**
+ * @summary Create the workspace's four starter client records when none exist
+ */
+export const InitializeClientsResponseItem = zod.object({
+  "id": zod.string().uuid(),
+  "name": zod.string(),
+  "createdAt": zod.coerce.date()
+})
+export const InitializeClientsResponse = zod.array(InitializeClientsResponseItem)
+
+
+/**
+ * @summary List posts belonging to a client owned by the authenticated workspace
+ */
+export const ListClientPostsParams = zod.object({
+  "clientId": zod.coerce.string().uuid()
+})
+
+export const ListClientPostsResponseItem = zod.object({
+  "id": zod.string().uuid(),
+  "clientId": zod.string().uuid().nullish(),
+  "title": zod.string(),
+  "caption": zod.string().nullable(),
+  "hashtags": zod.array(zod.string()),
+  "platforms": zod.array(zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x'])),
+  "socialAccountIds": zod.array(zod.string().uuid()).nullable(),
+  "publishedPlatforms": zod.array(zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x'])),
+  "ctaText": zod.string().nullable(),
+  "mediaUrl": zod.string().nullable(),
+  "mediaType": zod.string().nullable(),
+  "thumbnailUrl": zod.string().nullable(),
+  "originalMediaUrl": zod.string().nullable(),
+  "aiAnalysis": zod.string().nullable(),
+  "websiteLink": zod.string().nullable(),
+  "qualityScore": zod.number().int().nullable(),
+  "status": zod.enum(['DRAFT', 'AWAITING_APPROVAL', 'APPROVED', 'SCHEDULED', 'PUBLISHED', 'REJECTED', 'FAILED']),
+  "qualityStatus": zod.enum(['READY', 'HUMAN_REVIEW', 'BLOCKED']),
+  "qualityReport": zod.record(zod.string(), zod.unknown()),
+  "whatsappCtaUrl": zod.string().nullable(),
+  "scheduledAt": zod.coerce.date().nullable(),
+  "generationWarning": zod.string().nullish(),
+  "createdAt": zod.coerce.date()
+})
+export const ListClientPostsResponse = zod.array(ListClientPostsResponseItem)
+
+
+/**
  * @summary Get the current user's dashboard counts
  */
+export const GetDashboardSummaryQueryParams = zod.object({
+  "clientId": zod.coerce.string().uuid().optional()
+})
+
 export const GetDashboardSummaryResponse = zod.object({
   "drafts": zod.number().int(),
   "needsReview": zod.number().int(),
   "scheduled": zod.number().int(),
+  "failed": zod.number().int(),
   "publishedThisMonth": zod.number().int(),
   "demosUsed": zod.number().int(),
   "demoLimit": zod.number().int()
@@ -285,6 +347,10 @@ export const GetDashboardActivityResponse = zod.array(GetDashboardActivityRespon
 /**
  * @summary Get the latest content plan and the current user's posts
  */
+export const GetDashboardContentQueryParams = zod.object({
+  "clientId": zod.coerce.string().uuid().optional()
+})
+
 export const GetDashboardContentResponse = zod.object({
   "plan": zod.object({
   "id": zod.string().uuid(),
@@ -301,6 +367,7 @@ export const GetDashboardContentResponse = zod.object({
 }).nullable(),
   "posts": zod.array(zod.object({
   "id": zod.string().uuid(),
+  "clientId": zod.string().uuid().nullish(),
   "title": zod.string(),
   "caption": zod.string().nullable(),
   "hashtags": zod.array(zod.string()),
@@ -395,6 +462,7 @@ export const PublishSocialTestPostResponse = zod.object({
   "accountName": zod.string(),
   "post": zod.object({
   "id": zod.string().uuid(),
+  "clientId": zod.string().uuid().nullish(),
   "title": zod.string(),
   "caption": zod.string().nullable(),
   "hashtags": zod.array(zod.string()),
@@ -427,6 +495,10 @@ export const PublishSocialTestPostResponse = zod.object({
 /**
  * @summary Get recent per-platform publish and test results for the current user
  */
+export const GetPlatformResultsQueryParams = zod.object({
+  "clientId": zod.coerce.string().uuid().optional()
+})
+
 export const GetPlatformResultsResponseItem = zod.object({
   "id": zod.string().uuid(),
   "platform": zod.string().nullable(),
@@ -466,6 +538,7 @@ export const generatePostBodyThumbnailUrlMax = 12000;
 
 export const GeneratePostBody = zod.object({
   "topic": zod.string().min(generatePostBodyTopicMin).max(generatePostBodyTopicMax),
+  "clientId": zod.string().uuid().nullish(),
   "mediaUrl": zod.string().max(generatePostBodyMediaUrlMax).nullish(),
   "mediaType": zod.string().max(generatePostBodyMediaTypeMax).nullish(),
   "originalMediaUrl": zod.string().max(generatePostBodyOriginalMediaUrlMax).nullish(),
@@ -476,6 +549,7 @@ export const GeneratePostBody = zod.object({
 
 export const GeneratePostResponse = zod.object({
   "id": zod.string().uuid(),
+  "clientId": zod.string().uuid().nullish(),
   "title": zod.string(),
   "caption": zod.string().nullable(),
   "hashtags": zod.array(zod.string()),
@@ -598,6 +672,7 @@ export const UpdatePostBody = zod.object({
 
 export const UpdatePostResponse = zod.object({
   "id": zod.string().uuid(),
+  "clientId": zod.string().uuid().nullish(),
   "title": zod.string(),
   "caption": zod.string().nullable(),
   "hashtags": zod.array(zod.string()),
@@ -629,14 +704,21 @@ export const UpdatePostStatusParams = zod.object({
   "id": zod.coerce.string().uuid()
 })
 
+export const updatePostStatusBodyChangeNoteMin = 3;
+export const updatePostStatusBodyChangeNoteMax = 1000;
+
+
+
 export const UpdatePostStatusBody = zod.object({
-  "status": zod.enum(['APPROVED', 'REJECTED']),
+  "status": zod.enum(['APPROVED', 'REJECTED', 'REQUEST_CHANGES']),
+  "changeNote": zod.string().min(updatePostStatusBodyChangeNoteMin).max(updatePostStatusBodyChangeNoteMax).optional(),
   "platforms": zod.array(zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x'])).optional(),
   "socialAccountIds": zod.array(zod.string().uuid()).optional()
 })
 
 export const UpdatePostStatusResponse = zod.object({
   "id": zod.string().uuid(),
+  "clientId": zod.string().uuid().nullish(),
   "title": zod.string(),
   "caption": zod.string().nullable(),
   "hashtags": zod.array(zod.string()),

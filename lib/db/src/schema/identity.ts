@@ -1,6 +1,7 @@
 import { createInsertSchema } from "drizzle-zod";
 import {
   boolean,
+  index,
   integer,
   jsonb,
   numeric,
@@ -58,6 +59,28 @@ export const usersTable = pgTable("users", {
     .defaultNow()
     .$onUpdate(() => new Date()),
 });
+
+export const clientsTable = pgTable(
+  "clients",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => usersTable.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [
+    uniqueIndex("clients_user_name_unique").on(table.userId, table.name),
+    index("clients_user_id_idx").on(table.userId),
+  ],
+);
 
 export const subscriptionsTable = pgTable(
   "subscriptions",
@@ -140,12 +163,15 @@ export const productsTable = pgTable("products", {
 });
 
 export const insertUserSchema = createInsertSchema(usersTable);
+export const insertClientSchema = createInsertSchema(clientsTable);
 export const insertSubscriptionSchema = createInsertSchema(subscriptionsTable);
 export const insertBrandProfileSchema = createInsertSchema(brandProfilesTable);
 export const insertProductSchema = createInsertSchema(productsTable);
 
 export type User = typeof usersTable.$inferSelect;
 export type NewUser = z.infer<typeof insertUserSchema>;
+export type Client = typeof clientsTable.$inferSelect;
+export type NewClient = z.infer<typeof insertClientSchema>;
 export type Subscription = typeof subscriptionsTable.$inferSelect;
 export type NewSubscription = z.infer<typeof insertSubscriptionSchema>;
 export type BrandProfile = typeof brandProfilesTable.$inferSelect;

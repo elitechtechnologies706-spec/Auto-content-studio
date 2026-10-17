@@ -31,6 +31,11 @@ import { MediaEditor } from '@/components/media-editor';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import NotFound from '@/pages/not-found';
+import {
+  ClientSwitcher, CreatePipeline, Phase2Analytics, Phase2Approvals, Phase2Calendar,
+  Phase2Integrations,
+  Phase2Dashboard, Phase2NavigationLinks, Phase2Posts, useClientScope,
+} from '@/features/phase2/Phase2Surfaces';
 import type { ActivityItem, DashboardContent as DashboardContentData, PlatformPublishResult, PostItem, SocialAccountSummary, UserProfileUpdate } from '@workspace/api-client-react';
 
 const queryClient = new QueryClient({
@@ -392,7 +397,6 @@ function AuthRequired() {
 }
 
 function AppNavigation({ profile }: { profile?: { businessName?: string | null; phone?: string | null; email?: string | null } }) {
-  const [location] = useLocation();
   const queryClient = useQueryClient();
   const [, setLocation] = useLocation();
   const [logoutError, setLogoutError] = useState('');
@@ -412,23 +416,18 @@ function AppNavigation({ profile }: { profile?: { businessName?: string | null; 
       setLogoutPending(false);
     }
   };
-  const linkClass = (path: string) => `side-link${location === path ? ' active' : ''}`;
   return <>
     <aside className="side-nav">
       <Link href="/dashboard" aria-label="Auto Content Studio dashboard"><Brand /></Link>
-      <div className="nav-section-label">Your workspace</div>
-      <nav className="side-links">
-        <Link className={linkClass('/dashboard')} href="/dashboard"><LayoutDashboard size={16} /> Overview</Link>
-        <Link className={linkClass('/create')} href="/create"><Plus size={16} /> Create post</Link>
-        <Link className={linkClass('/settings')} href="/settings"><Settings2 size={16} /> Business profile</Link>
-      </nav>
+      <ClientSwitcher />
+      <Phase2NavigationLinks />
       <div className="nav-bottom">
         <div className="nav-section-label">Here to help</div>
         <div className="profile-chip"><span className="profile-avatar">{initial}</span><div className="profile-copy"><strong>{profile?.businessName || 'Your business'}</strong><span>{logoutError || profile?.phone || profile?.email || 'Business account'}</span></div><button aria-label="Log out" title={logoutError || 'Log out'} className="signout" onClick={signOut} disabled={logoutPending} data-testid="button-logout"><LogOut size={14} /></button></div>
       </div>
     </aside>
-    <header className="mobile-top"><Link href="/dashboard"><Brand /></Link><div style={{ display: 'flex', alignItems: 'center', gap: 11 }}><Link href="/settings" aria-label="Business profile"><span className="profile-avatar">{initial}</span></Link><button aria-label="Log out" title={logoutError || 'Log out'} className="signout" onClick={signOut} disabled={logoutPending} data-testid="button-logout-mobile"><LogOut size={16} /></button></div></header>
-    <nav className="mobile-bottom" aria-label="Workspace navigation"><Link className={location === '/dashboard' ? 'active' : ''} href="/dashboard"><LayoutDashboard size={17} />Overview</Link><Link className={location === '/create' ? 'active' : ''} href="/create"><Plus size={17} />+ Create</Link><Link className={location === '/settings' ? 'active' : ''} href="/settings"><Settings2 size={17} />Profile</Link></nav>
+    <header className="mobile-top"><Link href="/dashboard"><Brand /></Link><ClientSwitcher /><div style={{ display: 'flex', alignItems: 'center', gap: 11 }}><Link href="/settings" aria-label="Business profile"><span className="profile-avatar">{initial}</span></Link><button aria-label="Log out" title={logoutError || 'Log out'} className="signout" onClick={signOut} disabled={logoutPending} data-testid="button-logout-mobile"><LogOut size={16} /></button></div></header>
+    <Phase2NavigationLinks />
   </>;
 }
 
@@ -453,9 +452,9 @@ function relativeTime(value: string) {
 
 function DashboardContent() {
   const session = useAuthSession();
-  const summary = useGetDashboardSummary({ query: { queryKey: getGetDashboardSummaryQueryKey(), enabled: !!session.data?.user, retry: false }, request: cookieRequest });
+  const summary = useGetDashboardSummary(undefined, { query: { queryKey: getGetDashboardSummaryQueryKey(), enabled: !!session.data?.user, retry: false }, request: cookieRequest });
   const activity = useGetDashboardActivity({ query: { queryKey: getGetDashboardActivityQueryKey(), enabled: !!session.data?.user, retry: false }, request: cookieRequest });
-  const content = useGetDashboardContent({ query: { queryKey: getGetDashboardContentQueryKey(), enabled: !!session.data?.user, retry: false, refetchInterval: 30000 }, request: cookieRequest });
+  const content = useGetDashboardContent(undefined, { query: { queryKey: getGetDashboardContentQueryKey(), enabled: !!session.data?.user, retry: false, refetchInterval: 30000 }, request: cookieRequest });
   const profile = useGetProfile({ query: { queryKey: getGetProfileQueryKey(), enabled: !!session.data?.user, retry: false }, request: cookieRequest });
   const [, setLocation] = useLocation();
   const first = profile.data?.businessName?.trim().split(/\s+/)[0];
@@ -659,9 +658,9 @@ function ContentWorkspacePanels({ content }: { content: { data: DashboardContent
 function SettingsContent() {
   const session = useAuthSession();
   const profile = useGetProfile({ query: { queryKey: getGetProfileQueryKey(), enabled: !!session.data?.user, retry: false }, request: cookieRequest });
-  const dashboardContent = useGetDashboardContent({ query: { queryKey: getGetDashboardContentQueryKey(), enabled: !!session.data?.user, retry: false }, request: cookieRequest });
+  const dashboardContent = useGetDashboardContent(undefined, { query: { queryKey: getGetDashboardContentQueryKey(), enabled: !!session.data?.user, retry: false }, request: cookieRequest });
   const socialAccounts = useListSocialAccounts({ query: { queryKey: getListSocialAccountsQueryKey(), enabled: !!session.data?.user, refetchOnMount: 'always', refetchInterval: 6 * 60 * 60_000, retry: false }, request: cookieRequest });
-  const platformResults = useGetPlatformResults({ query: { queryKey: getGetPlatformResultsQueryKey(), enabled: !!session.data?.user, refetchOnMount: 'always', retry: false }, request: cookieRequest });
+  const platformResults = useGetPlatformResults(undefined, { query: { queryKey: getGetPlatformResultsQueryKey(), enabled: !!session.data?.user, refetchOnMount: 'always', retry: false }, request: cookieRequest });
   const update = useUpdateProfile({ request: cookieRequest });
   const connectSocial = useStartSocialAccountConnection({ request: cookieRequest });
   const deleteSocial = useDeleteSocialAccount({ request: cookieRequest });
@@ -906,6 +905,7 @@ function SettingsContent() {
 }
 
 function CreatePostContent() {
+  const clientScope = useClientScope();
   const generate = useGeneratePost({ request: cookieRequest });
   const requestUpload = useRequestMediaUploadUrl({ request: cookieRequest });
   const completeUpload = useCompleteMediaUpload({ request: cookieRequest });
@@ -1025,7 +1025,7 @@ function CreatePostContent() {
       setError('Save a valid WhatsApp number in Settings before generating a video.');
       return;
     }
-    generate.mutate({ data: { topic: topic.trim(), mediaUrl, originalMediaUrl, mediaType, thumbnailUrl, platforms: selectedPlatforms, replaceDraftId: replaceDraftId ?? null } }, {
+    generate.mutate({ data: { topic: topic.trim(), clientId: clientScope.selectedClientId || null, mediaUrl, originalMediaUrl, mediaType, thumbnailUrl, platforms: selectedPlatforms, replaceDraftId: replaceDraftId ?? null } }, {
       onSuccess: (result) => {
         setPost(result);
         setMediaUrl(result.mediaUrl || mediaUrl);
@@ -1129,6 +1129,7 @@ function CreatePostContent() {
 
   return <Workspace>
     <div className="page-heading"><div><h1>Create a post</h1><p>Start with a topic. Your draft stays private until you approve it.</p></div></div>
+    <CreatePipeline />
     <div className="settings-layout">
       <form className="settings-card" onSubmit={submit}>
         <h2>What should we write about?</h2>
@@ -1246,7 +1247,13 @@ function AppRouter() {
     <Route path="/signup"><AuthPage mode="signup" /></Route>
     <Route path="/login"><AuthPage mode="login" /></Route>
     <Route path="/auth/google/callback"><GoogleOAuthCallback /></Route>
-    <Route path="/dashboard" component={DashboardContent} />
+    <Route path="/dashboard"><Workspace><Phase2Dashboard /></Workspace></Route>
+    <Route path="/calendar"><Workspace><Phase2Calendar /></Workspace></Route>
+    <Route path="/posts"><Workspace><Phase2Posts /></Workspace></Route>
+    <Route path="/queue"><Workspace><Phase2Posts mode="queue" /></Workspace></Route>
+    <Route path="/approvals"><Workspace><Phase2Approvals /></Workspace></Route>
+    <Route path="/analytics"><Workspace><Phase2Analytics /></Workspace></Route>
+    <Route path="/integrations"><Workspace><Phase2Integrations /></Workspace></Route>
     <Route path="/create" component={CreatePostContent} />
     <Route path="/settings" component={SettingsContent} />
     <Route component={NotFound} />

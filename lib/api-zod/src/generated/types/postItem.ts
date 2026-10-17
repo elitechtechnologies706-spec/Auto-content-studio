@@ -12,6 +12,8 @@ import type { SocialPlatform } from './socialPlatform';
 
 export interface PostItem {
   id: string;
+  /** @nullable */
+  clientId?: string | null;
   title: string;
   /** @nullable */
   caption: string | null;
