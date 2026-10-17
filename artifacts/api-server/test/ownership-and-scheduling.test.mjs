@@ -888,7 +888,10 @@ test("saving a trimmed Create-flow video edit adds one ending and keeps the orig
   assert.equal(saved.mediaUrl, endedUrl);
   assert.equal(saved.mediaType, "video/mp4");
   assert.equal(saved.originalMediaUrl, originalUrl);
-  assert.equal(new URL(saved.whatsappCtaUrl).searchParams.get("text"), saved.caption);
+  assert.equal(
+    new URL(saved.whatsappCtaUrl).searchParams.get("text"),
+    `Hello! I'm interested in this post:\n${saved.caption}`,
+  );
   assert.deepEqual(endCardCalls, [{
     userId: ownerId,
     mediaUrl: editedUrl,
