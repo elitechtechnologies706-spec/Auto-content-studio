@@ -327,6 +327,45 @@ export const ListClientPostsResponse = zod.array(ListClientPostsResponseItem)
 
 
 /**
+ * @summary List campaigns owned by the authenticated workspace
+ */
+export const ListCampaignsResponseItem = zod.object({
+  "id": zod.string().uuid(),
+  "name": zod.string(),
+  "objective": zod.string(),
+  "status": zod.string(),
+  "startsAt": zod.coerce.date().nullable(),
+  "endsAt": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date()
+})
+export const ListCampaignsResponse = zod.array(ListCampaignsResponseItem)
+
+
+/**
+ * @summary Create a seven-day content campaign
+ */
+export const createCampaignBodyNameMin = 2;
+export const createCampaignBodyNameMax = 100;
+
+
+
+export const CreateCampaignBody = zod.object({
+  "name": zod.string().min(createCampaignBodyNameMin).max(createCampaignBodyNameMax),
+  "objective": zod.enum(['TREND_ONLINE', 'GET_SALES'])
+})
+
+export const CreateCampaignResponse = zod.object({
+  "id": zod.string().uuid(),
+  "name": zod.string(),
+  "objective": zod.string(),
+  "status": zod.string(),
+  "startsAt": zod.coerce.date().nullable(),
+  "endsAt": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date()
+})
+
+
+/**
  * @summary Get global account, post, and subscription metrics
  */
 export const GetAdminOverviewResponse = zod.object({
@@ -633,6 +672,7 @@ export const generatePostBodyThumbnailUrlMax = 12000;
 
 export const GeneratePostBody = zod.object({
   "topic": zod.string().min(generatePostBodyTopicMin).max(generatePostBodyTopicMax).optional(),
+  "campaignId": zod.string().uuid().nullish(),
   "clientId": zod.string().uuid().nullish(),
   "mediaUrl": zod.string().max(generatePostBodyMediaUrlMax).nullish(),
   "mediaType": zod.string().max(generatePostBodyMediaTypeMax).nullish(),
@@ -674,6 +714,7 @@ export const GeneratePostResponse = zod.object({
  */
 export const requestMediaUploadUrlBodyNameMax = 240;
 
+export const requestMediaUploadUrlBodySizeMax = 1073741824;
 
 export const requestMediaUploadUrlBodyContentTypeMax = 100;
 
@@ -681,7 +722,7 @@ export const requestMediaUploadUrlBodyContentTypeMax = 100;
 
 export const RequestMediaUploadUrlBody = zod.object({
   "name": zod.string().min(1).max(requestMediaUploadUrlBodyNameMax),
-  "size": zod.number().int().min(1),
+  "size": zod.number().int().min(1).max(requestMediaUploadUrlBodySizeMax),
   "contentType": zod.string().min(1).max(requestMediaUploadUrlBodyContentTypeMax)
 })
 
@@ -709,6 +750,23 @@ export const CompleteMediaUploadResponse = zod.object({
   "durationSeconds": zod.number().nullable(),
   "sizeBytes": zod.number().int()
 })
+
+
+/**
+ * @summary List the authenticated user's private image and video library
+ */
+export const ListMediaAssetsResponseItem = zod.object({
+  "id": zod.string().uuid(),
+  "mediaUrl": zod.string(),
+  "mediaType": zod.string(),
+  "thumbnailUrl": zod.string().nullable(),
+  "sizeBytes": zod.number().int().nullable(),
+  "durationSeconds": zod.number().nullable(),
+  "usedCount": zod.number().int(),
+  "lastUsedAt": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date()
+})
+export const ListMediaAssetsResponse = zod.array(ListMediaAssetsResponseItem)
 
 
 /**

@@ -1,8 +1,11 @@
 import { Router, type IRouter } from "express";
+import { asc, desc, eq } from "drizzle-orm";
+import { z } from "zod/v4";
 import { db, mediaAssetsTable } from "@workspace/db";
 import {
   CompleteMediaUploadBody,
   CompleteMediaUploadResponse,
+  type MediaAssetItem,
   RequestMediaUploadUrlBody,
   RequestMediaUploadUrlResponse,
 } from "@workspace/api-zod";
@@ -11,13 +14,58 @@ import {
   ALLOWED_MEDIA_TYPES,
   completePrivateUpload,
   createPrivateUpload,
+  deleteOwnedMediaFile,
   getOwnedMediaFile,
   savePrivateDerivedMedia,
 } from "../lib/app-storage";
 import { prepareUploadedMedia } from "../lib/media-processing";
 
 const router: IRouter = Router();
-const MAX_UPLOAD_BYTES = 100 * 1024 * 1024 - 1;
+const MAX_UPLOAD_BYTES = 1024 * 1024 * 1024;
+
+const mediaAssetItemSchema = z.object({
+  id: z.string().uuid(),
+  mediaUrl: z.string(),
+  mediaType: z.string(),
+  thumbnailUrl: z.string().nullable(),
+  sizeBytes: z.number().int().nonnegative().nullable(),
+  durationSeconds: z.number().nonnegative().nullable(),
+  usedCount: z.number().int().nonnegative(),
+  lastUsedAt: z.date().nullable(),
+  createdAt: z.date(),
+});
+
+function toMediaAssetItem(asset: typeof mediaAssetsTable.$inferSelect, userId: string) {
+  const thumbnail = asset.metadata.thumbnailUrl;
+  const thumbnailUrl = typeof thumbnail === "string" &&
+    thumbnail.startsWith(`/api/storage/objects/uploads/${userId}/`)
+    ? thumbnail
+    : null;
+  const storedSize = asset.metadata.sizeBytes;
+  const sizeBytes = typeof storedSize === "number" &&
+    Number.isSafeInteger(storedSize) &&
+    storedSize >= 0
+    ? storedSize
+    : null;
+  const storedDuration = asset.metadata.durationSeconds;
+  const durationSeconds = typeof storedDuration === "number" &&
+    Number.isFinite(storedDuration) &&
+    storedDuration >= 0
+    ? storedDuration
+    : null;
+
+  return mediaAssetItemSchema.parse({
+    id: asset.id,
+    mediaUrl: `/api/storage${asset.objectPath}`,
+    mediaType: asset.mediaType,
+    thumbnailUrl,
+    sizeBytes,
+    durationSeconds,
+    usedCount: asset.usedCount,
+    lastUsedAt: asset.lastUsedAt,
+    createdAt: asset.createdAt,
+  }) satisfies MediaAssetItem;
+}
 
 router.post("/storage/uploads/request-url", async (req, res): Promise<void> => {
   const user = await requireAuthenticatedUser(req, res);
@@ -31,7 +79,7 @@ router.post("/storage/uploads/request-url", async (req, res): Promise<void> => {
   const maxBytes = MAX_UPLOAD_BYTES;
   if (body.data.size > maxBytes) {
     res.status(400).json({
-      error: "Media files must be smaller than 100 MB.",
+      error: "Each media file must be 1 GB or smaller.",
     });
     return;
   }
@@ -65,6 +113,11 @@ router.post("/storage/uploads/complete", async (req, res): Promise<void> => {
   }
   try {
     const result = await completePrivateUpload(user.id, body.data.objectPath);
+    if (result.sizeBytes > MAX_UPLOAD_BYTES) {
+      await deleteOwnedMediaFile(user.id, body.data.objectPath);
+      res.status(413).json({ error: "Each media file must be 1 GB or smaller." });
+      return;
+    }
     let thumbnailUrl: string | null = null;
     let durationSeconds: number | null = null;
     let sizeBytes = result.sizeBytes;
@@ -97,6 +150,20 @@ router.post("/storage/uploads/complete", async (req, res): Promise<void> => {
     req.log.warn({ err: error, userId: user.id }, "Media upload could not be verified");
     res.status(400).json({ error: "The upload could not be verified. Please try again." });
   }
+});
+
+router.get("/media-assets", async (req, res): Promise<void> => {
+  const user = await requireAuthenticatedUser(req, res);
+  if (!user) return;
+
+  const assets = await db
+    .select()
+    .from(mediaAssetsTable)
+    .where(eq(mediaAssetsTable.userId, user.id))
+    .orderBy(asc(mediaAssetsTable.usedCount), desc(mediaAssetsTable.createdAt))
+    .limit(200);
+
+  res.json(assets.map((asset) => toMediaAssetItem(asset, user.id)));
 });
 
 router.get(

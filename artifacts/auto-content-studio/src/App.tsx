@@ -3,17 +3,18 @@ import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/reac
 import {
   Activity, ArrowDownRight, ArrowLeft, ArrowRight, ArrowUpRight, CalendarDays,
   AlertTriangle, Check, CheckCircle2, ChevronRight, CircleHelp, FileText,
-  ImagePlus, LayoutDashboard, LogOut, MapPin, MessageCircle, Palette, Plus, Settings2,
+  ImagePlus, LayoutDashboard, LogOut, MapPin, MessageCircle, Moon, Palette, Plus, Search, Settings2, Sun,
   Send, ShieldCheck, Sparkles, Store, Unlink, WandSparkles, type LucideIcon,
 } from 'lucide-react';
 import {
   getGetDashboardActivityQueryKey, getGetDashboardContentQueryKey, getGetDashboardSummaryQueryKey,
   getGetPlatformResultsQueryKey, getGetProfileQueryKey, getHealthCheckQueryKey,
+  getListCampaignsQueryKey,
   useDeleteSocialAccount, useGetPlatformResults, useStartSocialAccountConnection,
   usePublishSocialTestPost, useGetDashboardActivity,
   useCompleteMediaUpload, useGeneratePost, useGetDashboardContent, useGetDashboardSummary,
   useGetProfile, useHealthCheck, useRequestMediaUploadUrl,
-  getListSocialAccountsQueryKey, useListSocialAccounts, useUpdatePost, useUpdatePostStatus, useUpdateProfile,
+  getListSocialAccountsQueryKey, useListCampaigns, useListSocialAccounts, useUpdatePost, useUpdatePostStatus, useUpdateProfile,
   getAdminWorkspaceId, setAdminWorkspaceId,
 } from '@workspace/api-client-react';
 import { Link, Route, Switch, useLocation, Router as WouterRouter } from 'wouter';
@@ -29,6 +30,9 @@ import { AUTH_SESSION_QUERY_KEY, useAuthSession } from '@/lib/auth-session';
 import { requireSupabase } from '@/lib/supabase';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { AdminHub } from '@/features/admin/AdminHub';
+import { CampaignsPage } from '@/features/campaigns/CampaignsPage';
+import { MediaLibraryPanel } from '@/features/media/MediaLibraryPanel';
+import { VideoStudioFlow } from '@/features/video/VideoStudioFlow';
 import { MediaEditor } from '@/components/media-editor';
 import { SupportWidget } from '@/features/support/SupportWidget';
 import { Toaster } from '@/components/ui/toaster';
@@ -39,7 +43,7 @@ import {
   Phase2Integrations,
   Phase2Dashboard, Phase2NavigationLinks, Phase2Posts, useClientScope,
 } from '@/features/phase2/Phase2Surfaces';
-import type { ActivityItem, DashboardContent as DashboardContentData, PlatformPublishResult, PostItem, SocialAccountSummary, UserProfileUpdate } from '@workspace/api-client-react';
+import type { ActivityItem, DashboardContent as DashboardContentData, MediaAssetItem, PlatformPublishResult, PostItem, SocialAccountSummary, UserProfileUpdate } from '@workspace/api-client-react';
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
@@ -447,17 +451,61 @@ function AppNavigation({ profile }: { profile?: { businessName?: string | null; 
   };
   return <>
     <aside className="side-nav">
-      <Link href="/dashboard" aria-label="Auto Content Studio dashboard"><Brand /></Link>
-      {workspaceId ? <div className="admin-scope-indicator"><span>ADMIN VIEW</span><strong>{profile?.businessName || 'Client workspace'}</strong><button type="button" onClick={exitClientWorkspace}>Return to Admin</button></div> : <ClientSwitcher />}
       <Phase2NavigationLinks isAdmin={profile?.isAdmin} />
       <div className="nav-bottom">
-        <div className="nav-section-label">Here to help</div>
-        <div className="profile-chip"><span className="profile-avatar">{initial}</span><div className="profile-copy"><strong>{profile?.businessName || 'Your business'}</strong><span>{logoutError || profile?.phone || profile?.email || 'Business account'}</span></div><button aria-label="Log out" title={logoutError || 'Log out'} className="signout" onClick={signOut} disabled={logoutPending} data-testid="button-logout"><LogOut size={14} /></button></div>
+        <div className="nav-section-label">Account</div>
+        <Link className="side-link profile-entry" href="/settings"><span className="profile-avatar">{initial}</span><span className="profile-copy"><strong>{profile?.businessName || 'Your business'}</strong><small>{profile?.email || profile?.phone || 'Business profile'}</small></span></Link>
+        <button aria-label="Log out" title={logoutError || 'Log out'} className="signout sidebar-signout" onClick={signOut} disabled={logoutPending} data-testid="button-logout"><LogOut size={14} />{logoutPending ? 'Signing out…' : logoutError || 'Log out'}</button>
       </div>
     </aside>
-    <header className="mobile-top"><Link href="/dashboard"><Brand /></Link>{workspaceId ? <button type="button" className="admin-mobile-exit" onClick={exitClientWorkspace}>Exit client view</button> : <ClientSwitcher />}<div style={{ display: 'flex', alignItems: 'center', gap: 11 }}><Link href="/settings" aria-label="Business profile"><span className="profile-avatar">{initial}</span></Link><button aria-label="Log out" title={logoutError || 'Log out'} className="signout" onClick={signOut} disabled={logoutPending} data-testid="button-logout-mobile"><LogOut size={16} /></button></div></header>
     <Phase2NavigationLinks mobileOnly isAdmin={profile?.isAdmin} />
+    <WorkspaceTopbar profile={profile} workspaceId={workspaceId} exitClientWorkspace={exitClientWorkspace} initial={initial} />
   </>;
+}
+
+function WorkspaceTopbar({ profile, workspaceId, exitClientWorkspace, initial }: {
+  profile?: { businessName?: string | null; phone?: string | null; email?: string | null; isAdmin?: boolean };
+  workspaceId: string | null;
+  exitClientWorkspace: () => void;
+  initial: string;
+}) {
+  const [, setLocation] = useLocation();
+  const [query, setQuery] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    try { return window.localStorage.getItem('acs:theme') === 'dark' ? 'dark' : 'light'; } catch { return 'light'; }
+  });
+  const shortcuts = [
+    { label: 'Dashboard', path: '/dashboard' }, { label: 'Calendar', path: '/calendar' },
+    { label: 'Posts', path: '/posts' }, { label: 'Queue', path: '/queue' },
+    { label: 'Approvals', path: '/approvals' }, { label: 'Analytics', path: '/analytics' },
+    { label: 'Studio', path: '/create' }, { label: 'Video Studio', path: '/video-studio' },
+    { label: 'Integrations', path: '/integrations' }, { label: 'Campaigns', path: '/campaigns' },
+    { label: 'Settings', path: '/settings' }, ...(profile?.isAdmin ? [{ label: 'Admin', path: '/admin' }] : []),
+  ];
+  const results = shortcuts.filter((item) => item.label.toLowerCase().includes(query.trim().toLowerCase()));
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', theme === 'dark');
+    try { window.localStorage.setItem('acs:theme', theme); } catch { /* Theme still applies for this session. */ }
+  }, [theme]);
+  const navigateFirst = () => {
+    if (!results[0]) return;
+    setLocation(results[0].path);
+    setQuery('');
+    setSearchOpen(false);
+  };
+  return <header className="workspace-topbar">
+    <Link href="/dashboard" className="topbar-brand" aria-label="Auto Content Studio dashboard"><Brand /></Link>
+    <div className="topbar-workspace">
+      {workspaceId ? <div className="admin-scope-indicator topbar-admin-scope"><span>ADMIN VIEW</span><strong>{profile?.businessName || 'Client workspace'}</strong><button type="button" onClick={exitClientWorkspace}>Return to Admin</button></div> : <ClientSwitcher />}
+    </div>
+    <div className="topbar-search-wrap">
+      <label className="topbar-search" htmlFor="quick-navigation-search"><Search size={16} /><input id="quick-navigation-search" type="search" value={query} placeholder="Search pages…" aria-label="Quick navigation search" onFocus={() => setSearchOpen(true)} onChange={(event) => { setQuery(event.target.value); setSearchOpen(true); }} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); navigateFirst(); } if (event.key === 'Escape') setSearchOpen(false); }} /><kbd>↵</kbd></label>
+      {searchOpen && <><button className="search-dismiss" aria-label="Close search suggestions" onClick={() => setSearchOpen(false)} tabIndex={-1} /><div className="quick-search-results" role="listbox">{results.length ? results.slice(0, 7).map((item) => <Link key={item.path} href={item.path} role="option" onClick={() => { setSearchOpen(false); setQuery(''); }}>{item.label}<span>Open</span></Link>) : <span className="quick-search-empty">No matching pages</span>}</div></>}
+    </div>
+    <button type="button" className="theme-toggle" aria-label={`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`} title={`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`} onClick={() => setTheme((value) => value === 'light' ? 'dark' : 'light')}>{theme === 'light' ? <Moon size={17} /> : <Sun size={17} />}</button>
+    <Link className="topbar-profile" href="/settings" aria-label={`Open ${profile?.businessName || 'business'} profile`}><span className="profile-avatar">{initial}</span><span className="topbar-profile-copy"><strong>{profile?.businessName || 'Your business'}</strong><small>Profile</small></span></Link>
+  </header>;
 }
 
 function Workspace({ children }: { children: ReactNode }) {
@@ -465,7 +513,7 @@ function Workspace({ children }: { children: ReactNode }) {
   const profile = useGetProfile({ query: { queryKey: getGetProfileQueryKey(), enabled: !!session.data?.user, retry: false }, request: cookieRequest });
   if (session.isLoading) return <LoadingScreen />;
   if (!session.data?.user) return <AuthRequired />;
-  return <div className="app-layout"><AppNavigation profile={profile.data || session.data.user} /><main className="workspace">{children}</main><SupportWidget /></div>;
+  return <div className="app-layout"><AppNavigation profile={profile.data || session.data.user} /><main className="workspace"><div className="workspace-content">{children}</div></main><SupportWidget /></div>;
 }
 
 function relativeTime(value: string) {
@@ -943,6 +991,8 @@ function SettingsContent() {
 }
 
 function CreatePostContent() {
+  const [location] = useLocation();
+  const isVideoStudio = location === '/video-studio';
   const clientScope = useClientScope();
   const generate = useGeneratePost({ request: cookieRequest });
   const requestUpload = useRequestMediaUploadUrl({ request: cookieRequest });
@@ -952,9 +1002,11 @@ function CreatePostContent() {
   const profile = useGetProfile({ query: { queryKey: getGetProfileQueryKey(), retry: false }, request: cookieRequest });
   const accessSummary = useGetDashboardSummary(undefined, { query: { queryKey: getGetDashboardSummaryQueryKey(), retry: false }, request: cookieRequest });
   const socialAccounts = useListSocialAccounts({ query: { queryKey: getListSocialAccountsQueryKey(), refetchOnMount: 'always', retry: false }, request: cookieRequest });
+  const campaigns = useListCampaigns({ query: { queryKey: getListCampaignsQueryKey(), retry: false }, request: cookieRequest });
   const queryClient = useQueryClient();
   const fileInput = useRef<HTMLInputElement>(null);
   const [topic, setTopic] = useState('');
+  const [selectedCampaignId, setSelectedCampaignId] = useState('');
   const [post, setPost] = useState<PostItem | null>(null);
   const [error, setError] = useState('');
   const [uploadMessage, setUploadMessage] = useState('');
@@ -966,6 +1018,7 @@ function CreatePostContent() {
   const [mediaSizeBytes, setMediaSizeBytes] = useState<number | null>(null);
   const [durationSeconds, setDurationSeconds] = useState<number | null>(null);
   const [mediaName, setMediaName] = useState('');
+  const [editedMedia, setEditedMedia] = useState(false);
   const [mediaEditorOpen, setMediaEditorOpen] = useState(false);
   const [platformPickerOpen, setPlatformPickerOpen] = useState(false);
   const [selectedSocialAccountIds, setSelectedSocialAccountIds] = useState<string[]>([]);
@@ -995,7 +1048,7 @@ function CreatePostContent() {
     if (!new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'video/mp4', 'video/webm']).has(contentType)) {
       throw new Error('Choose a JPG, PNG, WebP, GIF, MP4, or WebM file.');
     }
-    if (file.size >= 100 * 1024 * 1024) throw new Error('Media files must be smaller than 100 MB.');
+    if (file.size > 1024 * 1024 * 1024) throw new Error('Media files must be 1 GB or smaller.');
 
     setUploading(true);
     try {
@@ -1030,6 +1083,7 @@ function CreatePostContent() {
       setMediaSizeBytes(completed.sizeBytes);
       setDurationSeconds(completed.durationSeconds);
       setMediaName(fileName);
+      setEditedMedia(edited);
       setUploadMessage(`${fileName} ${edited ? 'edited and saved' : 'uploaded'}.`);
       invalidate();
       return completed;
@@ -1078,7 +1132,7 @@ function CreatePostContent() {
       setError('Save a valid WhatsApp number in Settings before generating a video.');
       return;
     }
-    generate.mutate({ data: { ...(requestedTopic.length >= 3 ? { topic: requestedTopic } : {}), clientId: clientScope.selectedClientId || null, mediaUrl, originalMediaUrl, mediaType, thumbnailUrl, platforms: selectedPlatforms, replaceDraftId: replaceDraftId ?? null } }, {
+    generate.mutate({ data: { ...(requestedTopic.length >= 3 ? { topic: requestedTopic } : {}), campaignId: selectedCampaignId || null, clientId: clientScope.selectedClientId || null, mediaUrl, originalMediaUrl, mediaType, thumbnailUrl, platforms: selectedPlatforms, replaceDraftId: replaceDraftId ?? null } }, {
       onSuccess: (result) => {
         setPost(result);
         setMediaUrl(result.mediaUrl || mediaUrl);
@@ -1182,11 +1236,62 @@ function CreatePostContent() {
   const selectedPlatformsWithoutAccounts = socialAccounts.data
     ? selectedPlatforms.filter((platform) => !socialAccounts.data?.some((account) => account.platform === platform && account.status !== 'disconnected'))
     : [];
+  const selectLibraryAsset = (asset: MediaAssetItem) => {
+    if (post && !['DRAFT', 'AWAITING_APPROVAL'].includes(post.status)) {
+      setError('Only a draft can use different media.');
+      return;
+    }
+    const applyAsset = () => {
+      setMediaUrl(asset.mediaUrl);
+      setMediaType(asset.mediaType);
+      setOriginalMediaUrl(asset.mediaUrl);
+      setThumbnailUrl(asset.thumbnailUrl);
+      setMediaSizeBytes(asset.sizeBytes);
+      setDurationSeconds(asset.durationSeconds);
+      setMediaName(asset.mediaType.startsWith('video/') ? 'Saved library video' : 'Saved library image');
+      setEditedMedia(false);
+      setUploadMessage('Selected media from your private library.');
+      setError('');
+    };
+    if (!post) {
+      applyAsset();
+      return;
+    }
+    updatePost.mutate({
+      id: post.id,
+      data: {
+        mediaUrl: asset.mediaUrl,
+        mediaType: asset.mediaType,
+        originalMediaUrl: asset.mediaUrl,
+        thumbnailUrl: asset.thumbnailUrl,
+      },
+    }, {
+      onSuccess: (updated) => {
+        applyAsset();
+        setPost(updated);
+        invalidate();
+      },
+      onError: (reason) => setError(errorMessage(reason, 'The media could not be changed on this draft.')),
+    });
+  };
 
   return <Workspace>
-    <div className="page-heading"><div><h1>Create a post</h1><p>Add a topic, or upload media and let the AI write from what it shows. Your draft stays private until you approve it.</p></div></div>
+    <div className="page-heading"><div><h1>{isVideoStudio ? 'Video Studio' : 'Create a post'}</h1><p>{isVideoStudio ? 'Prepare a video with media analysis, trim, crop, color filters, overlays, audio controls, and a saved export.' : 'Add a topic, or upload media and let the AI write from what it shows. Your draft stays private until you approve it.'}</p></div></div>
     {accessSummary.data?.canCreateContent === false && <div className="admin-paywall" role="status" data-testid="status-create-paywall"><ShieldCheck size={17} /><div><strong>Generation is paused for this account</strong><span>{accessSummary.data.paywallReason || 'Content generation is unavailable for this account right now.'}</span></div></div>}
-    <CreatePipeline />
+    {isVideoStudio
+      ? <VideoStudioFlow hasMedia={Boolean(mediaUrl)} hasDraft={Boolean(post)} hasEditedMedia={editedMedia} />
+      : <CreatePipeline />}
+    {isVideoStudio && mediaUrl && mediaType && <div className="video-studio-comparison">
+      <div className="video-studio-comparison-heading"><h2>Original and current edit</h2><span>Split-screen comparison</span></div>
+      <div className="video-studio-comparison-grid">
+        {[{ label: 'Original', src: originalMediaUrl || mediaUrl }, { label: 'Current edit', src: mediaUrl }].map(({ label, src }) => <figure key={label}>
+          <figcaption>{label}</figcaption>
+          {mediaType.startsWith('video/')
+            ? <video src={src} poster={thumbnailUrl || undefined} controls playsInline />
+            : <img src={src} alt={`${label} media`} />}
+        </figure>)}
+      </div>
+    </div>}
     <div className="settings-layout">
       <form className="settings-card" onSubmit={submit}>
         <h2>What should we write about?</h2>
@@ -1194,6 +1299,14 @@ function CreatePostContent() {
         {error && <div className="form-error" role="alert">{error}</div>}
         <div className="settings-fields">
           <div className="setting-field full"><label htmlFor="post-topic">Post topic · optional with media</label><textarea className="field" id="post-topic" value={topic} onChange={(event) => setTopic(event.target.value)} placeholder="Leave blank to generate from an uploaded photo or video" rows={4} maxLength={200} style={{ height: 'auto', minHeight: 105, padding: 13, lineHeight: 1.5 }} data-testid="input-post-topic" /><span className="setting-help">{topic.length}/200 characters · Upload media to generate without a written description.</span></div>
+          <div className="setting-field full">
+            <label htmlFor="post-campaign">Campaign · optional</label>
+            <select className="field" id="post-campaign" value={selectedCampaignId} onChange={(event) => setSelectedCampaignId(event.target.value)} data-testid="select-post-campaign">
+              <option value="">No campaign</option>
+              {(campaigns.data || []).filter((campaign) => campaign.status === 'ACTIVE').map((campaign) => <option key={campaign.id} value={campaign.id}>{campaign.name} · {campaign.objective.replaceAll('_', ' ')}</option>)}
+            </select>
+            <span className="setting-help">{campaigns.isLoading ? 'Loading campaigns…' : campaigns.isError ? 'Campaign selection is unavailable; you can still create a post.' : campaigns.data?.some((campaign) => campaign.status === 'ACTIVE') ? 'This campaign objective will guide the caption.' : <>No active campaign. <Link className="text-link" href="/campaigns">Start one</Link>.</>}</span>
+          </div>
           <div className="setting-field full">
             <label>Photo or video · optional</label>
             <input
@@ -1212,6 +1325,7 @@ function CreatePostContent() {
               <ImagePlus size={14} /> {uploading ? 'Uploading media…' : mediaUrl ? 'Replace media' : 'Upload image or video'}
             </button>
             <span className="setting-help">{uploadMessage || (mediaUrl ? 'Your upload is private to this account.' : 'No upload? A topic-based image will be used.')}</span>
+            <MediaLibraryPanel onSelect={selectLibraryAsset} />
             {mediaUrl && <div style={{ marginTop: 10, padding: 10, border: '1px solid #34323a', borderRadius: 10 }}>
               {mediaType?.startsWith('video/')
                 ? <video src={mediaUrl} poster={thumbnailUrl || undefined} controls playsInline style={{ display: 'block', width: '100%', maxWidth: 300, maxHeight: 220, objectFit: 'contain', background: '#111', borderRadius: 8 }} />
@@ -1312,8 +1426,10 @@ function AppRouter() {
     <Route path="/approvals"><Workspace><Phase2Approvals /></Workspace></Route>
     <Route path="/analytics"><Workspace><Phase2Analytics /></Workspace></Route>
     <Route path="/integrations"><Workspace><Phase2Integrations /></Workspace></Route>
+    <Route path="/campaigns"><Workspace><CampaignsPage /></Workspace></Route>
     <Route path="/admin"><Workspace><AdminHub /></Workspace></Route>
     <Route path="/create" component={CreatePostContent} />
+    <Route path="/video-studio" component={CreatePostContent} />
     <Route path="/settings" component={SettingsContent} />
     <Route component={NotFound} />
   </Switch></ErrorBoundary>;

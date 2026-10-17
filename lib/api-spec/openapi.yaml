@@ -18,6 +18,8 @@ tags:
     description: User-scoped dashboard data
   - name: clients
     description: User-owned client workspaces and their posts
+  - name: campaigns
+    description: User-owned weekly content campaigns
   - name: storage
     description: Private user media uploads and serving
   - name: social
@@ -264,6 +266,43 @@ paths:
           description: Authentication required
         "403":
           description: Client belongs to another workspace
+  /campaigns:
+    get:
+      operationId: listCampaigns
+      tags: [campaigns]
+      summary: List campaigns owned by the authenticated workspace
+      responses:
+        "200":
+          description: Campaigns for the authenticated workspace
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CampaignItem"
+        "401":
+          description: Authentication required
+    post:
+      operationId: createCampaign
+      tags: [campaigns]
+      summary: Create a seven-day content campaign
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CampaignCreateInput"
+      responses:
+        "201":
+          description: Created campaign
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CampaignItem"
+        "400":
+          description: Campaign name or objective is invalid
+        "401":
+          description: Authentication required
   /admin/overview:
     get:
       operationId: getAdminOverview
@@ -596,6 +635,22 @@ paths:
           description: Invalid or incomplete upload
         "401":
           description: Authentication required
+  /media-assets:
+    get:
+      operationId: listMediaAssets
+      tags: [storage]
+      summary: List the authenticated user's private image and video library
+      responses:
+        "200":
+          description: Private media assets ordered with least-used assets first
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/MediaAssetItem"
+        "401":
+          description: Authentication required
   /storage/objects/uploads/{ownerId}/{objectId}:
     get:
       operationId: getPrivateMedia
@@ -719,6 +774,39 @@ components:
           type: string
       required:
         - status
+    CampaignCreateInput:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 100
+        objective:
+          type: string
+          enum: [TREND_ONLINE, GET_SALES]
+      required: [name, objective]
+    CampaignItem:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        objective:
+          type: string
+        status:
+          type: string
+        startsAt:
+          type: ["string", "null"]
+          format: date-time
+        endsAt:
+          type: ["string", "null"]
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+      required: [id, name, objective, status, startsAt, endsAt, createdAt]
     SupportChatMessage:
       type: object
       properties:
@@ -909,6 +997,9 @@ components:
           type: string
           minLength: 3
           maxLength: 200
+        campaignId:
+          type: ["string", "null"]
+          format: uuid
         clientId:
           type: ["string", "null"]
           format: uuid
@@ -984,6 +1075,7 @@ components:
         size:
           type: integer
           minimum: 1
+          maximum: 1073741824
         contentType:
           type: string
           minLength: 1
@@ -1020,6 +1112,31 @@ components:
         sizeBytes:
           type: integer
       required: [mediaUrl, mediaType, thumbnailUrl, durationSeconds, sizeBytes]
+    MediaAssetItem:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        mediaUrl:
+          type: string
+        mediaType:
+          type: string
+        thumbnailUrl:
+          type: ["string", "null"]
+        sizeBytes:
+          type: ["integer", "null"]
+        durationSeconds:
+          type: ["number", "null"]
+        usedCount:
+          type: integer
+        lastUsedAt:
+          type: ["string", "null"]
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+      required: [id, mediaUrl, mediaType, thumbnailUrl, sizeBytes, durationSeconds, usedCount, lastUsedAt, createdAt]
     PostStatusUpdate:
       type: object
       properties:

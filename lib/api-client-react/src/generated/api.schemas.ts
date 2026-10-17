@@ -9,6 +9,35 @@ export interface HealthStatus {
   status: string;
 }
 
+export type CampaignCreateInputObjective = typeof CampaignCreateInputObjective[keyof typeof CampaignCreateInputObjective];
+
+
+export const CampaignCreateInputObjective = {
+  TREND_ONLINE: 'TREND_ONLINE',
+  GET_SALES: 'GET_SALES',
+} as const;
+
+export interface CampaignCreateInput {
+  /**
+     * @minLength 2
+     * @maxLength 100
+     */
+  name: string;
+  objective: CampaignCreateInputObjective;
+}
+
+export interface CampaignItem {
+  id: string;
+  name: string;
+  objective: string;
+  status: string;
+  /** @nullable */
+  startsAt: string | null;
+  /** @nullable */
+  endsAt: string | null;
+  createdAt: string;
+}
+
 export type SupportChatMessageRole = typeof SupportChatMessageRole[keyof typeof SupportChatMessageRole];
 
 
@@ -164,6 +193,8 @@ export interface GeneratePostInput {
      */
   topic?: string;
   /** @nullable */
+  campaignId?: string | null;
+  /** @nullable */
   clientId?: string | null;
   /**
      * @maxLength 12000
@@ -240,7 +271,10 @@ export interface UploadUrlRequest {
      * @maxLength 240
      */
   name: string;
-  /** @minimum 1 */
+  /**
+     * @minimum 1
+     * @maximum 1073741824
+     */
   size: number;
   /**
      * @minLength 1
@@ -270,6 +304,22 @@ export interface CompleteUploadResponse {
   /** @nullable */
   durationSeconds: number | null;
   sizeBytes: number;
+}
+
+export interface MediaAssetItem {
+  id: string;
+  mediaUrl: string;
+  mediaType: string;
+  /** @nullable */
+  thumbnailUrl: string | null;
+  /** @nullable */
+  sizeBytes: number | null;
+  /** @nullable */
+  durationSeconds: number | null;
+  usedCount: number;
+  /** @nullable */
+  lastUsedAt: string | null;
+  createdAt: string;
 }
 
 export type PostStatusUpdateStatus = typeof PostStatusUpdateStatus[keyof typeof PostStatusUpdateStatus];

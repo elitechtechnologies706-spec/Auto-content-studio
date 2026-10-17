@@ -1,0 +1,56 @@
+BUILD Auto Content Studio - ULTIMATE FINAL SYSTEM - OWNER EDITION
+
+=== 1. LOGIN & ROLES ===
+- Login / Create Account
+- Roles: Admin (owner) and Client (business owner)
+- Admin sees all clients, posts, payments, campaigns. Client sees only own.
+
+=== 2. 60-SECOND ONBOARDING ===
+- When client signs up, ask only 3 questions:
+  1) What is your business name? 2) What do you sell? 3) Your WhatsApp number?
+- After answering, auto-generate first 7 posts for their business instantly
+- Show "Welcome! Your first week is ready" - client sees value in 60 seconds
+
+=== 3. PLANS - USD - WITH LIMITS ===
+- Basic: $25/month - 15 posts/month, 1 account, Captions + Hashtags, NO Video, NO Auto-Posting, NO Campaigns. Limit = lock + "Upgrade to Gold"
+- Gold: $49/month - 30 posts/month, 3 accounts, Video 4/month, Auto-Posting 09:00, 13:00, 18:00, 1 Campaign/month, Results Dashboard
+- Platinum: $89/month - Unlimited posts/videos, All platforms TikTok, IG, FB, YouTube, WhatsApp, Auto-Posting ON, Unlimited Weekly Campaigns, Voiceover + Music + Cutter, WhatsApp Alerts
+- Demo: 1 week free, 1 post only, then must choose plan
+
+=== 4. PAYMENT - DEMO MODE NOW, FLUTTERWAVE LATER ===
+- Checkout with MTN MoMo, Airtel Money, Visa/Mastercard icons
+- TEST MODE: Click Pay = "Payment Successful - Demo Mode" unlock 30 days
+- Save Payment History, Paid Until Date
+- Expired or limit reached = Auto-lock + Pay screen
+- Leave placeholder for FLUTTERWAVE_PUBLIC_KEY and FLUTTERWAVE_SECRET_KEY - no real keys now
+- Admin can set Lifetime = Platinum Unlimited Forever
+
+=== 5. CAMPAIGNS ===
+- Goal: Trend Online OR Get Sales
+- Get Sales: 7 posts/week with "Order Now / WhatsApp Us", price, discount, schedule 09:00, 13:00, 18:00
+- Trend Online: viral hashtags, POV, trending sound
+- Dashboard: Views, Clicks, WhatsApp Orders, Followers
+- Limits: Basic 0, Gold 1/month, Platinum Unlimited
+
+=== 6. CORE STUDIO ===
+- Post Maker, Caption+Hashtag Generator, Video Studio (voiceover, music, cutter)
+- Niches: Fashion, Food, Salon, Phone Shop, Gym, Real Estate, Church, etc.
+- Mobile-first, fast on phone in Kampala
+
+=== 7. PDF RECEIPTS + TRACKING + REMINDERS ===
+- After payment, auto PDF Receipt: Auto Content Studio, Receipt No ACS-001, Client Name, Business, Plan, Amount USD, Date, Method, Paid Until
+- Buttons: Download PDF, Send WhatsApp/Email
+- Client Dashboard: Total Spent So Far + Full History
+- Admin Dashboard: Each client Total Spent, Last Paid, Next Due, Status Paid / Expiring Soon / Expired
+- Reminder: 3 days before expiry in-app + WhatsApp/Email template. On expiry day auto-lock.
+
+=== 8. REFERRAL SYSTEM - FREE GROWTH ===
+- Every client gets unique referral link: app.com/ref/[NAME]
+- If friend signs up and pays: Referrer gets 1 Month FREE Platinum automatically
+- Client Dashboard shows: "You invited X friends, You earned Y free months"
+- Admin sees: Top referrers
+
+=== 9. ADMIN CEO DASHBOARD ===
+- Top cards: Total Money This Month, Total Clients, Total Posts This Month, Expiring in 7 days
+- Table: Recent Payments, Most Active Clients, Clients Expiring Soon
+- Owner opens app and sees business in 10 seconds

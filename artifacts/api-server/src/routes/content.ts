@@ -13,6 +13,7 @@ import {
 import {
   activityLogsTable,
   brandProfilesTable,
+  campaignsTable,
   clientsTable,
   contentPiecesTable,
   db,
@@ -89,6 +90,37 @@ router.post("/posts/generate", async (req, res): Promise<void> => {
       res.status(403).json({ error: "You cannot create a post for another workspace's client." });
       return;
     }
+  }
+  let campaign: { id: string; name: string; objective: string } | null = null;
+  if (input.data.campaignId) {
+    const [ownedCampaign] = await db
+      .select({
+        id: campaignsTable.id,
+        userId: campaignsTable.userId,
+        name: campaignsTable.name,
+        objective: campaignsTable.objective,
+        status: campaignsTable.status,
+      })
+      .from(campaignsTable)
+      .where(eq(campaignsTable.id, input.data.campaignId))
+      .limit(1);
+    if (!ownedCampaign) {
+      res.status(404).json({ error: "Campaign not found." });
+      return;
+    }
+    if (ownedCampaign.userId !== authUser.id) {
+      res.status(403).json({ error: "You cannot create content for another workspace's campaign." });
+      return;
+    }
+    if (ownedCampaign.status !== "ACTIVE") {
+      res.status(409).json({ error: "This campaign is not active." });
+      return;
+    }
+    campaign = {
+      id: ownedCampaign.id,
+      name: ownedCampaign.name,
+      objective: ownedCampaign.objective,
+    };
   }
   if (!user.businessName?.trim()) {
     res.status(400).json({ error: "Save your business name before creating a post." });
@@ -303,6 +335,9 @@ router.post("/posts/generate", async (req, res): Promise<void> => {
     const result = await generatePost({
       userId: authUser.id,
       clientId,
+      campaignId: campaign?.id ?? null,
+      campaignName: campaign?.name ?? null,
+      campaignObjective: campaign?.objective ?? null,
       brandBrain: brand?.brandBrain ?? null,
       brandProfile: brand
         ? {

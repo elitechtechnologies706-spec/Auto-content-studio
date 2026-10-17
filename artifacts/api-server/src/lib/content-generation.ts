@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod/v4";
 import {
   activityLogsTable,
@@ -6,6 +6,7 @@ import {
   contentPiecesTable,
   contentPlansTable,
   db,
+  mediaAssetsTable,
   usersTable,
   type BrandBrainDocument,
   type ContentPlanItem,
@@ -253,6 +254,9 @@ export async function generateBrandPlan(input: {
 export async function generatePost(input: {
   userId: string;
   clientId?: string | null;
+  campaignId?: string | null;
+  campaignName?: string | null;
+  campaignObjective?: string | null;
   brandBrain: BrandBrainDocument | null;
   brandProfile: {
     industry: string | null;
@@ -316,7 +320,12 @@ export async function generatePost(input: {
         `Voice = ${input.brandBrain?.voice || input.brandProfile?.tone || "use a natural, warm local-business voice"}.`,
         `Brand = ${input.brandBrain?.summary || input.brandProfile?.businessDescription || "Use only the saved business profile and supplied media."}.`,
         "Write one engaging caption in first person as the business owner, 120–180 characters.",
-        "The primary goal is sales and qualified inquiries: make the caption persuasive, benefit-led, and conversion-focused, with a clear next step.",
+        input.campaignObjective === "TREND_ONLINE"
+          ? "This is a Trend Online campaign: prioritize local discovery and shareable relevance. Do not claim a topic is trending or viral without verified trend data."
+          : "The primary goal is sales and qualified inquiries: make the caption persuasive, benefit-led, and conversion-focused, with a clear next step.",
+        input.campaignObjective === "GET_SALES"
+          ? "This is a Get Sales campaign: encourage an order or WhatsApp enquiry. Mention a discount only when the business has provided a verified offer."
+          : "",
         "Tie any benefit and action to verified business facts, the topic, or visible media. For educational posts, connect the useful tip to a natural inquiry path.",
         "Never invent prices, discounts, stock, availability, results, guarantees, testimonials, products, or urgency.",
         input.mediaAnalysis
@@ -341,6 +350,12 @@ export async function generatePost(input: {
         mediaDescription: safeMediaAnalysis,
         topic: safeTopic,
         categoryHint: input.categoryHint ?? null,
+        campaign: input.campaignId
+          ? {
+              name: input.campaignName ?? null,
+              objective: input.campaignObjective ?? null,
+            }
+          : null,
         whatsappAvailable: Boolean(formatUG(input.whatsappNumber)),
         websites: [input.website1, input.website2].filter(Boolean),
       }),
@@ -456,6 +471,7 @@ export async function generatePost(input: {
   const post = await db.transaction(async (tx) => {
     const postValues = {
       clientId: input.clientId ?? null,
+      campaignId: input.campaignId ?? null,
       contentPlanId: input.contentPlanId ?? null,
       planItemIndex: input.planItemIndex ?? null,
       title: safeTopic,
@@ -505,6 +521,23 @@ export async function generatePost(input: {
         .returning();
     }
     if (!savedPost) throw new Error("Generated post could not be saved.");
+
+    if (!input.replaceDraftId && input.mediaUrl?.startsWith("/api/storage/objects/")) {
+      const mediaObjectPath = input.mediaUrl.slice("/api/storage".length);
+      await tx
+        .update(mediaAssetsTable)
+        .set({
+          usedCount: sql`${mediaAssetsTable.usedCount} + 1`,
+          lastUsedAt: new Date(),
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(mediaAssetsTable.userId, input.userId),
+            eq(mediaAssetsTable.objectPath, mediaObjectPath),
+          ),
+        );
+    }
 
     await tx.insert(activityLogsTable).values({
       userId: input.userId,

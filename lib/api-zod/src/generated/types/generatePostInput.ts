@@ -14,6 +14,8 @@ export interface GeneratePostInput {
      */
   topic?: string;
   /** @nullable */
+  campaignId?: string | null;
+  /** @nullable */
   clientId?: string | null;
   /**
      * @maxLength 12000

@@ -9,6 +9,7 @@ import socialAccountsRouter from "./social-accounts";
 import clientsRouter from "./clients";
 import adminRouter from "./admin";
 import supportRouter from "./support";
+import campaignsRouter from "./campaigns";
 
 const router: IRouter = Router();
 
@@ -22,5 +23,6 @@ router.use(contentRouter);
 router.use(socialAccountsRouter);
 router.use(storageRouter);
 router.use(supportRouter);
+router.use(campaignsRouter);
 
 export default router;

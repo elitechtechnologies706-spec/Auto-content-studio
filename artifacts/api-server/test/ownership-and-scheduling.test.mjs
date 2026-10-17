@@ -43,13 +43,16 @@ const tables = {
     "businessDescription", "locationDetails", "updatedAt",
   ]),
   contentPiecesTable: makeTable("content_pieces", [
-    "id", "userId", "clientId", "status", "qualityStatus", "qualityReport", "qualityScore",
+    "id", "userId", "clientId", "campaignId", "status", "qualityStatus", "qualityReport", "qualityScore",
     "title", "caption", "hashtags", "ctaText", "platforms", "socialAccountIds", "mediaUrl", "mediaType",
     "originalMediaUrl", "thumbnailUrl", "aiAnalysis", "websiteLink", "scheduledAt",
     "publishedAt", "createdAt", "updatedAt",
   ]),
   clientsTable: makeTable("clients", ["id", "userId", "name", "createdAt"]),
-  mediaAssetsTable: makeTable("media_assets", ["id", "userId", "objectPath", "metadata"]),
+  campaignsTable: makeTable("campaigns", ["id", "userId", "name", "objective", "status"]),
+  mediaAssetsTable: makeTable("media_assets", [
+    "id", "userId", "objectPath", "metadata", "usedCount", "lastUsedAt", "updatedAt",
+  ]),
   subscriptionsTable: makeTable("subscriptions", [
     "id", "userId", "status", "plan", "demosUsed", "demoUnlocked", "lifetimeAccess",
     "lifetimeGrantedAt", "lifetimeGrantedBy", "currentPeriodEnd", "createdAt", "updatedAt",
@@ -193,6 +196,9 @@ class UpdateQuery {
       } else if (values.demosUsed?.__operation === "decrement") {
         values.demosUsed = Math.max(0, (row.demosUsed ?? 0) - 1);
       }
+      if (values.usedCount?.__operation === "increment") {
+        values.usedCount = (row.usedCount ?? 0) + 1;
+      }
       Object.assign(row, values);
       updated.push({ ...row });
     }
@@ -252,6 +258,7 @@ mock.module(new URL("../src/lib/app-storage.ts", import.meta.url).href, {
       uploadURL: "https://upload.integration.test/put",
       objectPath: `/objects/uploads/${userId}/${mediaId}`,
     }),
+    deleteOwnedMediaFile: async () => undefined,
     completePrivateUpload: async () => {
       throw new Error("The test must reject cross-account upload paths before storage access.");
     },

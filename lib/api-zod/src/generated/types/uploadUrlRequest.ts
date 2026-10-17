@@ -12,7 +12,10 @@ export interface UploadUrlRequest {
      * @maxLength 240
      */
   name: string;
-  /** @minimum 1 */
+  /**
+     * @minimum 1
+     * @maximum 1073741824
+     */
   size: number;
   /**
      * @minLength 1

@@ -119,12 +119,17 @@ export async function getOwnedMediaFile(userId: string, objectPath: string) {
   };
 }
 
+export async function deleteOwnedMediaFile(userId: string, objectPath: string): Promise<void> {
+  const file = getOwnedFile(userId, objectPath);
+  await file.delete({ ignoreNotFound: true });
+}
+
 export async function completePrivateUpload(userId: string, objectPath: string) {
   const media = await getOwnedMediaFile(userId, objectPath);
   if (!ALLOWED_MEDIA_TYPES.has(media.contentType)) {
     throw new Error("This file type is not supported.");
   }
-  const maxBytes = 100 * 1024 * 1024 - 1;
+  const maxBytes = 1024 * 1024 * 1024;
   if (media.size <= 0 || media.size > maxBytes) {
     throw new Error("The uploaded file has an invalid size.");
   }

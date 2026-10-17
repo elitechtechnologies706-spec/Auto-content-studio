@@ -4,8 +4,8 @@ import type { LucideIcon } from 'lucide-react';
 import { Link, useLocation } from 'wouter';
 import {
   Activity, ArrowRight, BarChart3, CalendarDays, Check, CheckCircle2, Clock3,
-  FileText, Instagram, LayoutDashboard, Plus, RefreshCw, Send,
-  Settings2, Shield, Sparkles, Users, X,
+  FileText, Instagram, LayoutDashboard, Megaphone, Plus, RefreshCw, Send,
+  Settings2, Shield, Sparkles, Users, Video, X,
 } from 'lucide-react';
 import {
   getGetDashboardActivityQueryKey, getGetDashboardContentQueryKey,
@@ -25,10 +25,12 @@ const navItems = [
   { path: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { path: '/calendar', label: 'Calendar', icon: CalendarDays },
   { path: '/posts', label: 'Posts', icon: FileText },
-  { path: '/queue', label: 'Queue', icon: Clock3 },
   { path: '/approvals', label: 'Approvals', icon: CheckCircle2 },
   { path: '/analytics', label: 'Analytics', icon: BarChart3 },
+  { path: '/create', label: 'Studio', icon: Plus },
+  { path: '/video-studio', label: 'Video Studio', icon: Video },
   { path: '/integrations', label: 'Integrations', icon: Instagram },
+  { path: '/campaigns', label: 'Campaigns', icon: Megaphone },
   { path: '/settings', label: 'Settings', icon: Settings2 },
 ];
 const platformChoices: PostItem['platforms'] = ['instagram', 'facebook', 'tiktok', 'linkedin', 'x'];
@@ -103,9 +105,7 @@ export function ClientSwitcher() {
 export function Phase2NavigationLinks({ mobileOnly = false, isAdmin = false }: { mobileOnly?: boolean; isAdmin?: boolean }) {
   const [location] = useLocation();
   const items = [
-    ...navItems.slice(0, 5),
-    { path: '/create', label: 'Create', icon: Plus },
-    ...navItems.slice(5),
+    ...navItems,
     ...(isAdmin ? [{ path: '/admin', label: 'Admin', icon: Shield }] : []),
   ];
   return <>
