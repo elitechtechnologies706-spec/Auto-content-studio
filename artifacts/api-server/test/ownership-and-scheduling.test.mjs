@@ -71,6 +71,7 @@ let mockVisionDescription = null;
 let mockEndCardMediaUrl = null;
 let endCardCalls = [];
 let structuredGenerationResult = { configured: false };
+let lastStructuredSystemPrompt = "";
 
 function matches(row, condition) {
   if (!condition) return true;
@@ -257,7 +258,10 @@ mock.module(new URL("../src/lib/ai-provider.ts", import.meta.url).href, {
       if (mockVisionDescription) return { configured: true, data: mockVisionDescription };
       throw new Error("Vision unavailable in this regression test.");
     },
-    generateStructured: async () => structuredGenerationResult,
+    generateStructured: async (systemPrompt) => {
+      lastStructuredSystemPrompt = systemPrompt;
+      return structuredGenerationResult;
+    },
   },
 });
 mock.module(new URL("../src/lib/social-account-tokens.ts", import.meta.url).href, {
@@ -346,6 +350,7 @@ beforeEach(() => {
   mockEndCardMediaUrl = null;
   endCardCalls = [];
   structuredGenerationResult = { configured: false };
+  lastStructuredSystemPrompt = "";
   platformPublishCalls = [];
   platformPublishImpl = async ({ account }) => ({
     platform: account.platform,
@@ -725,6 +730,7 @@ test("Vision failure saves one DRAFT and retry updates that same draft", async (
   const firstPost = await firstResponse.json();
   assert.equal(firstPost.status, "DRAFT");
   assert.match(firstPost.aiAnalysis, /^Vision failed:/);
+  assert.match(firstPost.caption, /contact us to explore the right option/i);
   assert.equal(rows.content_pieces.length, 1);
 
   const retryResponse = await request("/posts/generate", "owner-token", {
@@ -766,6 +772,8 @@ test("Vision failure still attempts AI caption generation from the topic and pro
   assert.equal(saved.status, "DRAFT");
   assert.match(saved.caption, /thoughtful local guides/i);
   assert.ok(saved.hashtags.some((tag) => /uganda|travel/i.test(tag)));
+  assert.match(lastStructuredSystemPrompt, /primary goal is sales and qualified inquiries/i);
+  assert.match(lastStructuredSystemPrompt, /Never invent prices, discounts/i);
   assert.match(saved.generationWarning, /Caption generated from the available topic and brand details/i);
   assert.match(saved.generationWarning, /Vision failed/i);
 });

@@ -155,6 +155,15 @@ function topicPlaceholder(topic: string): string {
   return `data:image/svg+xml,${encodeURIComponent(svg)}`;
 }
 
+function ensureSalesAction(caption: string): string {
+  const trimmed = caption.trim();
+  const includesAction = /\b(?:ask|book|buy|contact|discover|enquire|explore|get in touch|learn more|order|shop|try)\b/i
+    .test(trimmed);
+  return includesAction
+    ? trimmed
+    : `${trimmed}\n\nContact us to explore the right option for you.`;
+}
+
 export async function generateBrandPlan(input: {
   userId: string;
   businessName: string;
@@ -304,6 +313,9 @@ export async function generatePost(input: {
         `Voice = ${input.brandBrain?.voice || input.brandProfile?.tone || "use a natural, warm local-business voice"}.`,
         `Brand = ${input.brandBrain?.summary || input.brandProfile?.businessDescription || "Use only the saved business profile and supplied media."}.`,
         "Write one engaging caption in first person as the business owner, 120–180 characters.",
+        "The primary goal is sales and qualified inquiries: make the caption persuasive, benefit-led, and conversion-focused, with a clear next step.",
+        "Tie any benefit and action to verified business facts, the topic, or visible media. For educational posts, connect the useful tip to a natural inquiry path.",
+        "Never invent prices, discounts, stock, availability, results, guarantees, testimonials, products, or urgency.",
         input.mediaAnalysis
           ? "Use the visible media description as the source for the caption and hashtags; hashtags must describe what is actually visible, not merely repeat the topic."
           : "No visual media description is available. Use the supplied topic and saved business profile to write the caption; do not claim to see or describe specific objects, people, actions, or places.",
@@ -390,11 +402,15 @@ export async function generatePost(input: {
     }
   }
   const fallbackSubject = (safeMediaAnalysis || safeTopic).replace(/\s+/g, " ").trim().slice(0, 160);
-  const baseCaption = generated?.caption?.trim() ||
-    `${businessName} in ${location} - ${fallbackSubject}.`;
+  const baseCaption = ensureSalesAction(
+    generated?.caption?.trim() ||
+      `${businessName} in ${location} - ${fallbackSubject}. Contact us to explore the right option for you.`,
+  );
   const captionParts = [baseCaption];
   if (websites.length) captionParts.push(`Website: ${websites.join(" · ")}`);
-  const caption = removeWhatsAppContactDetails(captionParts.join("\n\n")) || baseCaption;
+  const caption = ensureSalesAction(
+    removeWhatsAppContactDetails(captionParts.join("\n\n")) || baseCaption,
+  );
   const qualityChecks = evaluatePostQuality(
     caption,
     hashtags,

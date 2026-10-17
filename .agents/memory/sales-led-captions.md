@@ -1,0 +1,10 @@
+---
+name: Sales-led captions
+description: The required sales intent and factual guardrails for generated social captions.
+---
+
+Captions must be sales-led: focus on a verified customer benefit and include a clear, natural next step toward an inquiry or purchase. Use only facts supplied by the business profile, saved brand information, topic, or analyzed media. Never invent prices, discounts, stock, guarantees, testimonials, products, or urgency. Keep WhatsApp details out of caption text; the separate Chat on WhatsApp button is the contact path.
+
+**Why:** The user explicitly requires sales-based captions and has separately said not to invent prices or display WhatsApp phone numbers in generated copy.
+
+**How to apply:** Use these constraints in caption prompts, deterministic fallbacks, and any future caption quality checks or optimization.
