@@ -462,6 +462,12 @@ a { color: inherit; text-decoration: none; }
 
 /* Phase 2: client workspaces, review, planning, and results */
 .p2-client-switcher { display: grid; gap: 8px; margin: 30px 7px 22px; min-width: 0; }
+.p2-client-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.p2-client-actions .p2-button { min-height: 31px; padding: 0 9px; font-size: 9px; }
+.p2-client-create { display: grid; gap: 9px; padding: 11px; border: 1px solid #38353f; border-radius: 10px; background: #1e1e24; }
+.p2-client-create label { display: grid; gap: 5px; color: #a09ca6; font-size: 9px; }
+.p2-client-create input { width: 100%; min-height: 34px; padding: 0 9px; border: 1px solid #38353f; border-radius: 7px; background: #151519; color: #f3f0f5; font: inherit; }
+.p2-select-notice { color: #16805f; font-size: 10px; line-height: 1.4; }
 .p2-overline, .p2-kicker { display: block; color: #85818d; text-transform: uppercase; letter-spacing: 1.35px; font: 700 9px/1.4 var(--app-font-mono); }
 .p2-client-switcher select { width: 100%; height: 41px; padding: 0 10px; border: 1px solid #38353f; border-radius: 9px; outline: 0; background: #1e1e24; color: #f3f0f5; font-size: 11px; cursor: pointer; }
 .p2-client-switcher select:focus { border-color: #ff6b00; }
@@ -521,6 +527,12 @@ a { color: inherit; text-decoration: none; }
 .p2-post-meta { display: flex; justify-content: space-between; gap: 10px; margin-top: 13px; padding-top: 11px; border-top: 1px solid #302e35; color: #77737e; font-size: 8px; }
 .p2-post-meta span:first-child { text-transform: capitalize; }
 .p2-post-actions { margin-top: 12px; }
+.p2-schedule-control { position: relative; display: inline-grid; gap: 7px; }
+.p2-schedule-form { display: grid; min-width: min(280px, 78vw); gap: 8px; padding: 11px; border: 1px solid #38353f; border-radius: 10px; background: #1e1e24; box-shadow: 0 12px 30px rgba(0,0,0,.22); }
+.p2-schedule-form label { color: #aaa6b0; font-size: 9px; }
+.p2-schedule-form input { min-height: 36px; padding: 0 8px; border: 1px solid #38353f; border-radius: 7px; color: #f3f0f5; background: #151519; font: inherit; }
+.p2-schedule-form .p2-button { width: 100%; }
+.p2-publish-now { display: grid; gap: 6px; }
 .p2-account-list { display: grid; gap: 11px; }
 .p2-account-line { display: flex; align-items: center; gap: 9px; min-width: 0; }
 .p2-account-line > span:nth-child(2) { display: grid; flex: 1; min-width: 0; gap: 3px; }

@@ -3,15 +3,14 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, FileVideo2, ImagePlus, Upload } from "lucide-react";
 import {
   getListMediaAssetsQueryKey,
-  useCompleteMediaUpload,
   useListMediaAssets,
-  useRequestMediaUploadUrl,
 } from "@workspace/api-client-react";
 import type { MediaAssetItem } from "@workspace/api-client-react";
+import { useClientScope } from "../phase2/Phase2Surfaces";
 import "./media-library.css";
 
 const cookieRequest = { credentials: "include" as RequestCredentials };
-const MAX_MEDIA_BYTES = 1024 * 1024 * 1024;
+const MAX_MEDIA_BYTES = 100 * 1024 * 1024;
 const allowedTypes = new Set([
   "image/jpeg",
   "image/png",
@@ -50,16 +49,17 @@ export function MediaLibraryPanel({
 }) {
   const queryClient = useQueryClient();
   const fileInput = useRef<HTMLInputElement>(null);
+  const { selectedClientId } = useClientScope(true);
   const library = useListMediaAssets({
+    clientId: selectedClientId || undefined,
+  }, {
     query: {
-      queryKey: getListMediaAssetsQueryKey(),
+      queryKey: getListMediaAssetsQueryKey({ clientId: selectedClientId || undefined }),
       refetchOnMount: "always",
       retry: false,
     },
     request: cookieRequest,
   });
-  const requestUpload = useRequestMediaUploadUrl({ request: cookieRequest });
-  const completeUpload = useCompleteMediaUpload({ request: cookieRequest });
   const businessPhotos = useQuery({
     queryKey: ["owner-features"],
     enabled: businessOnly,
@@ -73,6 +73,7 @@ export function MediaLibraryPanel({
   const [dragging, setDragging] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState("");
+  const [activeTab, setActiveTab] = useState<"images" | "videos">("images");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
@@ -107,31 +108,62 @@ export function MediaLibraryPanel({
         continue;
       }
       if (file.size > MAX_MEDIA_BYTES) {
-        failures.push(`${file.name}: larger than 1 GB`);
+        failures.push(`${file.name}: larger than 100 MB`);
         continue;
       }
 
       try {
-        const signed = await requestUpload.mutateAsync({
-          data: { name: file.name, size: file.size, contentType: file.type },
+        if (!selectedClientId) throw new Error("Choose a client workspace before uploading media.");
+        const signatureResponse = await fetch("/api/media-assets/cloudinary/signature", {
+          method: "POST",
+          credentials: "include",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ clientId: selectedClientId, mediaType: file.type }),
         });
-        const storageResponse = await fetch(signed.uploadURL, {
-          method: "PUT",
-          headers: { "Content-Type": file.type },
-          body: file,
-        });
-        if (!storageResponse.ok) throw new Error(`Storage rejected the upload (${storageResponse.status}).`);
-        await completeUpload.mutateAsync({ data: { objectPath: signed.objectPath } });
-        if (businessOnly) {
-          const tagResponse = await fetch("/api/media-assets/business-photo", {
-            method: "POST",
-            credentials: "include",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({ objectPath: signed.objectPath }),
-          });
-          const tagData = await tagResponse.json().catch(() => ({})) as { error?: string };
-          if (!tagResponse.ok) throw new Error(tagData.error || "The photo could not be saved as a business photo.");
+        const signed = await signatureResponse.json() as {
+          error?: string;
+          apiKey?: string;
+          timestamp?: number;
+          signature?: string;
+          publicId?: string;
+          resourceType?: "image" | "video";
+          uploadUrl?: string;
+        };
+        if (!signatureResponse.ok || !signed.apiKey || !signed.timestamp || !signed.signature ||
+          !signed.publicId || !signed.resourceType || !signed.uploadUrl) {
+          throw new Error(signed.error || "Cloudinary upload could not be prepared.");
         }
+        const form = new FormData();
+        form.append("file", file);
+        form.append("api_key", signed.apiKey);
+        form.append("timestamp", String(signed.timestamp));
+        form.append("signature", signed.signature);
+        form.append("public_id", signed.publicId);
+        form.append("overwrite", "false");
+        const cloudinaryResponse = await fetch(signed.uploadUrl, {
+          method: "POST",
+          body: form,
+        });
+        const cloudinary = await cloudinaryResponse.json().catch(() => ({})) as {
+          public_id?: string;
+          error?: { message?: string };
+        };
+        if (!cloudinaryResponse.ok || cloudinary.public_id !== signed.publicId) {
+          throw new Error(cloudinary.error?.message || `Cloudinary rejected the upload (${cloudinaryResponse.status}).`);
+        }
+        const completeResponse = await fetch("/api/media-assets/cloudinary/complete", {
+          method: "POST",
+          credentials: "include",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            clientId: selectedClientId,
+            publicId: signed.publicId,
+            mediaType: file.type,
+            businessPhoto: businessOnly,
+          }),
+        });
+        const completed = await completeResponse.json().catch(() => ({})) as { error?: string };
+        if (!completeResponse.ok) throw new Error(completed.error || "The media asset could not be saved.");
         uploadedCount += 1;
       } catch (uploadError) {
         failures.push(`${file.name}: ${uploadError instanceof Error ? uploadError.message : "upload failed"}`);
@@ -141,7 +173,7 @@ export function MediaLibraryPanel({
     setUploading(false);
     setProgress("");
     if (uploadedCount > 0) {
-      setMessage(`${uploadedCount} ${uploadedCount === 1 ? "file was" : "files were"} added to your private library.`);
+      setMessage(`${uploadedCount} ${uploadedCount === 1 ? "file was" : "files were"} added to the selected client's Cloudinary library.`);
       await queryClient.invalidateQueries({ queryKey: getListMediaAssetsQueryKey() });
       if (businessOnly) await queryClient.invalidateQueries({ queryKey: ["owner-features"] });
       onUploaded?.();
@@ -161,9 +193,9 @@ export function MediaLibraryPanel({
     <section className="media-library-panel" aria-labelledby="media-library-heading">
       <div className="media-library-heading">
         <div>
-          <span className="media-library-eyebrow">Private media library</span>
+          <span className="media-library-eyebrow">Client media library</span>
           <h3 id="media-library-heading">{businessOnly ? "Upload real shop and product photos" : "Reuse your photos and videos"}</h3>
-          <p>{businessOnly ? `These first ${maxItems ?? 5} photos become your reusable business library.` : "Unused files appear first. Upload multiple files at once, up to 1 GB per file."}</p>
+          <p>{businessOnly ? `These first ${maxItems ?? 5} photos become your reusable business library.` : "Unused files appear first. Upload images and videos to this client's Cloudinary folder, up to 100 MB per file."}</p>
         </div>
         <span className="media-library-heading-icon"><ImagePlus size={17} /></span>
       </div>
@@ -195,7 +227,7 @@ export function MediaLibraryPanel({
       >
         <span><Upload size={17} /></span>
         <strong>{uploading ? progress : "Drop files here or choose multiple files"}</strong>
-        <small>{businessOnly ? "JPG, PNG, WebP, or GIF" : "JPG, PNG, WebP, GIF, MP4, or WebM"} · private to this account</small>
+        <small>{businessOnly ? "JPG, PNG, WebP, or GIF" : "JPG, PNG, WebP, GIF, MP4, or WebM"} · max 100 MB per file</small>
       </button>
       {message && <p className="media-library-feedback success" role="status"><Check size={13} />{message}</p>}
       {error && <p className="media-library-feedback error" role="alert">{error}</p>}
@@ -205,8 +237,16 @@ export function MediaLibraryPanel({
       ) : library.isError ? (
         <div className="media-library-state error" role="alert">Your media library could not be loaded.</div>
       ) : library.data?.length ? (
+        <>
+        {!businessOnly && <div className="media-library-tabs" role="tablist" aria-label="Media type">
+          <button type="button" role="tab" aria-selected={activeTab === "images"} className={activeTab === "images" ? "active" : ""} onClick={() => setActiveTab("images")}>Images</button>
+          <button type="button" role="tab" aria-selected={activeTab === "videos"} className={activeTab === "videos" ? "active" : ""} onClick={() => setActiveTab("videos")}>Videos</button>
+        </div>}
         <div className="media-library-grid">
-          {library.data.map((asset) => (
+          {library.data.filter((asset) => businessOnly
+            ? asset.mediaType.startsWith("image/")
+            : activeTab === "images" ? asset.mediaType.startsWith("image/") : asset.mediaType.startsWith("video/"))
+            .map((asset) => (
             <article className="media-library-item" key={asset.id}>
               <div className="media-library-preview">
                 {asset.thumbnailUrl ? (
@@ -226,6 +266,7 @@ export function MediaLibraryPanel({
             </article>
           ))}
         </div>
+        </>
       ) : (
         <div className="media-library-state">Your saved uploads will appear here.</div>
       )}

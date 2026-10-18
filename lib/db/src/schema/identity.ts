@@ -42,6 +42,7 @@ export const usersTable = pgTable("users", {
   phone: text("phone").unique(),
   email: text("email").unique(),
   whatsappNumber: text("whatsapp_number"),
+  approvalWhatsappNumber: text("approval_whatsapp_number"),
   businessName: text("business_name"),
   location: text("location"),
   website1: text("website1"),
@@ -68,6 +69,19 @@ export const clientsTable = pgTable(
       .notNull()
       .references(() => usersTable.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
+    niche: text("niche"),
+    services: jsonb("services").$type<string[]>().notNull().default([]),
+    brandBrain: jsonb("brand_brain")
+      .$type<BrandBrainDocument>()
+      .notNull()
+      .default({
+        summary: "",
+        voice: "",
+        audience: "",
+        contentPillars: [],
+        guardrails: [],
+      }),
+    cloudinaryFolder: text("cloudinary_folder"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),

@@ -1,3 +1,5 @@
+import { generateText } from "./ai-provider";
+
 export type SupportMessage = {
   role: "user" | "assistant";
   content: string;
@@ -22,44 +24,18 @@ export class FreeAiUnavailableError extends Error {
 }
 
 export async function generateSupportReply(messages: SupportMessage[]): Promise<string> {
-  const apiKey = process.env.GROQ_API_KEY?.trim();
-  if (!apiKey) {
-    throw new FreeAiUnavailableError("Free AI support is not configured.");
-  }
-
-  let response: Response;
   try {
-    response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-      },
-      signal: AbortSignal.timeout(15_000),
-      body: JSON.stringify({
-        model: process.env.GROQ_MODEL?.trim() || "openai/gpt-oss-20b",
-        messages: [
-          { role: "system", content: supportInstructions },
-          ...messages.slice(-10),
-        ],
-        max_tokens: 450,
-      }),
-    });
-  } catch {
+    const conversation = messages.slice(-10)
+      .map((message) => `${message.role === "assistant" ? "Support" : "Customer"}: ${message.content}`)
+      .join("\n");
+    const result = await generateText(
+      `${supportInstructions} Keep the reply concise, under 350 words.`,
+      conversation,
+    );
+    if (!result.configured) throw new FreeAiUnavailableError("Free AI support is not configured.");
+    return result.data.trim().slice(0, 3000);
+  } catch (error) {
+    if (error instanceof FreeAiUnavailableError) throw error;
     throw new FreeAiUnavailableError("Free AI support provider could not be reached.");
   }
-
-  if (!response.ok) {
-    throw new FreeAiUnavailableError("Free AI support provider returned an error.", response.status);
-  }
-
-  const payload = await response.json() as {
-    choices?: Array<{ message?: { content?: unknown } }>;
-  };
-  const reply = payload.choices?.[0]?.message?.content;
-  if (typeof reply !== "string" || !reply.trim()) {
-    throw new FreeAiUnavailableError("Free AI support provider returned no reply.");
-  }
-
-  return reply.trim().slice(0, 3000);
 }

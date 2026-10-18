@@ -45,7 +45,7 @@ router.get("/owner-features", async (req, res): Promise<void> => {
         eq(contentPiecesTable.status, "PUBLISHED"),
         gte(contentPiecesTable.publishedAt, cutoff),
       )).limit(1),
-    db.select({ id: mediaAssetsTable.id, objectPath: mediaAssetsTable.objectPath, mediaType: mediaAssetsTable.mediaType, metadata: mediaAssetsTable.metadata })
+    db.select({ id: mediaAssetsTable.id, objectPath: mediaAssetsTable.objectPath, publicUrl: mediaAssetsTable.publicUrl, mediaType: mediaAssetsTable.mediaType, metadata: mediaAssetsTable.metadata })
       .from(mediaAssetsTable)
       .where(eq(mediaAssetsTable.userId, authUser.id))
       .orderBy(desc(mediaAssetsTable.createdAt)),
@@ -79,7 +79,7 @@ router.get("/owner-features", async (req, res): Promise<void> => {
   res.json({
     businessPhotos: allPhotos.filter((photo) => photo.mediaType.startsWith("image/") && photo.metadata.businessPhoto === true).slice(0, 5).map((photo) => ({
       id: photo.id,
-      mediaUrl: `/api/storage${photo.objectPath}`,
+      mediaUrl: photo.publicUrl || `/api/storage${photo.objectPath}`,
       mediaType: photo.mediaType,
     })),
     businessPhotoLimit: 5,
@@ -91,14 +91,19 @@ router.get("/owner-features", async (req, res): Promise<void> => {
 router.post("/media-assets/business-photo", async (req, res): Promise<void> => {
   const authUser = await requireAuthenticatedUser(req, res);
   if (!authUser) return;
-  const parsed = z.object({ objectPath: z.string().min(1).max(600) }).safeParse(req.body);
-  if (!parsed.success || !parsed.data.objectPath.startsWith(`/objects/uploads/${authUser.id}/`)) {
-    res.status(400).json({ error: "Choose a private image uploaded to this account." });
+  const parsed = z.object({
+    objectPath: z.string().min(1).max(600).optional(),
+    assetId: z.string().uuid().optional(),
+  }).refine((value) => Boolean(value.objectPath || value.assetId)).safeParse(req.body);
+  if (!parsed.success || (parsed.data.objectPath && !parsed.data.objectPath.startsWith(`/objects/uploads/${authUser.id}/`))) {
+    res.status(400).json({ error: "Choose an image uploaded to this account." });
     return;
   }
   const [asset] = await db.select().from(mediaAssetsTable).where(and(
     eq(mediaAssetsTable.userId, authUser.id),
-    eq(mediaAssetsTable.objectPath, parsed.data.objectPath),
+    parsed.data.assetId
+      ? eq(mediaAssetsTable.id, parsed.data.assetId)
+      : eq(mediaAssetsTable.objectPath, parsed.data.objectPath!),
   )).limit(1);
   if (!asset || !asset.mediaType.startsWith("image/")) {
     res.status(404).json({ error: "The uploaded image could not be found." });

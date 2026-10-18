@@ -30,6 +30,8 @@ import type {
   CampaignCreateInput,
   CampaignItem,
   Client,
+  ClientCreateInput,
+  ClientWeekGenerationResult,
   CompleteUploadRequest,
   CompleteUploadResponse,
   DashboardContent,
@@ -47,6 +49,7 @@ import type {
   ImageMotionInput,
   ImageMotionResponse,
   LifetimeAccessUpdate,
+  ListMediaAssetsParams,
   LogoutResult,
   MediaAssetItem,
   OtpRequestResult,
@@ -60,6 +63,7 @@ import type {
   ReferralClaimInput,
   ReferralClaimResponse,
   ReferralSummary,
+  SchedulePostBody,
   SessionResult,
   SocialAccountSummary,
   SocialConnectionStart,
@@ -75,7 +79,8 @@ import type {
   VideoCutInput,
   VideoCutResponse,
   VideoProcessResponse,
-  VideoVoiceoverInput
+  VideoVoiceoverInput,
+  WhatsAppApprovalResponse
 } from './api.schemas';
 
 import { customFetch } from '../custom-fetch';
@@ -1092,6 +1097,168 @@ export function useListClients<TData = Awaited<ReturnType<typeof listClients>>, 
 
 
 
+
+export const getCreateClientUrl = () => {
+
+
+
+
+  return `/api/clients`
+}
+
+/**
+ * @summary Create an owned client and generate its Brand Brain
+ */
+export const createClient = async (clientCreateInput: ClientCreateInput, options?: Parameters<typeof customFetch>[1]): Promise<Client> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<Client>(getCreateClientUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(clientCreateInput)
+  }
+);}
+
+
+
+
+
+export const getCreateClientMutationKey = () => ['createClient'] as const;
+
+export const getCreateClientMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createClient>>, TError,CreateClientMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createClient>>, TError,CreateClientMutationVariables, TContext> => {
+
+const mutationKey = getCreateClientMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createClient>>, CreateClientMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createClient(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateClientMutationResult = NonNullable<Awaited<ReturnType<typeof createClient>>>
+    export type CreateClientMutationBody = BodyType<ClientCreateInput>
+    export type CreateClientMutationError = ErrorType<void>
+    export type CreateClientMutationVariables = {data: BodyType<ClientCreateInput>}
+
+    /**
+ * @summary Create an owned client and generate its Brand Brain
+ */
+export const useCreateClient = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createClient>>, TError,CreateClientMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createClient>>,
+        TError,
+        CreateClientMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateClientMutationOptions(options));
+    }
+
+export const getGenerateClientWeekUrl = (clientId: string,) => {
+
+
+
+
+  return `/api/clients/${clientId}/generate-week`
+}
+
+/**
+ * @summary Generate seven reviewable drafts for an owned client
+ */
+export const generateClientWeek = async (clientId: string, options?: Parameters<typeof customFetch>[1]): Promise<ClientWeekGenerationResult> => {
+
+  return customFetch<ClientWeekGenerationResult>(getGenerateClientWeekUrl(clientId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getGenerateClientWeekMutationKey = () => ['generateClientWeek'] as const;
+
+export const getGenerateClientWeekMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof generateClientWeek>>, TError,GenerateClientWeekMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof generateClientWeek>>, TError,GenerateClientWeekMutationVariables, TContext> => {
+
+const mutationKey = getGenerateClientWeekMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof generateClientWeek>>, GenerateClientWeekMutationVariables> = (props) => {
+          const {clientId} = props ?? {};
+
+          return  generateClientWeek(clientId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type GenerateClientWeekMutationResult = NonNullable<Awaited<ReturnType<typeof generateClientWeek>>>
+
+    export type GenerateClientWeekMutationError = ErrorType<void>
+    export type GenerateClientWeekMutationVariables = {clientId: string}
+
+    /**
+ * @summary Generate seven reviewable drafts for an owned client
+ */
+export const useGenerateClientWeek = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof generateClientWeek>>, TError,GenerateClientWeekMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof generateClientWeek>>,
+        TError,
+        GenerateClientWeekMutationVariables,
+        TContext
+      > => {
+      return useMutation(getGenerateClientWeekMutationOptions(options));
+    }
 
 export const getInitializeClientsUrl = () => {
 
@@ -3461,20 +3628,27 @@ export const useCompleteMediaUpload = <TError = ErrorType<void>,
       return useMutation(getCompleteMediaUploadMutationOptions(options));
     }
 
-export const getListMediaAssetsUrl = () => {
+export const getListMediaAssetsUrl = (params?: ListMediaAssetsParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/api/media-assets`
+  return stringifiedParams.length > 0 ? `/api/media-assets?${stringifiedParams}` : `/api/media-assets`
 }
 
 /**
- * @summary List the authenticated user's private image and video library
+ * @summary List the authenticated user's image and video library
  */
-export const listMediaAssets = async ( options?: Parameters<typeof customFetch>[1]): Promise<MediaAssetItem[]> => {
+export const listMediaAssets = async (params?: ListMediaAssetsParams, options?: Parameters<typeof customFetch>[1]): Promise<MediaAssetItem[]> => {
 
-  return customFetch<MediaAssetItem[]>(getListMediaAssetsUrl(),
+  return customFetch<MediaAssetItem[]>(getListMediaAssetsUrl(params),
   {
     ...options,
     method: 'GET'
@@ -3487,23 +3661,23 @@ export const listMediaAssets = async ( options?: Parameters<typeof customFetch>[
 
 
 
-export const getListMediaAssetsQueryKey = () => {
+export const getListMediaAssetsQueryKey = (params?: ListMediaAssetsParams,) => {
     return [
-    `/api/media-assets`
+    `/api/media-assets`, ...(params ? [params] : [])
     ] as const;
     }
 
 
-export const getListMediaAssetsQueryOptions = <TData = Awaited<ReturnType<typeof listMediaAssets>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listMediaAssets>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+export const getListMediaAssetsQueryOptions = <TData = Awaited<ReturnType<typeof listMediaAssets>>, TError = ErrorType<void>>(params?: ListMediaAssetsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listMediaAssets>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
 
-  const queryKey =  queryOptions?.queryKey ?? getListMediaAssetsQueryKey();
+  const queryKey =  queryOptions?.queryKey ?? getListMediaAssetsQueryKey(params);
 
 
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof listMediaAssets>>> = ({ signal }) => listMediaAssets({ signal, ...requestOptions });
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listMediaAssets>>> = ({ signal }) => listMediaAssets(params, { signal, ...requestOptions });
 
 
 
@@ -3517,15 +3691,15 @@ export type ListMediaAssetsQueryError = ErrorType<void>
 
 
 /**
- * @summary List the authenticated user's private image and video library
+ * @summary List the authenticated user's image and video library
  */
 
 export function useListMediaAssets<TData = Awaited<ReturnType<typeof listMediaAssets>>, TError = ErrorType<void>>(
-  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listMediaAssets>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+ params?: ListMediaAssetsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listMediaAssets>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
-  const queryOptions = getListMediaAssetsQueryOptions(options)
+  const queryOptions = getListMediaAssetsQueryOptions(params,options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 
@@ -3796,6 +3970,394 @@ export const useUpdatePostStatus = <TError = ErrorType<void>,
         TContext
       > => {
       return useMutation(getUpdatePostStatusMutationOptions(options));
+    }
+
+export const getSchedulePostAtUrl = (id: string,) => {
+
+
+
+
+  return `/api/posts/${id}/schedule`
+}
+
+/**
+ * @summary Schedule an owned draft for a specific future time
+ */
+export const schedulePostAt = async (id: string,
+    schedulePostBody: SchedulePostBody, options?: Parameters<typeof customFetch>[1]): Promise<PostItem> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<PostItem>(getSchedulePostAtUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(schedulePostBody)
+  }
+);}
+
+
+
+
+
+export const getSchedulePostAtMutationKey = () => ['schedulePostAt'] as const;
+
+export const getSchedulePostAtMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof schedulePostAt>>, TError,SchedulePostAtMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof schedulePostAt>>, TError,SchedulePostAtMutationVariables, TContext> => {
+
+const mutationKey = getSchedulePostAtMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof schedulePostAt>>, SchedulePostAtMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  schedulePostAt(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SchedulePostAtMutationResult = NonNullable<Awaited<ReturnType<typeof schedulePostAt>>>
+    export type SchedulePostAtMutationBody = BodyType<SchedulePostBody>
+    export type SchedulePostAtMutationError = ErrorType<void>
+    export type SchedulePostAtMutationVariables = {id: string;data: BodyType<SchedulePostBody>}
+
+    /**
+ * @summary Schedule an owned draft for a specific future time
+ */
+export const useSchedulePostAt = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof schedulePostAt>>, TError,SchedulePostAtMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof schedulePostAt>>,
+        TError,
+        SchedulePostAtMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSchedulePostAtMutationOptions(options));
+    }
+
+export const getSendWhatsAppApprovalUrl = (id: string,) => {
+
+
+
+
+  return `/api/posts/${id}/whatsapp-approval`
+}
+
+/**
+ * @summary Send a draft to the verified account phone for WhatsApp approval
+ */
+export const sendWhatsAppApproval = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<WhatsAppApprovalResponse> => {
+
+  return customFetch<WhatsAppApprovalResponse>(getSendWhatsAppApprovalUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getSendWhatsAppApprovalMutationKey = () => ['sendWhatsAppApproval'] as const;
+
+export const getSendWhatsAppApprovalMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof sendWhatsAppApproval>>, TError,SendWhatsAppApprovalMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof sendWhatsAppApproval>>, TError,SendWhatsAppApprovalMutationVariables, TContext> => {
+
+const mutationKey = getSendWhatsAppApprovalMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof sendWhatsAppApproval>>, SendWhatsAppApprovalMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  sendWhatsAppApproval(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SendWhatsAppApprovalMutationResult = NonNullable<Awaited<ReturnType<typeof sendWhatsAppApproval>>>
+
+    export type SendWhatsAppApprovalMutationError = ErrorType<void>
+    export type SendWhatsAppApprovalMutationVariables = {id: string}
+
+    /**
+ * @summary Send a draft to the verified account phone for WhatsApp approval
+ */
+export const useSendWhatsAppApproval = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof sendWhatsAppApproval>>, TError,SendWhatsAppApprovalMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof sendWhatsAppApproval>>,
+        TError,
+        SendWhatsAppApprovalMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSendWhatsAppApprovalMutationOptions(options));
+    }
+
+export const getPublishPostNowUrl = (id: string,) => {
+
+
+
+
+  return `/api/posts/${id}/publish-now`
+}
+
+/**
+ * @summary Immediately process an approved post for its selected platforms
+ */
+export const publishPostNow = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<PostItem> => {
+
+  return customFetch<PostItem>(getPublishPostNowUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getPublishPostNowMutationKey = () => ['publishPostNow'] as const;
+
+export const getPublishPostNowMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof publishPostNow>>, TError,PublishPostNowMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof publishPostNow>>, TError,PublishPostNowMutationVariables, TContext> => {
+
+const mutationKey = getPublishPostNowMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof publishPostNow>>, PublishPostNowMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  publishPostNow(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PublishPostNowMutationResult = NonNullable<Awaited<ReturnType<typeof publishPostNow>>>
+
+    export type PublishPostNowMutationError = ErrorType<void>
+    export type PublishPostNowMutationVariables = {id: string}
+
+    /**
+ * @summary Immediately process an approved post for its selected platforms
+ */
+export const usePublishPostNow = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof publishPostNow>>, TError,PublishPostNowMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof publishPostNow>>,
+        TError,
+        PublishPostNowMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPublishPostNowMutationOptions(options));
+    }
+
+export const getVerifyWhatsAppWebhookUrl = () => {
+
+
+
+
+  return `/api/webhooks/whatsapp`
+}
+
+/**
+ * @summary Verify WhatsApp Cloud API webhook subscription
+ */
+export const verifyWhatsAppWebhook = async ( options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+
+  return customFetch<void>(getVerifyWhatsAppWebhookUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getVerifyWhatsAppWebhookQueryKey = () => {
+    return [
+    `/api/webhooks/whatsapp`
+    ] as const;
+    }
+
+
+export const getVerifyWhatsAppWebhookQueryOptions = <TData = Awaited<ReturnType<typeof verifyWhatsAppWebhook>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof verifyWhatsAppWebhook>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getVerifyWhatsAppWebhookQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof verifyWhatsAppWebhook>>> = ({ signal }) => verifyWhatsAppWebhook({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof verifyWhatsAppWebhook>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type VerifyWhatsAppWebhookQueryResult = NonNullable<Awaited<ReturnType<typeof verifyWhatsAppWebhook>>>
+export type VerifyWhatsAppWebhookQueryError = ErrorType<void>
+
+
+/**
+ * @summary Verify WhatsApp Cloud API webhook subscription
+ */
+
+export function useVerifyWhatsAppWebhook<TData = Awaited<ReturnType<typeof verifyWhatsAppWebhook>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof verifyWhatsAppWebhook>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getVerifyWhatsAppWebhookQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getReceiveWhatsAppWebhookUrl = () => {
+
+
+
+
+  return `/api/webhooks/whatsapp`
+}
+
+/**
+ * @summary Receive signed WhatsApp approval replies
+ */
+export const receiveWhatsAppWebhook = async ( options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+
+  return customFetch<void>(getReceiveWhatsAppWebhookUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getReceiveWhatsAppWebhookMutationKey = () => ['receiveWhatsAppWebhook'] as const;
+
+export const getReceiveWhatsAppWebhookMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof receiveWhatsAppWebhook>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof receiveWhatsAppWebhook>>, TError,void, TContext> => {
+
+const mutationKey = getReceiveWhatsAppWebhookMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof receiveWhatsAppWebhook>>, void> = () => {
+
+
+          return  receiveWhatsAppWebhook(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReceiveWhatsAppWebhookMutationResult = NonNullable<Awaited<ReturnType<typeof receiveWhatsAppWebhook>>>
+
+    export type ReceiveWhatsAppWebhookMutationError = ErrorType<void>
+
+
+    /**
+ * @summary Receive signed WhatsApp approval replies
+ */
+export const useReceiveWhatsAppWebhook = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof receiveWhatsAppWebhook>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof receiveWhatsAppWebhook>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getReceiveWhatsAppWebhookMutationOptions(options));
     }
 
 export const getAskSupportUrl = () => {

@@ -64,7 +64,11 @@ app.use(
   }),
 );
 app.use(cookieParser(sessionSecret));
-app.use(express.json());
+app.use(express.json({
+  verify(req, _res, buffer) {
+    (req as Request & { rawBody?: Buffer }).rawBody = Buffer.from(buffer);
+  },
+}));
 app.use(express.urlencoded({ extended: true }));
 
 app.use("/api", router);

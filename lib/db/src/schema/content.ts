@@ -34,8 +34,13 @@ export const mediaAssetsTable = pgTable("media_assets", {
   userId: uuid("user_id")
     .notNull()
     .references(() => usersTable.id, { onDelete: "cascade" }),
+  clientId: uuid("client_id").references(() => clientsTable.id, {
+    onDelete: "cascade",
+  }),
   objectPath: text("object_path").notNull(),
   publicUrl: text("public_url"),
+  publicId: text("public_id"),
+  folder: text("folder"),
   mediaType: text("media_type").notNull(),
   provider: text("provider").notNull().default("cloudinary"),
   usedCount: integer("used_count").notNull().default(0),

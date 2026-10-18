@@ -14,7 +14,7 @@ import { expiryFromDuration } from "./social-account-expiry";
 
 const META_VERSION = process.env.META_GRAPH_API_VERSION || "v26.0";
 const FLOW_COOKIE = "social_oauth_flow";
-const FLOW_COOKIE_PATH = "/api/social-accounts/oauth/callback";
+const FLOW_COOKIE_PATH = "/api/auth/callback";
 const REQUIRED_SCOPES: Record<SocialPlatform, string[]> = {
   facebook: ["pages_show_list", "pages_read_engagement", "pages_manage_posts"],
   instagram: ["pages_show_list", "instagram_basic", "instagram_content_publish", "instagram_manage_insights"],
@@ -59,8 +59,8 @@ function providerCredentials(platform: SocialPlatform): { clientId: string; clie
     return clientId && clientSecret ? { clientId, clientSecret } : null;
   }
   if (platform === "tiktok") {
-    const clientId = process.env.TIKTOK_CLIENT_KEY;
-    const clientSecret = process.env.TIKTOK_CLIENT_SECRET;
+    const clientId = process.env.TIKTOK_CLIENT_KEY || process.env.CLIENT_TIKTOK_KEY;
+    const clientSecret = process.env.TIKTOK_CLIENT_SECRET || process.env.CLIENT_TIKTOK_SECRET;
     return clientId && clientSecret ? { clientId, clientSecret } : null;
   }
   if (platform === "linkedin") {
@@ -78,7 +78,10 @@ export function missingSocialOAuthCredentials(platform: SocialPlatform): string[
     return ["META_APP_ID", "META_APP_SECRET"].filter((key) => !process.env[key]);
   }
   if (platform === "tiktok") {
-    return ["TIKTOK_CLIENT_KEY", "TIKTOK_CLIENT_SECRET"].filter((key) => !process.env[key]);
+    return [
+      !process.env.TIKTOK_CLIENT_KEY && !process.env.CLIENT_TIKTOK_KEY ? "TIKTOK_CLIENT_KEY (or CLIENT_TIKTOK_KEY)" : null,
+      !process.env.TIKTOK_CLIENT_SECRET && !process.env.CLIENT_TIKTOK_SECRET ? "TIKTOK_CLIENT_SECRET" : null,
+    ].filter((key): key is string => Boolean(key));
   }
   if (platform === "linkedin") {
     return ["LINKEDIN_CLIENT_ID", "LINKEDIN_CLIENT_SECRET"].filter((key) => !process.env[key]);
@@ -93,9 +96,24 @@ export function socialPlatform(value: unknown): SocialPlatform | null {
     : null;
 }
 
-function callbackUrl(platform: SocialPlatform): string {
+export function socialOAuthFlowPlatform(req: Request): SocialPlatform | null {
+  const rawFlow = req.signedCookies?.[FLOW_COOKIE];
+  if (typeof rawFlow !== "string") return null;
+  try {
+    const flow = JSON.parse(rawFlow) as Partial<OAuthFlow>;
+    return socialPlatform(flow.platform);
+  } catch {
+    return null;
+  }
+}
+
+export function clearSocialOAuthFlowCookie(res: ExpressResponse): void {
+  res.clearCookie(FLOW_COOKIE, { path: FLOW_COOKIE_PATH });
+}
+
+function callbackUrl(_platform: SocialPlatform): string {
   const base = (process.env.SOCIAL_OAUTH_CALLBACK_BASE_URL || "https://autocontentstudio.site/api").replace(/\/+$/, "");
-  return `${base}/social-accounts/oauth/callback/${platform}`;
+  return `${base}/auth/callback`;
 }
 
 function appSettingsUrl(): URL {
@@ -502,10 +520,10 @@ async function saveConnectedAccount(userId: string, account: ConnectedAccount): 
 export async function completeSocialOAuth(
   req: Request,
   res: ExpressResponse,
-  platform: SocialPlatform,
+  expectedPlatform?: SocialPlatform,
 ): Promise<string> {
   const rawFlow = req.signedCookies?.[FLOW_COOKIE];
-  res.clearCookie(FLOW_COOKIE, { path: FLOW_COOKIE_PATH });
+  clearSocialOAuthFlowCookie(res);
   if (typeof rawFlow !== "string") throw new Error("The connection request expired. Please start again.");
   let flow: OAuthFlow;
   try {
@@ -513,10 +531,12 @@ export async function completeSocialOAuth(
   } catch {
     throw new Error("The connection request expired. Please start again.");
   }
+  const platform = socialPlatform(flow.platform);
   const queryState = typeof req.query.state === "string" ? req.query.state : "";
   const code = typeof req.query.code === "string" ? req.query.code : "";
   if (
-    flow.platform !== platform ||
+    !platform ||
+    (expectedPlatform && flow.platform !== expectedPlatform) ||
     !flow.state ||
     flow.state !== queryState ||
     flow.expiresAt < Date.now() ||

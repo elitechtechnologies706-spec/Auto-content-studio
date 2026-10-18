@@ -279,7 +279,7 @@ function AuthPage({ mode }: { mode: 'signup' | 'login' }) {
   const [phone, setPhone] = useState('');
   const [token, setToken] = useState('');
   const [stage, setStage] = useState<'phone' | 'otp'>('phone');
-  const [method, setMethod] = useState<'phone' | 'email'>('phone');
+  const [method, setMethod] = useState<'phone' | 'email'>(mode === 'login' ? 'phone' : 'email');
   const [formError, setFormError] = useState('');
   const [phonePending, setPhonePending] = useState(false);
   const [verifyPending, setVerifyPending] = useState(false);
@@ -380,7 +380,7 @@ function AuthPage({ mode }: { mode: 'signup' | 'login' }) {
             <button className="btn btn-google btn-wide" type="button" onClick={onGoogleSignIn} disabled={googlePending} data-testid="button-google-signin"><FcGoogle size={19} /> {googlePending ? 'Connecting to Google…' : 'Continue with Google'}</button>
             <div className="auth-divider"><span>or use another method</span></div>
             <div className="auth-method-tabs" role="tablist" aria-label="Choose a sign-in method">
-              <button className={`auth-method-tab${method === 'phone' ? ' active' : ''}`} type="button" role="tab" aria-selected={method === 'phone'} onClick={() => { setMethod('phone'); setFormError(''); }}>Phone OTP</button>
+              {loginMode && <button className={`auth-method-tab${method === 'phone' ? ' active' : ''}`} type="button" role="tab" aria-selected={method === 'phone'} onClick={() => { setMethod('phone'); setFormError(''); }}>Phone OTP</button>}
               <button className={`auth-method-tab${method === 'email' ? ' active' : ''}`} type="button" role="tab" aria-selected={method === 'email'} onClick={() => { setMethod('email'); setFormError(''); }}>Email + password</button>
             </div>
           </>}
@@ -1018,7 +1018,7 @@ function CreatePostContent() {
   const queryClient = useQueryClient();
   const fileInput = useRef<HTMLInputElement>(null);
   const [topic, setTopic] = useState('');
-  const [contentLanguage, setContentLanguage] = useState<'en' | 'lg'>('en');
+  const [contentLanguage, setContentLanguage] = useState<'en' | 'lg' | 'sw'>('en');
   const [selectedCampaignId, setSelectedCampaignId] = useState('');
   const [post, setPost] = useState<PostItem | null>(null);
   const [error, setError] = useState('');
@@ -1311,7 +1311,7 @@ function CreatePostContent() {
         <p className="subcopy">The caption will use your saved business profile and Brand Brain. Prices and business facts are never filled in unless you provided them.</p>
         {error && <div className="form-error" role="alert">{error}</div>}
         <div className="settings-fields">
-          <div className="setting-field full"><label htmlFor="content-language">Caption and voiceover language</label><select className="field" id="content-language" value={contentLanguage} onChange={(event) => setContentLanguage(event.target.value as 'en' | 'lg')}><option value="en">English</option><option value="lg">Luganda</option></select><span className="setting-help">Luganda captions are generated in Luganda. Free voiceover reads the same Luganda script with a Kenyan English Edge voice because a native free Luganda voice is not available.</span></div>
+          <div className="setting-field full"><label htmlFor="content-language">Caption and voiceover language</label><select className="field" id="content-language" value={contentLanguage} onChange={(event) => setContentLanguage(event.target.value as 'en' | 'lg' | 'sw')}><option value="en">English</option><option value="lg">Luganda</option><option value="sw">Swahili</option></select><span className="setting-help">English, Luganda and Swahili voices are available. Luganda uses the English voice fallback when no native Luganda voice is available.</span></div>
           <div className="setting-field full"><label htmlFor="post-topic">Post topic · optional with media</label><textarea className="field" id="post-topic" value={topic} onChange={(event) => setTopic(event.target.value)} placeholder="Leave blank to generate from an uploaded photo or video" rows={4} maxLength={200} style={{ height: 'auto', minHeight: 105, padding: 13, lineHeight: 1.5 }} data-testid="input-post-topic" /><span className="setting-help">{topic.length}/200 characters · Upload media to generate without a written description.</span></div>
           <div className="setting-field full">
             <label htmlFor="post-campaign">Campaign · optional</label>

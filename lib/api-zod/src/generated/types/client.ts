@@ -5,9 +5,14 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { BrandBrainDocument } from './brandBrainDocument';
 
 export interface Client {
   id: string;
   name: string;
+  /** @nullable */
+  niche?: string | null;
+  services: string[];
+  brandBrain: BrandBrainDocument;
   createdAt: Date;
 }

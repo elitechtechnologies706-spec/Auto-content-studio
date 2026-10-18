@@ -192,6 +192,7 @@ export type GeneratePostInputLanguage = typeof GeneratePostInputLanguage[keyof t
 export const GeneratePostInputLanguage = {
   en: 'en',
   lg: 'lg',
+  sw: 'sw',
 } as const;
 
 export interface GeneratePostInput {
@@ -394,10 +395,42 @@ export interface ContentPlan {
   createdAt: string;
 }
 
+export interface BrandBrainDocument {
+  summary: string;
+  voice: string;
+  audience: string;
+  contentPillars: string[];
+  guardrails: string[];
+}
+
 export interface Client {
   id: string;
   name: string;
+  /** @nullable */
+  niche?: string | null;
+  services: string[];
+  brandBrain: BrandBrainDocument;
   createdAt: string;
+}
+
+export interface ClientCreateInput {
+  /**
+     * @minLength 2
+     * @maxLength 120
+     */
+  name: string;
+  /**
+     * @minLength 2
+     * @maxLength 120
+     */
+  niche: string;
+  /**
+     * @minItems 1
+     * @maxItems 12
+     * @items.minLength 2
+     * @items.maxLength 120
+     */
+  services: string[];
 }
 
 export type PostItemStatus = typeof PostItemStatus[keyof typeof PostItemStatus];
@@ -462,6 +495,22 @@ export interface PostItem {
   /** @nullable */
   generationWarning?: string | null;
   createdAt: string;
+}
+
+export interface ClientWeekGenerationResult {
+  configured: boolean;
+  postsCreated: number;
+  posts: PostItem[];
+}
+
+export interface SchedulePostBody {
+  scheduledAt: string;
+  platforms?: SocialPlatform[];
+  socialAccountIds?: string[];
+}
+
+export interface WhatsAppApprovalResponse {
+  sent: boolean;
 }
 
 export interface DashboardContent {
@@ -624,11 +673,12 @@ export type VideoVoiceoverInputVoice = typeof VideoVoiceoverInputVoice[keyof typ
 
 
 export const VideoVoiceoverInputVoice = {
-  'en-KE-AsiliaNeural': 'en-KE-AsiliaNeural',
-  'en-KE-ChilembaNeural': 'en-KE-ChilembaNeural',
-  'sw-KE-ZuriNeural': 'sw-KE-ZuriNeural',
-  'sw-KE-RafikiNeural': 'sw-KE-RafikiNeural',
-  'lg-UG-Free': 'lg-UG-Free',
+  'en-female': 'en-female',
+  'en-male': 'en-male',
+  'lg-female': 'lg-female',
+  'lg-male': 'lg-male',
+  'sw-female': 'sw-female',
+  'sw-male': 'sw-male',
 } as const;
 
 export interface VideoVoiceoverInput {
@@ -854,6 +904,10 @@ clientId?: string;
 };
 
 export type GetPlatformResultsParams = {
+clientId?: string;
+};
+
+export type ListMediaAssetsParams = {
 clientId?: string;
 };
 

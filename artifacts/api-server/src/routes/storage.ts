@@ -1,7 +1,7 @@
 import { Router, type IRouter } from "express";
-import { asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq } from "drizzle-orm";
 import { z } from "zod/v4";
-import { db, mediaAssetsTable } from "@workspace/db";
+import { clientsTable, db, mediaAssetsTable } from "@workspace/db";
 import {
   CompleteMediaUploadBody,
   CompleteMediaUploadResponse,
@@ -19,6 +19,14 @@ import {
   savePrivateDerivedMedia,
 } from "../lib/app-storage";
 import { prepareUploadedMedia } from "../lib/media-processing";
+import {
+  createClientCloudinaryFolders,
+  cloudinaryClientFolder,
+  createCloudinaryUploadSignature,
+  getCloudinaryConfig,
+  verifyCloudinaryUpload,
+  type CloudinaryResourceType,
+} from "../lib/cloudinary";
 
 const router: IRouter = Router();
 const MAX_UPLOAD_BYTES = 1024 * 1024 * 1024;
@@ -38,7 +46,8 @@ const mediaAssetItemSchema = z.object({
 function toMediaAssetItem(asset: typeof mediaAssetsTable.$inferSelect, userId: string) {
   const thumbnail = asset.metadata.thumbnailUrl;
   const thumbnailUrl = typeof thumbnail === "string" &&
-    thumbnail.startsWith(`/api/storage/objects/uploads/${userId}/`)
+    (thumbnail.startsWith(`/api/storage/objects/uploads/${userId}/`) ||
+      /^https:\/\/res\.cloudinary\.com\/[A-Za-z0-9_-]+\//.test(thumbnail))
     ? thumbnail
     : null;
   const storedSize = asset.metadata.sizeBytes;
@@ -56,7 +65,7 @@ function toMediaAssetItem(asset: typeof mediaAssetsTable.$inferSelect, userId: s
 
   return mediaAssetItemSchema.parse({
     id: asset.id,
-    mediaUrl: `/api/storage${asset.objectPath}`,
+    mediaUrl: asset.publicUrl || `/api/storage${asset.objectPath}`,
     mediaType: asset.mediaType,
     thumbnailUrl,
     sizeBytes,
@@ -66,6 +75,137 @@ function toMediaAssetItem(asset: typeof mediaAssetsTable.$inferSelect, userId: s
     createdAt: asset.createdAt,
   }) satisfies MediaAssetItem;
 }
+
+router.post("/media-assets/cloudinary/signature", async (req, res): Promise<void> => {
+  const user = await requireAuthenticatedUser(req, res);
+  if (!user) return;
+  if (!getCloudinaryConfig()) {
+    res.status(503).json({ error: "Cloudinary media uploads are not configured on the server." });
+    return;
+  }
+  const body = z.object({
+    clientId: z.string().uuid(),
+    mediaType: z.string().min(1).max(100),
+  }).safeParse(req.body);
+  if (!body.success || !ALLOWED_MEDIA_TYPES.has(body.data.mediaType)) {
+    res.status(400).json({ error: "Choose a valid image or video and client." });
+    return;
+  }
+  const [client] = await db.select({
+    id: clientsTable.id,
+    name: clientsTable.name,
+    userId: clientsTable.userId,
+    cloudinaryFolder: clientsTable.cloudinaryFolder,
+  }).from(clientsTable).where(eq(clientsTable.id, body.data.clientId)).limit(1);
+  if (!client) {
+    res.status(404).json({ error: "Client not found." });
+    return;
+  }
+  if (client.userId !== user.id) {
+    res.status(403).json({ error: "You cannot upload media to another user's client." });
+    return;
+  }
+  try {
+    const resourceType: CloudinaryResourceType = body.data.mediaType.startsWith("video/") ? "video" : "image";
+    const root = client.cloudinaryFolder || cloudinaryClientFolder(client.name, client.id);
+    const folder = `${root}/${resourceType === "image" ? "images" : "videos"}`;
+    try {
+      await createClientCloudinaryFolders(client.name, client.id);
+    } catch (error) {
+      req.log.warn({ err: error, userId: user.id, clientId: client.id }, "Cloudinary folders could not be initialized");
+    }
+    res.json(createCloudinaryUploadSignature({ folder, resourceType }));
+  } catch (error) {
+    req.log.error({ err: error, userId: user.id, clientId: client.id }, "Could not sign Cloudinary upload");
+    res.status(500).json({ error: "Could not prepare the Cloudinary upload." });
+  }
+});
+
+router.post("/media-assets/cloudinary/complete", async (req, res): Promise<void> => {
+  const user = await requireAuthenticatedUser(req, res);
+  if (!user) return;
+  const body = z.object({
+    clientId: z.string().uuid(),
+    publicId: z.string().min(1).max(220),
+    mediaType: z.string().min(1).max(100),
+    businessPhoto: z.boolean().optional().default(false),
+  }).safeParse(req.body);
+  if (!body.success || !ALLOWED_MEDIA_TYPES.has(body.data.mediaType)) {
+    res.status(400).json({ error: "The Cloudinary upload details are invalid." });
+    return;
+  }
+  const [client] = await db.select({
+    id: clientsTable.id,
+    name: clientsTable.name,
+    userId: clientsTable.userId,
+    cloudinaryFolder: clientsTable.cloudinaryFolder,
+  }).from(clientsTable).where(eq(clientsTable.id, body.data.clientId)).limit(1);
+  if (!client) {
+    res.status(404).json({ error: "Client not found." });
+    return;
+  }
+  if (client.userId !== user.id) {
+    res.status(403).json({ error: "You cannot save media to another user's client." });
+    return;
+  }
+  const resourceType: CloudinaryResourceType = body.data.mediaType.startsWith("video/") ? "video" : "image";
+  const root = client.cloudinaryFolder || cloudinaryClientFolder(client.name, client.id);
+  const folder = `${root}/${resourceType === "image" ? "images" : "videos"}`;
+  if (!body.data.publicId.startsWith(`${folder}/`)) {
+    res.status(403).json({ error: "The uploaded media does not belong in this client's library." });
+    return;
+  }
+  if (body.data.businessPhoto) {
+    const existingPhotos = await db.select({ metadata: mediaAssetsTable.metadata })
+      .from(mediaAssetsTable)
+      .where(eq(mediaAssetsTable.userId, user.id));
+    if (existingPhotos.filter((asset) => asset.metadata.businessPhoto === true).length >= 5) {
+      res.status(409).json({ error: "Your five saved business photo slots are full." });
+      return;
+    }
+  }
+  try {
+    const verified = await verifyCloudinaryUpload(body.data.publicId, resourceType);
+    if (!verified || verified.resourceType !== resourceType) {
+      res.status(400).json({ error: "Cloudinary could not verify this upload." });
+      return;
+    }
+    if (verified.bytes <= 0 || verified.bytes > 100 * 1024 * 1024) {
+      res.status(413).json({ error: "Cloudinary library uploads must be 100 MB or smaller." });
+      return;
+    }
+    const mediaType = `${resourceType}/${verified.format}`;
+    const thumbnailUrl = resourceType === "video"
+      ? verified.secureUrl.replace("/video/upload/", "/video/upload/so_0,w_480/").replace(/\.[^.]+$/, ".jpg")
+      : verified.secureUrl;
+    const [asset] = await db.insert(mediaAssetsTable).values({
+      userId: user.id,
+      clientId: client.id,
+      objectPath: `cloudinary://${body.data.publicId}`,
+      publicUrl: verified.secureUrl,
+      publicId: body.data.publicId,
+      folder,
+      mediaType,
+      provider: "cloudinary",
+      metadata: { sizeBytes: verified.bytes, thumbnailUrl, businessPhoto: body.data.businessPhoto },
+    }).returning();
+    if (!asset) throw new Error("The media asset record could not be saved.");
+    res.json({
+      id: asset.id,
+      mediaUrl: verified.secureUrl,
+      mediaType,
+      thumbnailUrl,
+      sizeBytes: verified.bytes,
+      durationSeconds: null,
+      usedCount: asset.usedCount,
+      lastUsedAt: asset.lastUsedAt,
+      createdAt: asset.createdAt,
+    });
+  } catch (error) {
+    req.log.error({ err: error, userId: user.id, clientId: client.id }, "Could not verify the Cloudinary upload");
+    res.status(500).json({ error: "Could not save the uploaded media to your library." });
+  }
+});
 
 router.post("/storage/uploads/request-url", async (req, res): Promise<void> => {
   const user = await requireAuthenticatedUser(req, res);
@@ -156,10 +296,18 @@ router.get("/media-assets", async (req, res): Promise<void> => {
   const user = await requireAuthenticatedUser(req, res);
   if (!user) return;
 
+  const requestedClient = z.string().uuid().optional().safeParse(req.query.clientId);
+  if (!requestedClient.success) {
+    res.status(400).json({ error: "The selected client ID is invalid." });
+    return;
+  }
+  const clientScope = requestedClient.data
+    ? and(eq(mediaAssetsTable.userId, user.id), eq(mediaAssetsTable.clientId, requestedClient.data))
+    : eq(mediaAssetsTable.userId, user.id);
   const assets = await db
     .select()
     .from(mediaAssetsTable)
-    .where(eq(mediaAssetsTable.userId, user.id))
+    .where(clientScope)
     .orderBy(asc(mediaAssetsTable.usedCount), desc(mediaAssetsTable.createdAt))
     .limit(200);
 

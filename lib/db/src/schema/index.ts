@@ -23,3 +23,4 @@ export * from "./content";
 export * from "./publishing";
 export * from "./quality";
 export * from "./commerce";
+export * from "./approvals";

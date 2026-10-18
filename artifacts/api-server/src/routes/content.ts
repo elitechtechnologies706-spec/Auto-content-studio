@@ -1,5 +1,6 @@
 import { and, count, eq, gte, gt, inArray, lt, sql } from "drizzle-orm";
 import { Router, type IRouter } from "express";
+import { z } from "zod";
 import {
   GeneratePostBody,
   GeneratePostResponse,
@@ -18,8 +19,10 @@ import {
   contentPiecesTable,
   db,
   mediaAssetsTable,
+  publishJobsTable,
   subscriptionsTable,
   usersTable,
+  type BrandBrainDocument,
 } from "@workspace/db";
 import { toPostResponse } from "../lib/content-response";
 import { formatUG, generatePost, hashtagsForTopic, whatsappUrl } from "../lib/content-generation";
@@ -33,14 +36,31 @@ import {
 } from "../lib/media-processing";
 import { evaluatePostQuality } from "../lib/post-quality";
 import { getOwnedMediaFile } from "../lib/app-storage";
-import { scheduleApprovedPost } from "../lib/content-scheduler";
+import { processDuePublishJobs, scheduleApprovedPost, schedulePostAt } from "../lib/content-scheduler";
 import { selectPostPlatforms } from "../lib/platforms";
 import { validateSocialAccountIds } from "../lib/social-account-selection";
 import { requireAuthenticatedUser } from "../lib/supabase-auth";
 import { getContentAccess, TRIAL_DURATION_MS } from "../lib/subscription-access";
+import { getCloudinaryConfig } from "../lib/cloudinary";
 
 const router: IRouter = Router();
 const editableStatuses = ["DRAFT", "REVIEW"] as const;
+
+async function cloudinaryVisionDataUrl(url: string): Promise<string> {
+  const config = getCloudinaryConfig();
+  const parsed = new URL(url);
+  if (parsed.protocol !== "https:" || parsed.hostname !== "res.cloudinary.com" ||
+    !config || !parsed.pathname.startsWith(`/${config.cloudName}/`)) {
+    throw new Error("The media URL is not an owned Cloudinary asset.");
+  }
+  const response = await fetch(url, { signal: AbortSignal.timeout(15_000) });
+  if (!response.ok) throw new Error(`Cloudinary media returned ${response.status}.`);
+  const contentType = response.headers.get("content-type")?.split(";")[0] || "image/jpeg";
+  if (!contentType.startsWith("image/")) throw new Error("The video thumbnail is not an image.");
+  const buffer = Buffer.from(await response.arrayBuffer());
+  if (buffer.length > 12 * 1024 * 1024) throw new Error("The media frame is too large to analyze.");
+  return `data:${contentType};base64,${buffer.toString("base64")}`;
+}
 
 function paywallMessage(reason: string | null): string {
   switch (reason) {
@@ -77,6 +97,14 @@ router.post("/posts/generate", async (req, res): Promise<void> => {
     return;
   }
   let clientId: string | null = input.data.clientId ?? null;
+  let clientDetails: {
+    id: string;
+    userId: string;
+    name: string;
+    niche: string | null;
+    services: string[];
+    brandBrain: BrandBrainDocument;
+  } | null = null;
   if (clientId) {
     const [client] = await db
       .select({ id: clientsTable.id, userId: clientsTable.userId })
@@ -91,6 +119,15 @@ router.post("/posts/generate", async (req, res): Promise<void> => {
       res.status(403).json({ error: "You cannot create a post for another workspace's client." });
       return;
     }
+    const [details] = await db.select({
+      id: clientsTable.id,
+      userId: clientsTable.userId,
+      name: clientsTable.name,
+      niche: clientsTable.niche,
+      services: clientsTable.services,
+      brandBrain: clientsTable.brandBrain,
+    }).from(clientsTable).where(eq(clientsTable.id, clientId)).limit(1);
+    if (details) clientDetails = details;
   }
   let campaign: { id: string; name: string; objective: string } | null = null;
   if (input.data.campaignId) {
@@ -123,7 +160,7 @@ router.post("/posts/generate", async (req, res): Promise<void> => {
       objective: ownedCampaign.objective,
     };
   }
-  if (!user.businessName?.trim()) {
+  if (!user.businessName?.trim() && !clientDetails?.name.trim()) {
     res.status(400).json({ error: "Save your business name before creating a post." });
     return;
   }
@@ -215,13 +252,15 @@ router.post("/posts/generate", async (req, res): Promise<void> => {
   try {
     const userMediaPrefix = `/api/storage/objects/uploads/${authUser.id}/`;
     const mediaCandidate = input.data.mediaUrl?.trim() || null;
-    const mediaUrl = mediaCandidate?.startsWith(userMediaPrefix) ? mediaCandidate : null;
+    const cloudCandidate = mediaCandidate?.startsWith("https://res.cloudinary.com/") ? mediaCandidate : null;
+    const mediaUrl = mediaCandidate?.startsWith(userMediaPrefix) ? mediaCandidate : cloudCandidate;
     if (mediaCandidate && !mediaUrl && !mediaCandidate.startsWith("data:image/svg+xml")) {
       res.status(403).json({ error: "You can only generate posts with your own uploaded media." });
       return;
     }
     const originalCandidate = input.data.originalMediaUrl?.trim() || null;
-    const originalMediaUrl = originalCandidate?.startsWith(userMediaPrefix)
+    const originalMediaUrl = originalCandidate?.startsWith(userMediaPrefix) ||
+      originalCandidate?.startsWith("https://res.cloudinary.com/")
       ? originalCandidate
       : mediaUrl;
     if (originalCandidate && !originalMediaUrl && !originalCandidate.startsWith("data:image/svg+xml")) {
@@ -230,31 +269,91 @@ router.post("/posts/generate", async (req, res): Promise<void> => {
     }
     let thumbnailUrl = input.data.thumbnailUrl?.trim() || null;
     let mediaType = input.data.mediaType?.trim() || null;
+    const cloudinaryAssetRef: { value: typeof mediaAssetsTable.$inferSelect | null } = { value: null };
     const validateOwnedMediaUrl = async (url: string | null): Promise<boolean> => {
       if (!url) return true;
-      if (!url.startsWith(userMediaPrefix)) {
+      if (url.startsWith(userMediaPrefix)) {
+        try {
+          await getOwnedMediaFile(authUser.id, url.slice("/api/storage".length));
+          return true;
+        } catch {
+          res.status(400).json({ error: "Upload the media again before generating." });
+          return false;
+        }
+      }
+      const config = getCloudinaryConfig();
+      let parsed: URL;
+      try {
+        parsed = new URL(url);
+      } catch {
         res.status(403).json({ error: "You cannot use another user's media." });
         return false;
       }
-      try {
-        await getOwnedMediaFile(authUser.id, url.slice("/api/storage".length));
-        return true;
-      } catch {
-        res.status(400).json({ error: "Upload the media again before generating." });
+      if (!config || parsed.protocol !== "https:" || parsed.hostname !== "res.cloudinary.com" ||
+        !parsed.pathname.startsWith(`/${config.cloudName}/`)) {
+        res.status(403).json({ error: "You cannot use another user's media." });
         return false;
       }
+      const [ownedAsset] = await db.select().from(mediaAssetsTable).where(and(
+        eq(mediaAssetsTable.userId, authUser.id),
+        eq(mediaAssetsTable.publicUrl, url),
+      )).limit(1);
+      if (!ownedAsset || (clientDetails && ownedAsset.clientId !== clientDetails.id)) {
+        res.status(403).json({ error: "You cannot use another user's or client's media." });
+        return false;
+      }
+      cloudinaryAssetRef.value = ownedAsset;
+      try {
+        await cloudinaryVisionDataUrl(url);
+        return true;
+      } catch (error) {
+        // A media file may be valid even when the AI provider cannot read it; keep the draft fallback available.
+        req.log.warn({ err: error, userId: authUser.id }, "Cloudinary media could not be checked before drafting");
+        return true;
+      }
+    };
+    const validateCloudinaryOwnershipOnly = async (url: string): Promise<boolean> => {
+      const config = getCloudinaryConfig();
+      let parsed: URL;
+      try {
+        parsed = new URL(url);
+      } catch {
+        res.status(403).json({ error: "You cannot use another user's media." });
+        return false;
+      }
+      if (!config || parsed.protocol !== "https:" || parsed.hostname !== "res.cloudinary.com" ||
+        !parsed.pathname.startsWith(`/${config.cloudName}/`)) {
+        res.status(403).json({ error: "You cannot use another user's media." });
+        return false;
+      }
+      const [asset] = await db.select({ id: mediaAssetsTable.id, clientId: mediaAssetsTable.clientId })
+        .from(mediaAssetsTable).where(and(
+          eq(mediaAssetsTable.userId, authUser.id),
+          eq(mediaAssetsTable.publicUrl, url),
+        )).limit(1);
+      if (!asset || (clientDetails && asset.clientId !== clientDetails.id)) {
+        res.status(403).json({ error: "You cannot use another user's or client's media." });
+        return false;
+      }
+      return true;
     };
     if (!(await validateOwnedMediaUrl(mediaUrl))) return;
     if (!(await validateOwnedMediaUrl(originalMediaUrl))) return;
     if (mediaUrl) {
-      const mediaPath = mediaUrl.slice("/api/storage".length);
-      try {
-        const media = await getOwnedMediaFile(authUser.id, mediaPath);
-        mediaType = media.contentType;
-      } catch (error) {
-        req.log.warn({ err: error, userId: authUser.id }, "Post media is invalid or unavailable");
-        res.status(400).json({ error: "Upload the image or video again before generating." });
-        return;
+      if (mediaUrl.startsWith(userMediaPrefix)) {
+        const mediaPath = mediaUrl.slice("/api/storage".length);
+        try {
+          const media = await getOwnedMediaFile(authUser.id, mediaPath);
+          mediaType = media.contentType;
+        } catch (error) {
+          req.log.warn({ err: error, userId: authUser.id }, "Post media is invalid or unavailable");
+          res.status(400).json({ error: "Upload the image or video again before generating." });
+          return;
+        }
+      } else if (cloudinaryAssetRef.value) {
+        mediaType = cloudinaryAssetRef.value.mediaType;
+        const storedThumbnail = cloudinaryAssetRef.value.metadata.thumbnailUrl;
+        if (!thumbnailUrl && typeof storedThumbnail === "string") thumbnailUrl = storedThumbnail;
       }
     }
     if (!requestedTopic && !mediaUrl) {
@@ -268,7 +367,16 @@ router.post("/posts/generate", async (req, res): Promise<void> => {
       return;
     }
     if (thumbnailUrl) {
-      if (!(await validateOwnedMediaUrl(thumbnailUrl))) return;
+      if (thumbnailUrl.startsWith(userMediaPrefix)) {
+        if (!(await validateOwnedMediaUrl(thumbnailUrl))) return;
+      } else if (thumbnailUrl.startsWith("https://res.cloudinary.com/")) {
+        if (!cloudinaryAssetRef.value || cloudinaryAssetRef.value.metadata.thumbnailUrl !== thumbnailUrl) {
+          if (!(await validateCloudinaryOwnershipOnly(thumbnailUrl))) return;
+        }
+      } else {
+        res.status(403).json({ error: "You cannot use another user's media thumbnail." });
+        return;
+      }
     } else if (mediaUrl) {
       const objectPath = mediaUrl.slice("/api/storage".length);
       const [asset] = await db
@@ -333,14 +441,17 @@ router.post("/posts/generate", async (req, res): Promise<void> => {
     let visionFailed = false;
     if (mediaUrl && mediaType) {
       try {
-        const imageDataUrl = thumbnailUrl
-          ? await createVisionImageFromPrivateThumbnail(authUser.id, thumbnailUrl)
-          : await createVisionImageFromPrivateMedia(authUser.id, mediaUrl, mediaType);
+        const visionUrl = mediaType.startsWith("video/") ? thumbnailUrl || mediaUrl : mediaUrl;
+        const imageDataUrl = visionUrl?.startsWith("https://res.cloudinary.com/")
+          ? await cloudinaryVisionDataUrl(visionUrl)
+          : thumbnailUrl
+            ? await createVisionImageFromPrivateThumbnail(authUser.id, thumbnailUrl)
+            : await createVisionImageFromPrivateMedia(authUser.id, mediaUrl, mediaType);
         const vision = await analyzeImage(imageDataUrl);
         if (!vision.configured) {
           visionFailed = true;
-          aiAnalysis = "Vision failed: OpenAI Vision is not configured.";
-          req.log.error({ userId: authUser.id }, "OpenAI Vision is not configured for media analysis");
+          aiAnalysis = "Vision failed: AI vision is not configured.";
+          req.log.error({ userId: authUser.id }, "AI vision is not configured for media analysis");
         } else {
           mediaAnalysis = vision.data;
           aiAnalysis = vision.data;
@@ -348,7 +459,7 @@ router.post("/posts/generate", async (req, res): Promise<void> => {
       } catch (error) {
         visionFailed = true;
         aiAnalysis = `Vision failed: ${error instanceof Error ? error.message : String(error)}`.slice(0, 1200);
-        req.log.error({ err: error, userId: authUser.id }, "OpenAI Vision failed to analyze uploaded media");
+        req.log.error({ err: error, userId: authUser.id }, "AI vision failed to analyze uploaded media");
       }
     }
 
@@ -361,8 +472,16 @@ router.post("/posts/generate", async (req, res): Promise<void> => {
       campaignId: campaign?.id ?? null,
       campaignName: campaign?.name ?? null,
       campaignObjective: campaign?.objective ?? null,
-      brandBrain: brand?.brandBrain ?? null,
-      brandProfile: brand
+      brandBrain: clientDetails?.brandBrain ?? brand?.brandBrain ?? null,
+      brandProfile: clientDetails
+        ? {
+            industry: clientDetails.niche,
+            tone: clientDetails.brandBrain.voice || null,
+            audience: clientDetails.brandBrain.audience || null,
+            businessDescription: clientDetails.services.join(", "),
+            locationDetails: user.location,
+          }
+        : brand
         ? {
             industry: brand.industry,
             tone: brand.tone,
@@ -371,7 +490,7 @@ router.post("/posts/generate", async (req, res): Promise<void> => {
             locationDetails: brand.locationDetails,
           }
         : null,
-      businessName: user.businessName,
+      businessName: clientDetails?.name || user.businessName,
       logoUrl: user.logoUrl,
       brandColors: user.brandColors,
       location: user.location,
@@ -435,6 +554,7 @@ router.patch("/posts/:id", async (req, res): Promise<void> => {
   const [owner] = await db
     .select({
       userId: contentPiecesTable.userId,
+      clientId: contentPiecesTable.clientId,
       status: contentPiecesTable.status,
       qualityReport: contentPiecesTable.qualityReport,
       caption: contentPiecesTable.caption,
@@ -512,32 +632,60 @@ router.patch("/posts/:id", async (req, res): Promise<void> => {
   const userMediaPrefix = `/api/storage/objects/uploads/${authUser.id}/`;
   const checkMediaUrl = async (url: string | null | undefined): Promise<boolean> => {
     if (url == null) return true;
-    if (!url.startsWith(userMediaPrefix)) {
+    if (url.startsWith(userMediaPrefix)) {
+      try {
+        await getOwnedMediaFile(authUser.id, url.slice("/api/storage".length));
+        return true;
+      } catch {
+        res.status(400).json({ error: "Upload the edited media again before saving." });
+        return false;
+      }
+    }
+    const config = getCloudinaryConfig();
+    let parsed: URL;
+    try {
+      parsed = new URL(url);
+    } catch {
       res.status(403).json({ error: "You cannot use another user's media." });
       return false;
     }
-    try {
-      await getOwnedMediaFile(authUser.id, url.slice("/api/storage".length));
-      return true;
-    } catch {
-      res.status(400).json({ error: "Upload the edited media again before saving." });
+    if (!config || parsed.protocol !== "https:" || parsed.hostname !== "res.cloudinary.com" ||
+      !parsed.pathname.startsWith(`/${config.cloudName}/`)) {
+      res.status(403).json({ error: "You cannot use another user's media." });
       return false;
     }
+    const [asset] = await db.select({ clientId: mediaAssetsTable.clientId }).from(mediaAssetsTable)
+      .where(and(eq(mediaAssetsTable.userId, authUser.id), eq(mediaAssetsTable.publicUrl, url))).limit(1);
+    if (asset && (!owner.clientId || asset.clientId === owner.clientId)) {
+      return true;
+    }
+    res.status(403).json({ error: "You cannot use another user's or client's media." });
+    return false;
   };
   if (!(await checkMediaUrl(body.data.mediaUrl))) return;
   if (!(await checkMediaUrl(body.data.originalMediaUrl))) return;
   if (!(await checkMediaUrl(body.data.thumbnailUrl))) return;
   let mediaType = body.data.mediaType ?? owner.mediaType;
   if (body.data.mediaUrl) {
-    const media = await getOwnedMediaFile(
-      authUser.id,
-      body.data.mediaUrl.slice("/api/storage".length),
-    );
-    mediaType = media.contentType;
+    if (body.data.mediaUrl.startsWith(userMediaPrefix)) {
+      const media = await getOwnedMediaFile(authUser.id, body.data.mediaUrl.slice("/api/storage".length));
+      mediaType = media.contentType;
+    } else {
+      const [asset] = await db.select({ mediaType: mediaAssetsTable.mediaType }).from(mediaAssetsTable)
+        .where(and(
+          eq(mediaAssetsTable.userId, authUser.id),
+          eq(mediaAssetsTable.publicUrl, body.data.mediaUrl),
+        )).limit(1);
+      if (!asset) {
+        res.status(403).json({ error: "You cannot use another user's media." });
+        return;
+      }
+      mediaType = asset.mediaType;
+    }
   }
   const mediaChanged = body.data.mediaUrl !== undefined;
   let mediaUrl = body.data.mediaUrl ?? owner.mediaUrl;
-  if (mediaChanged && mediaType?.startsWith("video/")) {
+  if (mediaChanged && mediaType?.startsWith("video/") && mediaUrl?.startsWith("/api/storage/")) {
     const normalizedPhone = formatUG(profile?.whatsappNumber || profile?.phone || null);
     if (!normalizedPhone) {
       res.status(400).json({
@@ -545,16 +693,20 @@ router.patch("/posts/:id", async (req, res): Promise<void> => {
       });
       return;
     }
-    const endedVideo = await appendWhatsAppEndCard(
-      authUser.id,
-      mediaUrl || "",
-      mediaType,
-      profile?.businessName || "Your business",
-      normalizedPhone,
-      { logoUrl: profile?.logoUrl, brandColors: profile?.brandColors },
-    );
-    mediaUrl = endedVideo.mediaUrl;
-    mediaType = endedVideo.mediaType;
+    try {
+      const endedVideo = await appendWhatsAppEndCard(
+        authUser.id,
+        mediaUrl || "",
+        mediaType,
+        profile?.businessName || "Your business",
+        normalizedPhone,
+        { logoUrl: profile?.logoUrl, brandColors: profile?.brandColors },
+      );
+      mediaUrl = endedVideo.mediaUrl;
+      mediaType = endedVideo.mediaType;
+    } catch (error) {
+      req.log.warn({ err: error, userId: authUser.id, postId: params.data.id }, "Video end-card processing failed; keeping the selected original.");
+    }
   }
 
   const [post] = await db
@@ -735,6 +887,168 @@ router.patch("/posts/:id/status", async (req, res): Promise<void> => {
         : `“${owner.title}” was rejected.`,
   });
   res.json(UpdatePostStatusResponse.parse(toPostResponse(responsePost)));
+});
+
+router.post("/posts/:id/schedule", async (req, res): Promise<void> => {
+  const authUser = await requireAuthenticatedUser(req, res);
+  if (!authUser) return;
+  const postId = z.string().uuid().safeParse(req.params.id);
+  const body = z.object({
+    scheduledAt: z.string().datetime(),
+    platforms: z.array(z.enum(["instagram", "facebook", "tiktok", "linkedin", "x"])).optional(),
+    socialAccountIds: z.array(z.string().uuid()).optional(),
+  }).safeParse(req.body);
+  if (!postId.success || !body.success) {
+    res.status(400).json({ error: "Choose a valid future date and time." });
+    return;
+  }
+  const [owner] = await db.select({
+    userId: contentPiecesTable.userId,
+    status: contentPiecesTable.status,
+    qualityStatus: contentPiecesTable.qualityStatus,
+    title: contentPiecesTable.title,
+    platforms: contentPiecesTable.platforms,
+    socialAccountIds: contentPiecesTable.socialAccountIds,
+  }).from(contentPiecesTable).where(eq(contentPiecesTable.id, postId.data)).limit(1);
+  if (!owner) {
+    res.status(404).json({ error: "Post not found." });
+    return;
+  }
+  if (owner.userId !== authUser.id) {
+    res.status(403).json({ error: "You cannot schedule another user's post." });
+    return;
+  }
+  if (!editableStatuses.includes(owner.status as (typeof editableStatuses)[number]) && owner.status !== "APPROVED" && owner.status !== "SCHEDULED") {
+    res.status(409).json({ error: "Only a draft or approved post can be scheduled." });
+    return;
+  }
+  if (owner.qualityStatus === "BLOCKED") {
+    res.status(409).json({ error: "This post is blocked by the quality check. Edit it before scheduling." });
+    return;
+  }
+  const [profile] = await db.select({ platforms: usersTable.platforms })
+    .from(usersTable).where(eq(usersTable.id, authUser.id)).limit(1);
+  const platforms = selectPostPlatforms(body.data.platforms, profile?.platforms, owner.platforms);
+  if (!platforms.length) {
+    res.status(400).json({ error: "Select at least one publishing destination." });
+    return;
+  }
+  const socialAccountIds = body.data.socialAccountIds ?? owner.socialAccountIds ?? [];
+  const accountError = await validateSocialAccountIds(authUser.id, socialAccountIds, platforms);
+  if (accountError) {
+    res.status(400).json({ error: accountError });
+    return;
+  }
+  await db.update(contentPiecesTable).set({
+    platforms,
+    socialAccountIds: socialAccountIds.length ? socialAccountIds : null,
+    updatedAt: new Date(),
+  }).where(and(eq(contentPiecesTable.id, postId.data), eq(contentPiecesTable.userId, authUser.id)));
+  try {
+    const post = await schedulePostAt(postId.data, authUser.id, new Date(body.data.scheduledAt));
+    if (!post) {
+      res.status(404).json({ error: "Post not found." });
+      return;
+    }
+    res.json(toPostResponse(post));
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "The post could not be scheduled.";
+    res.status(409).json({ error: message });
+  }
+});
+
+router.post("/posts/:id/publish-now", async (req, res): Promise<void> => {
+  const authUser = await requireAuthenticatedUser(req, res);
+  if (!authUser) return;
+  const postId = z.string().uuid().safeParse(req.params.id);
+  if (!postId.success) {
+    res.status(400).json({ error: "The post ID is invalid." });
+    return;
+  }
+  const [post] = await db.select().from(contentPiecesTable)
+    .where(eq(contentPiecesTable.id, postId.data)).limit(1);
+  if (!post) {
+    res.status(404).json({ error: "Post not found." });
+    return;
+  }
+  if (post.userId !== authUser.id) {
+    res.status(403).json({ error: "You cannot publish another user's post." });
+    return;
+  }
+  if (!["APPROVED", "SCHEDULED"].includes(post.status)) {
+    res.status(409).json({ error: "Approve the post before publishing it." });
+    return;
+  }
+  if (post.qualityStatus === "BLOCKED") {
+    res.status(409).json({ error: "This post is blocked by the quality check." });
+    return;
+  }
+  const [profile] = await db.select({
+    platforms: usersTable.platforms,
+    defaultSocialAccountIds: usersTable.defaultSocialAccountIds,
+  }).from(usersTable).where(eq(usersTable.id, authUser.id)).limit(1);
+  const platforms = selectPostPlatforms(post.platforms, profile?.platforms);
+  if (!platforms.length) {
+    res.status(400).json({ error: "Select at least one publishing destination before publishing." });
+    return;
+  }
+  try {
+    await db.transaction(async (tx) => {
+    const [current] = await tx.select({ status: contentPiecesTable.status })
+      .from(contentPiecesTable)
+      .where(and(eq(contentPiecesTable.id, post.id), eq(contentPiecesTable.userId, authUser.id)))
+      .for("update").limit(1);
+    if (!current || !["APPROVED", "SCHEDULED"].includes(current.status)) {
+      throw new Error("The post changed while publishing was being prepared.");
+    }
+    const [processing] = await tx.select({ id: publishJobsTable.id })
+      .from(publishJobsTable)
+      .where(and(
+        eq(publishJobsTable.userId, authUser.id),
+        eq(publishJobsTable.contentPieceId, post.id),
+        eq(publishJobsTable.status, "processing"),
+      )).limit(1);
+    if (processing) throw new Error("This post is already being published.");
+    const now = new Date();
+    await tx.update(contentPiecesTable)
+      .set({ status: "SCHEDULED", platforms, scheduledAt: now, updatedAt: now })
+      .where(and(eq(contentPiecesTable.id, post.id), eq(contentPiecesTable.userId, authUser.id)));
+    const [queued] = await tx.select({ id: publishJobsTable.id })
+      .from(publishJobsTable)
+      .where(and(
+        eq(publishJobsTable.userId, authUser.id),
+        eq(publishJobsTable.contentPieceId, post.id),
+        eq(publishJobsTable.status, "queued"),
+      )).limit(1);
+    if (queued) {
+      await tx.update(publishJobsTable).set({ scheduledAt: now, updatedAt: now })
+        .where(eq(publishJobsTable.id, queued.id));
+    } else {
+      await tx.insert(publishJobsTable).values({
+        userId: authUser.id,
+        contentPieceId: post.id,
+        status: "queued",
+        scheduledAt: now,
+      });
+    }
+    });
+  } catch (error) {
+    req.log.warn({ err: error, userId: authUser.id, postId: post.id }, "Immediate publishing could not be queued");
+    res.status(409).json({ error: error instanceof Error ? error.message : "The post could not be queued for publishing." });
+    return;
+  }
+  try {
+    await processDuePublishJobs(new Date());
+  } catch (error) {
+    req.log.error({ err: error, userId: authUser.id, postId: post.id }, "Immediate publish job will be retried by the scheduler");
+  }
+  const [updated] = await db.select().from(contentPiecesTable)
+    .where(and(eq(contentPiecesTable.id, post.id), eq(contentPiecesTable.userId, authUser.id))).limit(1);
+  if (!updated) {
+    res.status(404).json({ error: "Post not found after publishing." });
+    return;
+  }
+  res.json(toPostResponse(updated));
 });
 
 export default router;

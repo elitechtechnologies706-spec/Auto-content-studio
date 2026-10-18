@@ -51,6 +51,39 @@ const planSchema = z.object({
   }),
 });
 
+export async function generateClientBrandBrain(input: {
+  businessName: string;
+  niche: string;
+  services: string[];
+}): Promise<{ configured: boolean; brandBrain: BrandBrainDocument }> {
+  const fallback: BrandBrainDocument = {
+    summary: `${input.businessName} provides ${input.services.length ? input.services.join(", ") : input.niche}. Use only these details until the owner adds more.`,
+    voice: "Warm, direct, helpful, and sales-focused",
+    audience: "Customers looking for the listed business services.",
+    contentPillars: ["Service education", "Product highlights", "Customer questions", "Behind the scenes"],
+    guardrails: [
+      "Use only confirmed business details and visible media.",
+      "Never invent prices, offers, reviews, certifications, or performance claims.",
+      "Ask the owner to provide missing business facts.",
+    ],
+  };
+  try {
+    const result = await generateStructured(
+      [
+        "Create a concise brand brain for a real small business.",
+        "Use only the business name, niche, and services supplied; never invent products, prices, proof, addresses, or claims.",
+        "Return a JSON object with summary, voice, audience, 3 to 6 contentPillars, and guardrails.",
+      ].join(" "),
+      JSON.stringify(input),
+      (value) => brandBrainSchema.parse(value),
+    );
+    return { configured: result.configured, brandBrain: result.configured ? result.data : fallback };
+  } catch (error) {
+    logger.warn({ err: error }, "Client Brand Brain generation failed; keeping profile-based guidance.");
+    return { configured: false, brandBrain: fallback };
+  }
+}
+
 const generatedPostSchema = z.object({
   category: z.string().min(1).max(60).nullable().optional(),
   caption: z.string().min(1).max(3000).nullable().optional(),
@@ -322,7 +355,7 @@ function rotateMedia(
       scheduledDate: kampalaDateOffset(now, index),
       contentFormat: selectedFormat,
       mediaAssetId: selected?.id ?? null,
-      mediaUrl: selected ? `/api/storage${selected.objectPath}` : null,
+      mediaUrl: selected ? selected.publicUrl || `/api/storage${selected.objectPath}` : null,
       mediaType: selected?.mediaType ?? null,
       cropTemplate,
     };
@@ -519,7 +552,7 @@ export async function generateBrandPlan(input: {
           qualityStatus: "HUMAN_REVIEW",
           qualityReport: {
             status: "HUMAN_REVIEW",
-            source: configured ? "groq_generated_monthly_plan" : "profile_based_fallback",
+            source: configured ? "ai_generated_monthly_plan" : "profile_based_fallback",
             notes: configured
               ? ["Review all business claims and media before approving."]
               : ["AI was unavailable; this profile-based starter draft needs human review."],
@@ -604,7 +637,7 @@ export async function generatePost(input: {
   website1?: string | null;
   website2?: string | null;
   topic: string;
-  language?: "en" | "lg";
+  language?: "en" | "lg" | "sw";
   mediaUrl?: string | null;
   originalMediaUrl?: string | null;
   mediaType?: string | null;
@@ -659,7 +692,7 @@ export async function generatePost(input: {
   let generated: GeneratedPost | null = null;
   const generationWarnings: string[] = [];
   if (input.visionFailed) {
-    generationWarnings.push(input.aiAnalysis || "OpenAI Vision could not analyze the uploaded media.");
+    generationWarnings.push(input.aiAnalysis || "AI Vision could not analyze the uploaded media.");
   }
   try {
     const generatedResult = await generateStructured(
@@ -667,7 +700,9 @@ export async function generatePost(input: {
         `You are ${input.businessName?.trim() || "this business"}'s social media manager.`,
         input.language === "lg"
           ? "Write the caption and call-to-action in natural Luganda. Keep hashtags readable and relevant; English brand or product names may remain unchanged."
-          : "Write the caption and call-to-action in clear English.",
+          : input.language === "sw"
+            ? "Write the caption and call-to-action in natural Swahili. Keep hashtags readable and relevant; English brand or product names may remain unchanged."
+            : "Write the caption and call-to-action in clear English.",
         `Voice = ${input.brandBrain?.voice || input.brandProfile?.tone || "use a natural, warm local-business voice"}.`,
         `Brand = ${input.brandBrain?.summary || input.brandProfile?.businessDescription || "Use only the saved business profile and supplied media."}.`,
         "Write one engaging caption in first person as the business owner, 120–180 characters.",
@@ -722,7 +757,7 @@ export async function generatePost(input: {
     if (generatedResult.configured) {
       generated = generatedResult.data;
     } else {
-      generationWarnings.push("OpenAI is not configured.");
+      generationWarnings.push("Gemini and Groq are not configured.");
       logger.warn({ topic: safeTopic }, "AI provider is not configured; saving a media/profile fallback draft.");
     }
   } catch (error) {

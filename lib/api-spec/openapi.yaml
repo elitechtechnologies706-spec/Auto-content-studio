@@ -225,6 +225,50 @@ paths:
                   $ref: "#/components/schemas/Client"
         "401":
           description: Authentication required
+    post:
+      operationId: createClient
+      tags: [clients]
+      summary: Create an owned client and generate its Brand Brain
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ClientCreateInput"
+      responses:
+        "201":
+          description: New client record
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Client"
+        "400":
+          description: Client details are invalid
+        "401":
+          description: Authentication required
+  /clients/{clientId}/generate-week:
+    post:
+      operationId: generateClientWeek
+      tags: [clients]
+      summary: Generate seven reviewable drafts for an owned client
+      parameters:
+        - name: clientId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "201":
+          description: Weekly draft generation result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClientWeekGenerationResult"
+        "403":
+          description: Client belongs to another workspace
+        "401":
+          description: Authentication required
   /clients/initialize:
     post:
       operationId: initializeClients
@@ -815,10 +859,17 @@ paths:
     get:
       operationId: listMediaAssets
       tags: [storage]
-      summary: List the authenticated user's private image and video library
+      summary: List the authenticated user's image and video library
+      parameters:
+        - name: clientId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
       responses:
         "200":
-          description: Private media assets ordered with least-used assets first
+          description: Client media assets ordered with least-used assets first
           content:
             application/json:
               schema:
@@ -915,6 +966,110 @@ paths:
           description: Authentication required
         "404":
           description: Post not found
+  /posts/{id}/schedule:
+    post:
+      operationId: schedulePostAt
+      tags: [content]
+      summary: Schedule an owned draft for a specific future time
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SchedulePostBody"
+      responses:
+        "200":
+          description: Scheduled post
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PostItem"
+        "400":
+          description: Schedule date or destinations are invalid
+        "401":
+          description: Authentication required
+        "403":
+          description: Post belongs to another workspace
+        "409":
+          description: Post cannot be scheduled in its current state
+  /posts/{id}/whatsapp-approval:
+    post:
+      operationId: sendWhatsAppApproval
+      tags: [content]
+      summary: Send a draft to the verified account phone for WhatsApp approval
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "202":
+          description: WhatsApp approval request sent
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WhatsAppApprovalResponse"
+        "400":
+          description: Verified recipient phone is unavailable
+        "401":
+          description: Authentication required
+        "403":
+          description: Post belongs to another workspace
+        "503":
+          description: WhatsApp Cloud API is not configured
+  /posts/{id}/publish-now:
+    post:
+      operationId: publishPostNow
+      tags: [content]
+      summary: Immediately process an approved post for its selected platforms
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Current post state after processing
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PostItem"
+        "401":
+          description: Authentication required
+        "403":
+          description: Post belongs to another workspace
+        "409":
+          description: Post has not been approved or is already processing
+  /webhooks/whatsapp:
+    get:
+      operationId: verifyWhatsAppWebhook
+      tags: [webhooks]
+      summary: Verify WhatsApp Cloud API webhook subscription
+      responses:
+        "200":
+          description: Webhook challenge
+        "403":
+          description: Verification failed
+    post:
+      operationId: receiveWhatsAppWebhook
+      tags: [webhooks]
+      summary: Receive signed WhatsApp approval replies
+      responses:
+        "200":
+          description: Message accepted
+        "401":
+          description: Invalid webhook signature
   /support/chat:
     post:
       operationId: askSupport
@@ -1171,7 +1326,7 @@ components:
       properties:
         language:
           type: string
-          enum: [en, lg]
+          enum: [en, lg, sw]
         topic:
           type: string
           minLength: 3
@@ -1404,10 +1559,90 @@ components:
           format: uuid
         name:
           type: string
+        niche:
+          type: ["string", "null"]
+        services:
+          type: array
+          items:
+            type: string
+        brandBrain:
+          $ref: "#/components/schemas/BrandBrainDocument"
         createdAt:
           type: string
           format: date-time
-      required: [id, name, createdAt]
+      required: [id, name, services, brandBrain, createdAt]
+    ClientCreateInput:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 120
+        niche:
+          type: string
+          minLength: 2
+          maxLength: 120
+        services:
+          type: array
+          minItems: 1
+          maxItems: 12
+          items:
+            type: string
+            minLength: 2
+            maxLength: 120
+      required: [name, niche, services]
+    BrandBrainDocument:
+      type: object
+      properties:
+        summary:
+          type: string
+        voice:
+          type: string
+        audience:
+          type: string
+        contentPillars:
+          type: array
+          items:
+            type: string
+        guardrails:
+          type: array
+          items:
+            type: string
+      required: [summary, voice, audience, contentPillars, guardrails]
+    ClientWeekGenerationResult:
+      type: object
+      properties:
+        configured:
+          type: boolean
+        postsCreated:
+          type: integer
+        posts:
+          type: array
+          items:
+            $ref: "#/components/schemas/PostItem"
+      required: [configured, postsCreated, posts]
+    SchedulePostBody:
+      type: object
+      properties:
+        scheduledAt:
+          type: string
+          format: date-time
+        platforms:
+          type: array
+          items:
+            $ref: "#/components/schemas/SocialPlatform"
+        socialAccountIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+      required: [scheduledAt]
+    WhatsAppApprovalResponse:
+      type: object
+      properties:
+        sent:
+          type: boolean
+      required: [sent]
     PostItem:
       type: object
       properties:
@@ -1685,7 +1920,7 @@ components:
           maxLength: 3000
         voice:
           type: string
-          enum: [en-KE-AsiliaNeural, en-KE-ChilembaNeural, sw-KE-ZuriNeural, sw-KE-RafikiNeural, lg-UG-Free]
+          enum: [en-female, en-male, lg-female, lg-male, sw-female, sw-male]
         addMusic:
           type: boolean
       required: [mediaUrl, text, voice, addMusic]

@@ -10,9 +10,10 @@ export type VideoVoiceoverInputVoice = typeof VideoVoiceoverInputVoice[keyof typ
 
 
 export const VideoVoiceoverInputVoice = {
-  'en-KE-AsiliaNeural': 'en-KE-AsiliaNeural',
-  'en-KE-ChilembaNeural': 'en-KE-ChilembaNeural',
-  'sw-KE-ZuriNeural': 'sw-KE-ZuriNeural',
-  'sw-KE-RafikiNeural': 'sw-KE-RafikiNeural',
-  'lg-UG-Free': 'lg-UG-Free',
+  'en-female': 'en-female',
+  'en-male': 'en-male',
+  'lg-female': 'lg-female',
+  'lg-male': 'lg-male',
+  'sw-female': 'sw-female',
+  'sw-male': 'sw-male',
 } as const;

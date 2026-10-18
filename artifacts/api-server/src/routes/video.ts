@@ -24,7 +24,7 @@ const privateMediaPrefix = (userId: string) => `/api/storage/objects/uploads/${u
 const voiceoverSchema = z.object({
   mediaUrl: z.string().min(1),
   text: z.string().trim().min(1).max(3000),
-  voice: z.enum(["en-KE-AsiliaNeural", "en-KE-ChilembaNeural", "sw-KE-ZuriNeural", "sw-KE-RafikiNeural", "lg-UG-Free"]),
+  voice: z.enum(["en-female", "en-male", "lg-female", "lg-male", "sw-female", "sw-male"]),
   addMusic: z.boolean().default(false),
 });
 const cutSchema = z.object({
@@ -132,12 +132,20 @@ router.post("/video/voiceover", async (req, res): Promise<void> => {
   if (!authUser) return;
   const parsed = voiceoverSchema.safeParse(req.body);
   if (!parsed.success) {
-    res.status(400).json({ error: "Provide a private video, narration, a supported English or Swahili voice, and a music preference." });
+    res.status(400).json({ error: "Provide a private video, narration, a supported voice, and a music preference." });
     return;
   }
   try {
     const source = await downloadOwnedVideo(authUser.id, parsed.data.mediaUrl);
-    const edgeVoice = parsed.data.voice === "lg-UG-Free" ? "en-KE-AsiliaNeural" : parsed.data.voice;
+    const edgeVoiceByChoice = {
+      "en-female": "en-KE-AsiliaNeural",
+      "en-male": "en-KE-ChilembaNeural",
+      "lg-female": "en-KE-AsiliaNeural",
+      "lg-male": "en-KE-ChilembaNeural",
+      "sw-female": "sw-KE-ZuriNeural",
+      "sw-male": "sw-KE-RafikiNeural",
+    } as const;
+    const edgeVoice = edgeVoiceByChoice[parsed.data.voice];
     const audio = await generateEdgeTtsAudio(parsed.data.text, edgeVoice);
     const durationSeconds = await getVideoDurationSeconds(source.bytes);
     const output = await renderVoiceoverVideo(source.bytes, audio, parsed.data.addMusic);

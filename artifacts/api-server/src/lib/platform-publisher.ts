@@ -392,8 +392,12 @@ export async function publishToPlatform(input: PublishInput): Promise<PlatformPu
     if (!token) throw new Error(`${platform} has no usable access token. Reconnect this account to publish.`);
     let mediaReadUrl: string | null = null;
     if (post.mediaUrl && !post.mediaUrl.startsWith("data:")) {
-      const { createTemporaryMediaReadUrl } = await import("./app-storage");
-      mediaReadUrl = await createTemporaryMediaReadUrl(post.userId, post.mediaUrl);
+      if (post.mediaUrl.startsWith("https://res.cloudinary.com/")) {
+        mediaReadUrl = post.mediaUrl;
+      } else {
+        const { createTemporaryMediaReadUrl } = await import("./app-storage");
+        mediaReadUrl = await createTemporaryMediaReadUrl(post.userId, post.mediaUrl);
+      }
     }
 
     let externalId: string | null;

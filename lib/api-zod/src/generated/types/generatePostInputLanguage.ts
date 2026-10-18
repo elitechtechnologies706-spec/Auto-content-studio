@@ -12,4 +12,5 @@ export type GeneratePostInputLanguage = typeof GeneratePostInputLanguage[keyof t
 export const GeneratePostInputLanguage = {
   en: 'en',
   lg: 'lg',
+  sw: 'sw',
 } as const;

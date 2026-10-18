@@ -16,6 +16,8 @@ import { publishToPlatform } from "./platform-publisher";
 import { selectPostPlatforms } from "./platforms";
 import { selectPublishAccounts } from "./social-account-selection";
 import { removeWhatsAppContactDetails } from "./whatsapp-copy";
+import { fetchPlatformInsights } from "./platform-insights";
+import { accountWithUsableToken } from "./social-account-tokens";
 
 const KAMPALA_TIME_ZONE = "Africa/Kampala";
 const DAILY_SLOTS = [9, 13, 18] as const;
@@ -108,6 +110,72 @@ export async function scheduleApprovedPost(
       userId,
       action: "post_scheduled",
       message: `“${scheduled.title}” is scheduled for ${scheduledAt.toISOString()}.`,
+    });
+    return scheduled;
+  });
+}
+
+export async function schedulePostAt(
+  postId: string,
+  userId: string,
+  scheduledAt: Date,
+): Promise<ContentPiece | null> {
+  const now = new Date();
+  if (!Number.isFinite(scheduledAt.getTime()) || scheduledAt <= now) {
+    throw new Error("Choose a future date and time.");
+  }
+  if (scheduledAt.getTime() > now.getTime() + 366 * 24 * 60 * 60_000) {
+    throw new Error("Posts can be scheduled up to one year ahead.");
+  }
+  return db.transaction(async (tx) => {
+    const [current] = await tx.select().from(contentPiecesTable)
+      .where(and(eq(contentPiecesTable.id, postId), eq(contentPiecesTable.userId, userId)))
+      .for("update")
+      .limit(1);
+    if (!current) return null;
+    if (["PUBLISHED", "REJECTED", "FAILED"].includes(current.status)) {
+      throw new Error("Only a draft or approved post can be scheduled.");
+    }
+    if (current.qualityStatus === "BLOCKED") {
+      throw new Error("This post is blocked by the quality check. Edit it before scheduling.");
+    }
+    const [processing] = await tx.select({ id: publishJobsTable.id })
+      .from(publishJobsTable)
+      .where(and(
+        eq(publishJobsTable.userId, userId),
+        eq(publishJobsTable.contentPieceId, postId),
+        eq(publishJobsTable.status, "processing"),
+      ))
+      .limit(1);
+    if (processing) throw new Error("This post is already being published.");
+
+    await tx.update(publishJobsTable)
+      .set({
+        status: "cancelled",
+        errorMessage: "Rescheduled by the account owner.",
+        updatedAt: now,
+      })
+      .where(and(
+        eq(publishJobsTable.userId, userId),
+        eq(publishJobsTable.contentPieceId, postId),
+        eq(publishJobsTable.status, "queued"),
+      ));
+
+    const [scheduled] = await tx.update(contentPiecesTable)
+      .set({ status: "SCHEDULED", scheduledAt, updatedAt: now })
+      .where(and(eq(contentPiecesTable.id, postId), eq(contentPiecesTable.userId, userId)))
+      .returning();
+    if (!scheduled) return null;
+    await tx.insert(publishJobsTable).values({
+      userId,
+      contentPieceId: postId,
+      status: "queued",
+      scheduledAt,
+    });
+    await tx.insert(activityLogsTable).values({
+      userId,
+      action: "post_scheduled",
+      message: `“${scheduled.title}” was scheduled for ${scheduledAt.toISOString()}.`,
     });
     return scheduled;
   });
@@ -425,6 +493,46 @@ export async function processDuePublishJobs(now = new Date()): Promise<void> {
             : `“${post.title}” could not be sent to any platform.`,
         });
       });
+
+      if (published) {
+        for (const attempt of attempts.filter((item) => item.success && item.source === "platform_api" && item.socialAccountId && item.externalId && item.platform)) {
+          const account = publishAccounts.find((item) => item.id === attempt.socialAccountId);
+          if (!account) continue;
+          try {
+            const usableAccount = await accountWithUsableToken(account);
+            const accessToken = usableAccount.accessToken?.trim();
+            if (!accessToken) continue;
+            const insights = await fetchPlatformInsights({
+              platform: attempt.platform!,
+              externalPostId: attempt.externalId!,
+              accessToken,
+            });
+            await db.update(analyticsTable)
+              .set({
+                reach: insights.reach ?? 0,
+                views: insights.views ?? 0,
+                likes: insights.likes ?? 0,
+                comments: insights.comments ?? 0,
+                unsupportedMetrics: insights.unsupportedMetrics,
+                insightsStatus: "refreshed",
+                insightsNote: null,
+                metricsCheckedAt: new Date(),
+                metricsRefreshedAt: new Date(),
+              })
+              .where(and(
+                eq(analyticsTable.userId, job.userId),
+                eq(analyticsTable.contentPieceId, post.id),
+                eq(analyticsTable.socialAccountId, account.id),
+                eq(analyticsTable.externalPostId, attempt.externalId!),
+              ));
+          } catch (error) {
+            logger.warn(
+              { err: error, userId: job.userId, postId: post.id, platform: attempt.platform },
+              "Published content, but immediate platform insights were unavailable",
+            );
+          }
+        }
+      }
 
       if (published) {
         try {

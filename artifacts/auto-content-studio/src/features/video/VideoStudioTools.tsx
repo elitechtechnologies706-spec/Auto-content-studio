@@ -12,11 +12,12 @@ import {
 
 const request = { credentials: "include" as RequestCredentials };
 const VOICES = [
-  { id: "en-KE-AsiliaNeural", label: "English · Kenya · female" },
-  { id: "en-KE-ChilembaNeural", label: "English · Kenya · male" },
-  { id: "sw-KE-ZuriNeural", label: "Swahili · Kenya · female" },
-  { id: "sw-KE-RafikiNeural", label: "Swahili · Kenya · male" },
-  { id: "lg-UG-Free", label: "Luganda script · free reader (non-native pronunciation)" },
+  { id: "en-female", label: "English - Female" },
+  { id: "en-male", label: "English - Male" },
+  { id: "lg-female", label: "Luganda - Female" },
+  { id: "lg-male", label: "Luganda - Male" },
+  { id: "sw-female", label: "Swahili - Female" },
+  { id: "sw-male", label: "Swahili - Male" },
 ] as const;
 
 function mutationError(error: unknown) {
@@ -36,10 +37,10 @@ export function VideoStudioTools({
   mediaUrl?: string | null;
   mediaType?: string | null;
   defaultText?: string;
-  language?: "en" | "lg";
+  language?: "en" | "lg" | "sw";
 }) {
   const queryClient = useQueryClient();
-  const assets = useListMediaAssets({ request, query: { queryKey: getListMediaAssetsQueryKey(), retry: false } });
+  const assets = useListMediaAssets(undefined, { request, query: { queryKey: getListMediaAssetsQueryKey(), retry: false } });
   const voiceover = useCreateVideoVoiceover({
     request,
     mutation: {
@@ -66,7 +67,7 @@ export function VideoStudioTools({
     },
   });
   const [narration, setNarration] = useState("");
-  const [voice, setVoice] = useState<(typeof VOICES)[number]["id"]>("en-KE-AsiliaNeural");
+  const [voice, setVoice] = useState<(typeof VOICES)[number]["id"]>("en-female");
   const [addMusic, setAddMusic] = useState(false);
   const [segmentSeconds, setSegmentSeconds] = useState<15 | 30 | 60>(30);
   const [selectedImages, setSelectedImages] = useState<string[]>([]);
@@ -76,7 +77,7 @@ export function VideoStudioTools({
     if (defaultText.trim()) setNarration(defaultText.trim());
   }, [defaultText]);
   useEffect(() => {
-    setVoice(language === "lg" ? "lg-UG-Free" : "en-KE-AsiliaNeural");
+    setVoice(language === "lg" ? "lg-female" : language === "sw" ? "sw-female" : "en-female");
   }, [language]);
   const imageAssets = (assets.data ?? []).filter((asset: MediaAssetItem) => asset.mediaType.startsWith("image/"));
   const currentVideo = mediaUrl && isPrivateVideo(mediaUrl) && mediaType?.startsWith("video/") ? mediaUrl : "";
@@ -95,8 +96,8 @@ export function VideoStudioTools({
 
     <div className="video-tool-block">
       <h3><WandSparkles size={15} /> Voiceover and original music</h3>
-      <p>English and Swahili voices are native. Luganda uses the same Luganda narration text with a free Kenyan English reader because Edge TTS has no native free Luganda voice. Music is locally generated.</p>
-      {defaultText.trim() && <button type="button" className="btn btn-secondary" onClick={() => setNarration(defaultText.trim())}>Use the generated {language === "lg" ? "Luganda" : "English"} caption as narration</button>}
+      <p>English, Luganda and Swahili voices are available. Luganda uses the English voice fallback when no native Luganda voice is available.</p>
+      {defaultText.trim() && <button type="button" className="btn btn-secondary" onClick={() => setNarration(defaultText.trim())}>Use the generated {language === "lg" ? "Luganda" : language === "sw" ? "Swahili" : "English"} caption as narration</button>}
       <label>Narration <textarea value={narration} maxLength={3000} onChange={(event) => setNarration(event.target.value)} placeholder="Write the narration for this video…" rows={3} /></label>
       <div className="video-tool-controls">
         <label>Voice<select value={voice} onChange={(event) => setVoice(event.target.value as typeof voice)}>{VOICES.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>

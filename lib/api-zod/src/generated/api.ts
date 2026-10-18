@@ -275,9 +275,94 @@ export const UpdateProfileResponse = zod.object({
 export const ListClientsResponseItem = zod.object({
   "id": zod.string().uuid(),
   "name": zod.string(),
+  "niche": zod.string().nullish(),
+  "services": zod.array(zod.string()),
+  "brandBrain": zod.object({
+  "summary": zod.string(),
+  "voice": zod.string(),
+  "audience": zod.string(),
+  "contentPillars": zod.array(zod.string()),
+  "guardrails": zod.array(zod.string())
+}),
   "createdAt": zod.coerce.date()
 })
 export const ListClientsResponse = zod.array(ListClientsResponseItem)
+
+
+/**
+ * @summary Create an owned client and generate its Brand Brain
+ */
+export const createClientBodyNameMin = 2;
+export const createClientBodyNameMax = 120;
+
+export const createClientBodyNicheMin = 2;
+export const createClientBodyNicheMax = 120;
+
+export const createClientBodyServicesItemMin = 2;
+export const createClientBodyServicesItemMax = 120;
+
+export const createClientBodyServicesMax = 12;
+
+
+
+export const CreateClientBody = zod.object({
+  "name": zod.string().min(createClientBodyNameMin).max(createClientBodyNameMax),
+  "niche": zod.string().min(createClientBodyNicheMin).max(createClientBodyNicheMax),
+  "services": zod.array(zod.string().min(createClientBodyServicesItemMin).max(createClientBodyServicesItemMax)).min(1).max(createClientBodyServicesMax)
+})
+
+export const CreateClientResponse = zod.object({
+  "id": zod.string().uuid(),
+  "name": zod.string(),
+  "niche": zod.string().nullish(),
+  "services": zod.array(zod.string()),
+  "brandBrain": zod.object({
+  "summary": zod.string(),
+  "voice": zod.string(),
+  "audience": zod.string(),
+  "contentPillars": zod.array(zod.string()),
+  "guardrails": zod.array(zod.string())
+}),
+  "createdAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Generate seven reviewable drafts for an owned client
+ */
+export const GenerateClientWeekParams = zod.object({
+  "clientId": zod.coerce.string().uuid()
+})
+
+export const GenerateClientWeekResponse = zod.object({
+  "configured": zod.boolean(),
+  "postsCreated": zod.number().int(),
+  "posts": zod.array(zod.object({
+  "id": zod.string().uuid(),
+  "clientId": zod.string().uuid().nullish(),
+  "title": zod.string(),
+  "caption": zod.string().nullable(),
+  "hashtags": zod.array(zod.string()),
+  "platforms": zod.array(zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x'])),
+  "socialAccountIds": zod.array(zod.string().uuid()).nullable(),
+  "publishedPlatforms": zod.array(zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x'])),
+  "ctaText": zod.string().nullable(),
+  "mediaUrl": zod.string().nullable(),
+  "mediaType": zod.string().nullable(),
+  "thumbnailUrl": zod.string().nullable(),
+  "originalMediaUrl": zod.string().nullable(),
+  "aiAnalysis": zod.string().nullable(),
+  "websiteLink": zod.string().nullable(),
+  "qualityScore": zod.number().int().nullable(),
+  "status": zod.enum(['DRAFT', 'AWAITING_APPROVAL', 'APPROVED', 'SCHEDULED', 'PUBLISHED', 'REJECTED', 'FAILED']),
+  "qualityStatus": zod.enum(['READY', 'HUMAN_REVIEW', 'BLOCKED']),
+  "qualityReport": zod.record(zod.string(), zod.unknown()),
+  "whatsappCtaUrl": zod.string().nullable(),
+  "scheduledAt": zod.coerce.date().nullable(),
+  "generationWarning": zod.string().nullish(),
+  "createdAt": zod.coerce.date()
+}))
+})
 
 
 /**
@@ -286,6 +371,15 @@ export const ListClientsResponse = zod.array(ListClientsResponseItem)
 export const InitializeClientsResponseItem = zod.object({
   "id": zod.string().uuid(),
   "name": zod.string(),
+  "niche": zod.string().nullish(),
+  "services": zod.array(zod.string()),
+  "brandBrain": zod.object({
+  "summary": zod.string(),
+  "voice": zod.string(),
+  "audience": zod.string(),
+  "contentPillars": zod.array(zod.string()),
+  "guardrails": zod.array(zod.string())
+}),
   "createdAt": zod.coerce.date()
 })
 export const InitializeClientsResponse = zod.array(InitializeClientsResponseItem)
@@ -484,7 +578,7 @@ export const createVideoVoiceoverBodyTextMax = 3000;
 export const CreateVideoVoiceoverBody = zod.object({
   "mediaUrl": zod.string(),
   "text": zod.string().min(1).max(createVideoVoiceoverBodyTextMax),
-  "voice": zod.enum(['en-KE-AsiliaNeural', 'en-KE-ChilembaNeural', 'sw-KE-ZuriNeural', 'sw-KE-RafikiNeural', 'lg-UG-Free']),
+  "voice": zod.enum(['en-female', 'en-male', 'lg-female', 'lg-male', 'sw-female', 'sw-male']),
   "addMusic": zod.boolean()
 })
 
@@ -861,7 +955,7 @@ export const generatePostBodyThumbnailUrlMax = 12000;
 
 
 export const GeneratePostBody = zod.object({
-  "language": zod.enum(['en', 'lg']).optional(),
+  "language": zod.enum(['en', 'lg', 'sw']).optional(),
   "topic": zod.string().min(generatePostBodyTopicMin).max(generatePostBodyTopicMax).optional(),
   "campaignId": zod.string().uuid().nullish(),
   "clientId": zod.string().uuid().nullish(),
@@ -944,8 +1038,12 @@ export const CompleteMediaUploadResponse = zod.object({
 
 
 /**
- * @summary List the authenticated user's private image and video library
+ * @summary List the authenticated user's image and video library
  */
+export const ListMediaAssetsQueryParams = zod.object({
+  "clientId": zod.coerce.string().uuid().optional()
+})
+
 export const ListMediaAssetsResponseItem = zod.object({
   "id": zod.string().uuid(),
   "mediaUrl": zod.string(),
@@ -1085,6 +1183,104 @@ export const UpdatePostStatusResponse = zod.object({
   "generationWarning": zod.string().nullish(),
   "createdAt": zod.coerce.date()
 })
+
+
+/**
+ * @summary Schedule an owned draft for a specific future time
+ */
+export const SchedulePostAtParams = zod.object({
+  "id": zod.coerce.string().uuid()
+})
+
+export const SchedulePostAtBody = zod.object({
+  "scheduledAt": zod.coerce.date(),
+  "platforms": zod.array(zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x'])).optional(),
+  "socialAccountIds": zod.array(zod.string().uuid()).optional()
+})
+
+export const SchedulePostAtResponse = zod.object({
+  "id": zod.string().uuid(),
+  "clientId": zod.string().uuid().nullish(),
+  "title": zod.string(),
+  "caption": zod.string().nullable(),
+  "hashtags": zod.array(zod.string()),
+  "platforms": zod.array(zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x'])),
+  "socialAccountIds": zod.array(zod.string().uuid()).nullable(),
+  "publishedPlatforms": zod.array(zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x'])),
+  "ctaText": zod.string().nullable(),
+  "mediaUrl": zod.string().nullable(),
+  "mediaType": zod.string().nullable(),
+  "thumbnailUrl": zod.string().nullable(),
+  "originalMediaUrl": zod.string().nullable(),
+  "aiAnalysis": zod.string().nullable(),
+  "websiteLink": zod.string().nullable(),
+  "qualityScore": zod.number().int().nullable(),
+  "status": zod.enum(['DRAFT', 'AWAITING_APPROVAL', 'APPROVED', 'SCHEDULED', 'PUBLISHED', 'REJECTED', 'FAILED']),
+  "qualityStatus": zod.enum(['READY', 'HUMAN_REVIEW', 'BLOCKED']),
+  "qualityReport": zod.record(zod.string(), zod.unknown()),
+  "whatsappCtaUrl": zod.string().nullable(),
+  "scheduledAt": zod.coerce.date().nullable(),
+  "generationWarning": zod.string().nullish(),
+  "createdAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Send a draft to the verified account phone for WhatsApp approval
+ */
+export const SendWhatsAppApprovalParams = zod.object({
+  "id": zod.coerce.string().uuid()
+})
+
+export const SendWhatsAppApprovalResponse = zod.object({
+  "sent": zod.boolean()
+})
+
+
+/**
+ * @summary Immediately process an approved post for its selected platforms
+ */
+export const PublishPostNowParams = zod.object({
+  "id": zod.coerce.string().uuid()
+})
+
+export const PublishPostNowResponse = zod.object({
+  "id": zod.string().uuid(),
+  "clientId": zod.string().uuid().nullish(),
+  "title": zod.string(),
+  "caption": zod.string().nullable(),
+  "hashtags": zod.array(zod.string()),
+  "platforms": zod.array(zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x'])),
+  "socialAccountIds": zod.array(zod.string().uuid()).nullable(),
+  "publishedPlatforms": zod.array(zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x'])),
+  "ctaText": zod.string().nullable(),
+  "mediaUrl": zod.string().nullable(),
+  "mediaType": zod.string().nullable(),
+  "thumbnailUrl": zod.string().nullable(),
+  "originalMediaUrl": zod.string().nullable(),
+  "aiAnalysis": zod.string().nullable(),
+  "websiteLink": zod.string().nullable(),
+  "qualityScore": zod.number().int().nullable(),
+  "status": zod.enum(['DRAFT', 'AWAITING_APPROVAL', 'APPROVED', 'SCHEDULED', 'PUBLISHED', 'REJECTED', 'FAILED']),
+  "qualityStatus": zod.enum(['READY', 'HUMAN_REVIEW', 'BLOCKED']),
+  "qualityReport": zod.record(zod.string(), zod.unknown()),
+  "whatsappCtaUrl": zod.string().nullable(),
+  "scheduledAt": zod.coerce.date().nullable(),
+  "generationWarning": zod.string().nullish(),
+  "createdAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Verify WhatsApp Cloud API webhook subscription
+ */
+export const VerifyWhatsAppWebhookResponse = zod.unknown()
+
+
+/**
+ * @summary Receive signed WhatsApp approval replies
+ */
+export const ReceiveWhatsAppWebhookResponse = zod.unknown()
 
 
 /**

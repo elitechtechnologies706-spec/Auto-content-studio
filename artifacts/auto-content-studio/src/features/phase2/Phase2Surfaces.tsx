@@ -93,8 +93,71 @@ export function useClientScope(initializeIfEmpty = false) {
 }
 
 export function ClientSwitcher() {
+  const queryClient = useQueryClient();
   const { clients, list, selectedClient, selectClient } = useClientScope(true);
-  return <label className="p2-client-switcher">
+  const [showCreate, setShowCreate] = useState(false);
+  const [name, setName] = useState('');
+  const [niche, setNiche] = useState('');
+  const [services, setServices] = useState('');
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [pending, setPending] = useState(false);
+  const [generating, setGenerating] = useState(false);
+
+  const createClient = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setError('');
+    setNotice('');
+    setPending(true);
+    try {
+      const response = await fetch('/api/clients', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          name: name.trim(),
+          niche: niche.trim(),
+          services: services.split(',').map((service) => service.trim()).filter(Boolean),
+        }),
+      });
+      const result = await response.json() as Client & { error?: string };
+      if (!response.ok) throw new Error(result.error || 'Client could not be created.');
+      await queryClient.invalidateQueries();
+      selectClient(result.id);
+      setName('');
+      setNiche('');
+      setServices('');
+      setShowCreate(false);
+      setNotice(`${result.name} is ready. Its Brand Brain has been saved.`);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Client could not be created.');
+    } finally {
+      setPending(false);
+    }
+  };
+
+  const generateWeek = async () => {
+    if (!selectedClient) return;
+    setError('');
+    setNotice('');
+    setGenerating(true);
+    try {
+      const response = await fetch(`/api/clients/${encodeURIComponent(selectedClient.id)}/generate-week`, {
+        method: 'POST',
+        credentials: 'include',
+      });
+      const result = await response.json() as { postsCreated?: number; error?: string };
+      if (!response.ok) throw new Error(result.error || 'Weekly drafts could not be generated.');
+      await queryClient.invalidateQueries();
+      setNotice(`${result.postsCreated ?? 0} draft posts created for ${selectedClient.name}.`);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Weekly drafts could not be generated.');
+    } finally {
+      setGenerating(false);
+    }
+  };
+
+  return <div className="p2-client-switcher">
     <span className="p2-overline">Client workspace</span>
     {list.isLoading ? <span className="p2-select-loading">Loading clients…</span> : list.isError
       ? <span className="p2-select-error">Client list unavailable</span>
@@ -102,7 +165,21 @@ export function ClientSwitcher() {
         {clients.map((client) => <option key={client.id} value={client.id}>{client.name}</option>)}
       </select>
       : <span className="p2-select-loading">{list.isFetching ? 'Setting up workspace…' : 'No client workspaces'}</span>}
-  </label>;
+    <div className="p2-client-actions">
+      {selectedClient && <button type="button" className="p2-button subtle" disabled={generating} onClick={() => void generateWeek()}>
+        <Sparkles size={13} /> {generating ? 'Creating drafts…' : 'Generate 7 posts'}
+      </button>}
+      <button type="button" className="p2-button subtle" onClick={() => { setShowCreate((open) => !open); setError(''); }}>{showCreate ? 'Close' : '+ Add client'}</button>
+    </div>
+    {showCreate && <form className="p2-client-create" onSubmit={(event) => void createClient(event)}>
+      <label>Business name<input required minLength={2} maxLength={120} value={name} onChange={(event) => setName(event.target.value)} /></label>
+      <label>Business niche<input required minLength={2} maxLength={120} value={niche} onChange={(event) => setNiche(event.target.value)} placeholder="e.g. Restaurant" /></label>
+      <label>Services or products<input required value={services} onChange={(event) => setServices(event.target.value)} placeholder="Separate items with commas" /></label>
+      <button type="submit" className="p2-button primary" disabled={pending}>{pending ? 'Saving client…' : 'Save client and create Brand Brain'}</button>
+    </form>}
+    {error && <span className="p2-select-error" role="alert">{error}</span>}
+    {notice && <span className="p2-select-notice" role="status">{notice}</span>}
+  </div>;
 }
 
 export function Phase2NavigationLinks({ mobileOnly = false, isAdmin = false }: { mobileOnly?: boolean; isAdmin?: boolean }) {
@@ -178,6 +255,97 @@ function PostTile({ post, client, actions }: { post: PostItem; client?: Client; 
     <div className="p2-post-meta"><span>{post.platforms.join(' · ') || 'No platform selected'}</span><span>{post.scheduledAt ? formatDate(post.scheduledAt, true) : formatDate(post.createdAt)}</span></div>
     {actions && <div className="p2-post-actions">{actions}</div>}
   </article>;
+}
+
+function nextKampalaMorning() {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Africa/Kampala', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).formatToParts(new Date());
+  const part = (type: string) => Number(parts.find((item) => item.type === type)?.value || 0);
+  const tomorrow = new Date(Date.UTC(part('year'), part('month') - 1, part('day') + 1));
+  return `${tomorrow.getUTCFullYear()}-${String(tomorrow.getUTCMonth() + 1).padStart(2, '0')}-${String(tomorrow.getUTCDate()).padStart(2, '0')}T09:00`;
+}
+
+function SchedulePostControl({ post, onScheduled }: { post: PostItem; onScheduled: () => void }) {
+  const queryClient = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const [scheduledAt, setScheduledAt] = useState(nextKampalaMorning);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setError('');
+    setMessage('');
+    if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(scheduledAt)) {
+      setError('Choose a valid Kampala date and time.');
+      return;
+    }
+    const date = new Date(`${scheduledAt}:00+03:00`);
+    if (!Number.isFinite(date.getTime()) || date <= new Date()) {
+      setError('Choose a future Kampala time.');
+      return;
+    }
+    setPending(true);
+    try {
+      const response = await fetch(`/api/posts/${encodeURIComponent(post.id)}/schedule`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ scheduledAt: date.toISOString(), platforms: post.platforms }),
+      });
+      const result = await response.json() as { error?: string };
+      if (!response.ok) throw new Error(result.error || 'The post could not be scheduled.');
+      setMessage(`Scheduled for ${date.toLocaleString('en-UG', { timeZone: 'Africa/Kampala', dateStyle: 'medium', timeStyle: 'short' })} EAT.`);
+      setOpen(false);
+      await queryClient.invalidateQueries();
+      onScheduled();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'The post could not be scheduled.');
+    } finally {
+      setPending(false);
+    }
+  };
+  return <div className="p2-schedule-control">
+    <button type="button" className="p2-button secondary" onClick={() => { setOpen((value) => !value); setError(''); }}>{open ? 'Cancel schedule' : post.status === 'SCHEDULED' ? 'Reschedule' : 'Schedule'}</button>
+    {open && <form className="p2-schedule-form" onSubmit={(event) => void submit(event)}>
+      <label htmlFor={`schedule-${post.id}`}>Date and time · Kampala (EAT)</label>
+      <input id={`schedule-${post.id}`} type="datetime-local" value={scheduledAt} onChange={(event) => setScheduledAt(event.target.value)} required />
+      <button type="submit" className="p2-button primary" disabled={pending}>{pending ? 'Saving…' : 'Confirm schedule'}</button>
+      {error && <small className="p2-field-error" role="alert">{error}</small>}
+    </form>}
+    {message && <small className="p2-success" role="status">{message}</small>}
+  </div>;
+}
+
+function PublishNowControl({ post, onPublished }: { post: PostItem; onPublished: () => void }) {
+  const [pending, setPending] = useState(false);
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+  const publishNow = async () => {
+    setPending(true);
+    setMessage('');
+    setError('');
+    try {
+      const response = await fetch(`/api/posts/${encodeURIComponent(post.id)}/publish-now`, {
+        method: 'POST',
+        credentials: 'include',
+      });
+      const result = await response.json() as PostItem & { error?: string };
+      if (!response.ok) throw new Error(result.error || 'The post could not be published.');
+      setMessage(result.status === 'PUBLISHED' ? 'Post published.' : result.status === 'FAILED' ? 'Publishing failed. Check the post status.' : 'Publishing has started.');
+      onPublished();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'The post could not be published.');
+    } finally {
+      setPending(false);
+    }
+  };
+  return <div className="p2-publish-now">
+    <button type="button" className="p2-button primary" onClick={() => void publishNow()} disabled={pending}>{pending ? 'Publishing…' : 'Publish now'}</button>
+    {message && <small className="p2-success" role="status">{message}</small>}
+    {error && <small className="p2-field-error" role="alert">{error}</small>}
+  </div>;
 }
 
 function WorkspaceDataState({ scope }: { scope: ReturnType<typeof useClientScope> }) {
@@ -278,7 +446,7 @@ export function Phase2Posts({ mode = 'all' }: { mode?: 'all' | 'queue' | 'approv
   if (scope.list.isLoading || (scope.list.isSuccess && !scope.clients.length)) return <PageFrame title={modeConfig.title} intro={modeConfig.intro}><WorkspaceDataState scope={scope} /></PageFrame>;
   return <PageFrame title={modeConfig.title} intro={modeConfig.intro} action={<ClientBadge name={scope.selectedClient?.name || ''} />}>
     {posts.isLoading ? <LoadingBlock /> : posts.isError ? <ErrorBlock text="Posts could not be loaded for this client." retry={() => void posts.refetch()} />
-      : filtered.length ? <div className="p2-post-grid">{filtered.map((post) => <PostTile key={post.id} post={post} client={scope.selectedClient} actions={mode === 'approvals' ? <Link className="p2-button secondary" href="/approvals">Review actions <ArrowRight size={13} /></Link> : undefined} />)}</div>
+      : filtered.length ? <div className="p2-post-grid">{filtered.map((post) => <PostTile key={post.id} post={post} client={scope.selectedClient} actions={<>{mode === 'approvals' && <Link className="p2-button secondary" href="/approvals">Review actions <ArrowRight size={13} /></Link>}{['DRAFT', 'REVIEW', 'APPROVED', 'SCHEDULED'].includes(post.status) && <SchedulePostControl post={post} onScheduled={() => void posts.refetch()} />}{['APPROVED', 'SCHEDULED'].includes(post.status) && <PublishNowControl post={post} onPublished={() => void posts.refetch()} />}</>} />)}</div>
         : <EmptyBlock title={mode === 'approvals' ? 'Nothing waiting for your review' : mode === 'queue' ? 'Queue is clear' : 'No posts for this client'} detail={mode === 'all' ? 'Create a post for this client to begin.' : 'When client posts enter this stage, they will appear here.'} link="/create" />}
   </PageFrame>;
 }
@@ -306,9 +474,9 @@ export function Phase2Calendar() {
     start.setUTCDate(start.getUTCDate() - ((start.getUTCDay() + 6) % 7));
     return Array.from({ length: 7 }, (_, index) => { const date = new Date(start); date.setUTCDate(start.getUTCDate() + index); return date; });
   }, [weekOffset]);
-  const scheduled = (posts.data || []).filter((post) => post.scheduledAt && !Number.isNaN(new Date(post.scheduledAt).getTime())).sort((a, b) => new Date(a.scheduledAt || '').getTime() - new Date(b.scheduledAt || '').getTime());
-  const scheduledByDate = (day: Date) => scheduled.filter((post) => {
-    const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Kampala', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date(post.scheduledAt || ''));
+  const calendarPosts = (posts.data || []).filter((post) => !Number.isNaN(new Date(post.scheduledAt || post.createdAt).getTime()));
+  const postsByDate = (day: Date) => calendarPosts.filter((post) => {
+    const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Kampala', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date(post.scheduledAt || post.createdAt));
     const key = parts.filter((part) => ['year','month','day'].includes(part.type)).map((part) => part.value).join('-');
     const dayKey = `${day.getUTCFullYear()}-${String(day.getUTCMonth() + 1).padStart(2, '0')}-${String(day.getUTCDate()).padStart(2, '0')}`;
     return key === dayKey;
@@ -317,20 +485,20 @@ export function Phase2Calendar() {
   return <PageFrame title="Calendar" intro={`Scheduled content for ${scope.selectedClient?.name || 'this client'} · Africa/Kampala`} action={<ClientBadge name={scope.selectedClient?.name || ''} />}>
     <div className="p2-calendar-toolbar"><div><span className="p2-overline">WEEK OF</span><strong>{week[0].toLocaleDateString('en-UG', { timeZone: 'Africa/Kampala', month: 'long', day: 'numeric' })}</strong></div><div className="p2-toolbar-actions"><button className="p2-button subtle" onClick={() => setWeekOffset((value) => value - 1)}>Previous</button><button className="p2-button subtle" onClick={() => setWeekOffset(0)}>Today</button><button className="p2-button subtle" onClick={() => setWeekOffset((value) => value + 1)}>Next</button></div></div>
     {posts.isLoading ? <LoadingBlock /> : posts.isError ? <ErrorBlock text="Calendar posts could not be loaded." retry={() => void posts.refetch()} />
-      : !scheduled.length ? <EmptyBlock title="Nothing scheduled yet" detail="Approved scheduled posts will appear here using their saved local-time date." link="/create" />
+       : !calendarPosts.length ? <EmptyBlock title="Nothing on this week's calendar" detail="Drafts, scheduled posts, published posts, and failures appear here by their saved date." link="/create" />
         : <div className="p2-calendar">
           {week.map((day) => {
-            const dayPosts = scheduledByDate(day);
+             const dayPosts = postsByDate(day);
             return <section className="p2-day" key={day.toISOString()}><header><span>{day.toLocaleDateString('en-UG', { timeZone: 'Africa/Kampala', weekday: 'short' })}</span><strong>{day.toLocaleDateString('en-UG', { timeZone: 'Africa/Kampala', day: '2-digit' })}</strong></header>
               {[['09:00', 9], ['13:00', 13], ['18:00', 18]].map(([slot, hour]) => {
-                const items = dayPosts.filter((post) => Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Kampala', hour: '2-digit', hourCycle: 'h23' }).format(new Date(post.scheduledAt || ''))) === hour);
-                return <div className="p2-slot" key={String(slot)}><span>{slot}</span>{items.length ? items.map((item) => <Link key={item.id} href="/posts" className="p2-slot-post"><strong>{item.title}</strong><small>{item.platforms.join(' · ')}</small></Link>) : <span className="p2-slot-open">Available</span>}</div>;
+                 const items = dayPosts.filter((post) => post.scheduledAt && Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Kampala', hour: '2-digit', hourCycle: 'h23' }).format(new Date(post.scheduledAt))) === hour);
+                 return <div className="p2-slot" key={String(slot)}><span>{slot}</span>{items.length ? items.map((item) => <Link key={item.id} href="/posts" className="p2-slot-post"><strong>{item.title}</strong><small>{item.status} · {item.platforms.join(' · ')}</small></Link>) : <span className="p2-slot-open">Available</span>}</div>;
               })}
-              {dayPosts.filter((post) => ![9,13,18].includes(Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Kampala', hour: '2-digit', hourCycle: 'h23' }).format(new Date(post.scheduledAt || ''))))).map((post) => <Link className="p2-unslotted" href="/posts" key={post.id}><strong>{formatDate(post.scheduledAt, true)}</strong> {post.title}</Link>)}
+               {dayPosts.filter((post) => !post.scheduledAt || ![9,13,18].includes(Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Kampala', hour: '2-digit', hourCycle: 'h23' }).format(new Date(post.scheduledAt))))).map((post) => <Link className="p2-unslotted" href="/posts" key={post.id}><StatusPill status={post.status} /> <strong>{formatDate(post.scheduledAt || post.createdAt, true)}</strong> {post.title}</Link>)}
             </section>;
           })}
         </div>}
-    <p className="p2-calendar-note"><Clock3 size={14} /> Schedule times are read from saved posts. Manual scheduling is not available here.</p>
+    <p className="p2-calendar-note"><Clock3 size={14} /> Use Schedule on a draft to choose a date and time. All dates are shown in Africa/Kampala (EAT).</p>
   </PageFrame>;
 }
 
@@ -348,6 +516,7 @@ function ApprovalCard({ post, client, accounts, onRefresh }: { post: PostItem; c
   const [accountSelectionChanged, setAccountSelectionChanged] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const [whatsappSending, setWhatsappSending] = useState(false);
   const invalidate = () => {
     void queryClient.invalidateQueries({ queryKey: getListClientPostsQueryKey(post.clientId || '') });
     void queryClient.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey({ clientId: post.clientId || '' }) });
@@ -372,12 +541,32 @@ function ApprovalCard({ post, client, accounts, onRefresh }: { post: PostItem; c
       onError: () => setError('Caption could not be saved. Try again.'),
     });
   };
+  const sendWhatsAppApproval = async () => {
+    setError('');
+    setMessage('');
+    setWhatsappSending(true);
+    try {
+      const response = await fetch(`/api/posts/${encodeURIComponent(post.id)}/whatsapp-approval`, {
+        method: 'POST',
+        credentials: 'include',
+      });
+      const result = await response.json() as { error?: string };
+      if (!response.ok) throw new Error(result.error || 'WhatsApp approval could not be sent.');
+      setMessage('Approval request sent by WhatsApp.');
+      invalidate();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'WhatsApp approval could not be sent.');
+    } finally {
+      setWhatsappSending(false);
+    }
+  };
   const changeRequest = typeof post.qualityReport.changeRequest === 'string' ? post.qualityReport.changeRequest : '';
   return <article className="p2-approval-card"><PostTile post={post} client={client} />
     {changeRequest && <p className="p2-change-request"><strong>Requested changes:</strong> {changeRequest}</p>}
     <div className="p2-approval-controls">
       <div className="p2-approval-actions">
         <button className="p2-button secondary" onClick={() => { setCaption(post.caption || ''); setEditOpen(true); }}><FileText size={14} /> Edit</button>
+        <button className="p2-button secondary" onClick={() => void sendWhatsAppApproval()} disabled={whatsappSending}><Send size={14} /> {whatsappSending ? 'Sending…' : 'WhatsApp approval'}</button>
         <button className="p2-button primary" onClick={() => setDestinationsOpen((value) => !value)} disabled={updateStatus.isPending}><Check size={14} /> Approve</button>
         <button className="p2-button danger" onClick={() => performStatus('REJECTED')} disabled={updateStatus.isPending}><X size={14} /> Reject</button>
       </div>

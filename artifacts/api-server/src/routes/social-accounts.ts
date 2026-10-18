@@ -28,6 +28,8 @@ import { getSocialAccountExpiryInfo } from "../lib/social-account-expiry";
 import {
   completeSocialOAuth,
   socialOAuthFailureRedirect,
+  socialOAuthFlowPlatform,
+  clearSocialOAuthFlowCookie,
   missingSocialOAuthCredentials,
   socialPlatform,
   startSocialOAuth,
@@ -97,6 +99,28 @@ router.get("/social-accounts/oauth/callback/:platform", async (req, res): Promis
     return;
   }
   if (typeof req.query.error === "string") {
+    res.redirect(socialOAuthFailureRedirect(platform, "permission_denied"));
+    return;
+  }
+  try {
+    const destination = await completeSocialOAuth(req, res, platform);
+    res.redirect(destination);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "connection_failed";
+    req.log.warn({ platform, reason: message.slice(0, 120) }, "Social account connection failed");
+    res.redirect(socialOAuthFailureRedirect(platform, message));
+  }
+});
+
+router.get("/auth/callback", async (req, res): Promise<void> => {
+  const platform = socialOAuthFlowPlatform(req);
+  if (!platform) {
+    clearSocialOAuthFlowCookie(res);
+    res.status(400).send("The social account connection request expired. Start the connection again.");
+    return;
+  }
+  if (typeof req.query.error === "string") {
+    clearSocialOAuthFlowCookie(res);
     res.redirect(socialOAuthFailureRedirect(platform, "permission_denied"));
     return;
   }
