@@ -10,8 +10,8 @@ export type CloudinaryConfig = {
 
 export function getCloudinaryConfig(): CloudinaryConfig | null {
   const cloudName = process.env.CLOUDINARY_CLOUD_NAME?.trim();
-  const apiKey = process.env.CLOUDINARY_API_KEY?.trim();
-  const apiSecret = process.env.CLOUDINARY_API_SECRET?.trim();
+  const apiKey = (process.env.CLOUDINARY_API_KEY || process.env.CLOUDINARY_CLOUD_KEY)?.trim();
+  const apiSecret = (process.env.CLOUDINARY_API_SECRET || process.env.CLOUDINARY_CLOUD_SECRET)?.trim();
   return cloudName && apiKey && apiSecret ? { cloudName, apiKey, apiSecret } : null;
 }
 
