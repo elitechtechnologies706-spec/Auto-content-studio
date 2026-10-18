@@ -114,11 +114,13 @@ async function buildAll() {
     banner: {
       js: `import { createRequire as __bannerCrReq } from 'node:module';
 import __bannerPath from 'node:path';
-import __bannerUrl from 'node:url';
 
-globalThis.require = __bannerCrReq(import.meta.url);
-globalThis.__filename = __bannerUrl.fileURLToPath(import.meta.url);
-globalThis.__dirname = __bannerPath.dirname(globalThis.__filename);
+const __bannerFilename = process.argv[1] && __bannerPath.isAbsolute(process.argv[1])
+  ? process.argv[1]
+  : __bannerPath.join(process.cwd(), 'netlify-runtime.mjs');
+globalThis.require = __bannerCrReq(__bannerFilename);
+globalThis.__filename = __bannerFilename;
+globalThis.__dirname = __bannerPath.dirname(__bannerFilename);
     `,
     },
   });
