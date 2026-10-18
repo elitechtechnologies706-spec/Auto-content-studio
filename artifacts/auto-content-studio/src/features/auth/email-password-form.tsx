@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useLocation } from "wouter";
 import { ArrowRight, Eye, EyeOff } from "lucide-react";
 import { AUTH_SESSION_QUERY_KEY } from "@/lib/auth-session";
-import { requireSupabase } from "@/lib/supabase";
+import { requireSupabase, setRememberMePreference } from "@/lib/supabase";
 
 function getErrorMessage(error: unknown, fallback: string): string {
   if (error && typeof error === "object") {
@@ -15,13 +15,20 @@ function getErrorMessage(error: unknown, fallback: string): string {
 
 export function EmailPasswordForm({
   mode,
+  rememberMe: controlledRememberMe,
+  onRememberMeChange,
 }: {
   mode: "signup" | "login";
+  rememberMe?: boolean;
+  onRememberMeChange?: (remember: boolean) => void;
 }) {
   const [, setLocation] = useLocation();
   const queryClient = useQueryClient();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [localRememberMe, setLocalRememberMe] = useState(false);
+  const rememberMe = controlledRememberMe ?? localRememberMe;
+  const setRememberMe = onRememberMeChange ?? setLocalRememberMe;
   const [showPassword, setShowPassword] = useState(false);
   const [formError, setFormError] = useState("");
   const [confirmationRequired, setConfirmationRequired] = useState(false);
@@ -36,6 +43,7 @@ export function EmailPasswordForm({
     try {
       const client = requireSupabase();
       const credentials = { email: email.trim().toLowerCase(), password };
+      setRememberMePreference(loginMode && rememberMe);
 
       if (loginMode) {
         const { data, error } =
@@ -80,7 +88,7 @@ export function EmailPasswordForm({
       <h2>{loginMode ? "Welcome back" : "Create your account"}</h2>
       <p>
         {loginMode
-          ? "Sign in with the email and password you created."
+          ? "Please sign in to continue. Use the email and password you created."
           : "Use your email address and choose a password for your account."}
       </p>
       {formError && (
@@ -138,6 +146,17 @@ export function EmailPasswordForm({
             {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
           </button>
         </div>
+        {loginMode && !onRememberMeChange && (
+          <label className="remember-me-option">
+            <input
+              type="checkbox"
+              checked={rememberMe}
+              onChange={(event) => setRememberMe(event.target.checked)}
+              data-testid="checkbox-remember-me"
+            />
+            <span>Remember me for 7 days</span>
+          </label>
+        )}
         {!loginMode && (
           <p className="field-help password-help">
             Use at least 8 characters. Your password is managed securely by

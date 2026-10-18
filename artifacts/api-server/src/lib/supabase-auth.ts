@@ -179,6 +179,22 @@ export async function requireAuthenticatedUser(
   return null;
 }
 
+export async function isDemoAccountRequest(request: Request): Promise<boolean> {
+  const authorization = request.get("authorization");
+  const bearerToken = authorization?.match(/^Bearer\s+(\S+)$/i)?.[1];
+  const cookies = request.signedCookies as Record<string, unknown> | undefined;
+  const accessToken =
+    bearerToken ??
+    (typeof cookies?.[ACCESS_COOKIE] === "string"
+      ? cookies[ACCESS_COOKIE]
+      : undefined);
+  if (typeof accessToken !== "string") return false;
+  const settings = config();
+  if (!settings) return false;
+  const user = await fetchSupabaseUser(settings, accessToken);
+  return user?.email?.trim().toLowerCase() === "demo@autocontentstudio.site";
+}
+
 function applyAdminWorkspaceScope(
   request: Request,
   response: Response,

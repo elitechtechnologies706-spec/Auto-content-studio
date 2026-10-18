@@ -3,18 +3,26 @@ import pg from "pg";
 import * as schema from "./schema";
 
 const { Pool } = pg;
+const configuredDatabaseUrl =
+  process.env.SUPABASE_DB_URL || process.env.DATABASE_URL;
 
-if (!process.env.SUPABASE_DB_URL) {
-  throw new Error(
-    "SUPABASE_DB_URL must be set to connect to the configured Supabase database.",
-  );
+let poolOptions: ConstructorParameters<typeof Pool>[0];
+if (configuredDatabaseUrl) {
+  const databaseUrl = new URL(configuredDatabaseUrl);
+  databaseUrl.searchParams.set("sslmode", "require");
+  databaseUrl.searchParams.set("uselibpqcompat", "true");
+  poolOptions = { connectionString: databaseUrl.toString() };
+} else {
+  // Keep the serverless app bootable when database secrets have not been set.
+  // Database-backed endpoints will fail explicitly until a database is configured.
+  poolOptions = {
+    host: "127.0.0.1",
+    port: 1,
+    connectionTimeoutMillis: 1000,
+  };
 }
 
-const databaseUrl = new URL(process.env.SUPABASE_DB_URL);
-databaseUrl.searchParams.set("sslmode", "require");
-databaseUrl.searchParams.set("uselibpqcompat", "true");
-
-export const pool = new Pool({ connectionString: databaseUrl.toString() });
+export const pool = new Pool(poolOptions);
 export const db = drizzle(pool, { schema });
 
 export * from "./schema";

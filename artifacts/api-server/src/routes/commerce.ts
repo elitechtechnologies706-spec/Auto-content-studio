@@ -17,9 +17,9 @@ import { requireAuthenticatedUser } from "../lib/supabase-auth";
 
 const router: IRouter = Router();
 const PLAN_OPTIONS = {
-  STARTER: { name: "Basic", amountUsdCents: 2500, monthlyPostLimit: 15, unlimited: false },
-  GROWTH: { name: "Gold", amountUsdCents: 4900, monthlyPostLimit: 30, unlimited: false },
-  PRO: { name: "Platinum", amountUsdCents: 8900, monthlyPostLimit: 30, unlimited: true },
+  STARTER: { name: "Basic", amountUsdCents: 8200, monthlyPostLimit: 15, unlimited: false },
+  GROWTH: { name: "Gold", amountUsdCents: 19100, monthlyPostLimit: 30, unlimited: false },
+  PRO: { name: "Platinum", amountUsdCents: 54600, monthlyPostLimit: 30, unlimited: true },
 } as const;
 const checkoutSchema = z.object({ plan: z.enum(["STARTER", "GROWTH", "PRO"]) });
 const claimSchema = z.object({ code: z.string().trim().min(4).max(40) });

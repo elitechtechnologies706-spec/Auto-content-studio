@@ -7,6 +7,8 @@ import {
 } from "@workspace/api-client-react";
 import type { MediaAssetItem } from "@workspace/api-client-react";
 import { useClientScope } from "../phase2/Phase2Surfaces";
+import { optimizeImageForUpload } from "@/lib/media-optimization";
+import { PrivateMediaImage } from "@/components/private-media";
 import "./media-library.css";
 
 const cookieRequest = { credentials: "include" as RequestCredentials };
@@ -107,18 +109,18 @@ export function MediaLibraryPanel({
         failures.push(`${file.name}: unsupported file type`);
         continue;
       }
-      if (file.size > MAX_MEDIA_BYTES) {
-        failures.push(`${file.name}: larger than 100 MB`);
-        continue;
-      }
-
       try {
         if (!selectedClientId) throw new Error("Choose a client workspace before uploading media.");
+        const uploadFile = await optimizeImageForUpload(file);
+        if (uploadFile.size > MAX_MEDIA_BYTES) {
+          failures.push(`${file.name}: larger than 100 MB after image optimization`);
+          continue;
+        }
         const signatureResponse = await fetch("/api/media-assets/cloudinary/signature", {
           method: "POST",
           credentials: "include",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ clientId: selectedClientId, mediaType: file.type }),
+          body: JSON.stringify({ clientId: selectedClientId, mediaType: uploadFile.type }),
         });
         const signed = await signatureResponse.json() as {
           error?: string;
@@ -135,7 +137,7 @@ export function MediaLibraryPanel({
           throw new Error(signed.error || "Cloudinary upload could not be prepared.");
         }
         const form = new FormData();
-        form.append("file", file);
+        form.append("file", uploadFile, uploadFile.name);
         form.append("api_key", signed.apiKey);
         form.append("timestamp", String(signed.timestamp));
         form.append("signature", signed.signature);
@@ -161,7 +163,7 @@ export function MediaLibraryPanel({
           body: JSON.stringify({
             clientId: selectedClientId,
             publicId: signed.publicId,
-            mediaType: file.type,
+            mediaType: uploadFile.type,
             businessPhoto: businessOnly,
           }),
         });
@@ -253,9 +255,9 @@ export function MediaLibraryPanel({
             <article className="media-library-item" key={asset.id}>
               <div className="media-library-preview">
                 {asset.thumbnailUrl ? (
-                  <img src={asset.thumbnailUrl} alt="" loading="lazy" />
+                  <PrivateMediaImage src={asset.thumbnailUrl} alt="Uploaded media thumbnail" />
                 ) : asset.mediaType.startsWith("image/") ? (
-                  <img src={asset.mediaUrl} alt="" loading="lazy" />
+                  <PrivateMediaImage src={asset.mediaUrl} alt="Uploaded image" />
                 ) : (
                   <span className="media-library-video-icon"><FileVideo2 size={21} /></span>
                 )}

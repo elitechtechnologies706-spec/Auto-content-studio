@@ -117,7 +117,9 @@ export function createCloudinaryDeliveryUrl(input: {
   });
   const isThumbnail = input.variant === "thumbnail";
   const transformation = !isThumbnail
-    ? undefined
+    ? input.resourceType === "video"
+      ? [{ width: 1280, height: 720, crop: "limit", quality: "auto", fetch_format: "auto" }]
+      : [{ width: 800, crop: "limit", quality: "auto", fetch_format: "auto" }]
     : input.resourceType === "video"
       ? [{ start_offset: 0, width: 480, crop: "scale", fetch_format: "jpg" }]
       : [{ width: 480, height: 480, crop: "limit", quality: "auto" }];

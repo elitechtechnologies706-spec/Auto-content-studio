@@ -1,0 +1,39 @@
+FIX THEME + BROKEN VIDEO/IMAGE - Make theme global and fix media:
+
+=== 1. GLOBAL LIGHT/DARK MODE - MUST APPLY TO ALL PAGES ===
+- Login page, Landing page, Dashboard, Content, Settings, Admin - ALL must use same theme system.
+- Default theme = LIGHT (white background like your Dashboard screenshot) for login and all pages.
+- Add ThemeContext: store theme in localStorage key "theme" = "light" | "dark"
+- Add toggle button in header: Sun/Moon icon. Also add toggle inside Profile bottom sheet.
+- When user toggles: 
+    - Add/remove class "dark" on <html> documentElement
+    - Save to localStorage
+    - Update ALL pages instantly without reload (use context, not per-page state)
+    - Landing page must also change: when light, background white, text black; when dark, background #0a0a0a, text white
+- Use Tailwind dark: classes everywhere: bg-white dark:bg-zinc-900, text-black dark:text-white, border-gray-200 dark:border-zinc-800
+- On first load: if no theme saved, use light. Don't force dark.
+
+=== 2. FIX BROKEN VIDEO - Black box 0:00 ===
+- In Dashboard/Posts, video is not loading. Check:
+    - Video URL from Supabase Storage is broken or expired. Use getPublicUrl correctly, ensure bucket is PUBLIC.
+    - Add poster attribute: <video poster={thumbnail} preload="metadata">
+    - Add controls, playsInline, muted initially.
+    - If video fails to load (onError), show fallback: image thumbnail + play icon + message "Tap to retry" and retry button.
+    - Use <video src={url} onError> with fallback to <img>
+    - Ensure file types: mp4, webm supported. Compress to <10MB.
+    - Show loading spinner while video loads, not black empty box.
+
+=== 3. FIX BROKEN IMAGE - "Uploaded image" with no photo ===
+- Image URL is null/invalid. Check:
+    - When user uploads, save actual public URL to database column media_url. Right now it's saving text "Uploaded image" as title, not URL.
+    - In card, if media_url exists: show <img src={media_url} className="w-full aspect-video object-cover rounded-xl" />
+    - If media_url is broken/404: show placeholder with icon + "Image not available - re-upload" button
+    - Add loading="lazy" and onError fallback to placeholder image
+    - Ensure Supabase storage bucket "uploads" is public, RLS allows read.
+    - In "Recent posts" list: if post type is image, show image at top of card. If video, show video player. If text, show text preview. Don't show title "Uploaded image" as image.
+
+=== 4. KEEP PREVIOUS FIXES ===
+- Keep Profile hub bottom sheet, bottom nav auto-fit, header fix.
+- Theme toggle must be visible in header AND Profile sheet.
+
+Test: Toggle dark mode on Dashboard -> landing, login, settings all go dark. Toggle back -> all go light. Upload new image/video -> it shows immediately in Recent posts, no black box.

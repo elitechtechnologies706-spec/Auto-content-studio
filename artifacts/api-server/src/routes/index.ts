@@ -13,7 +13,6 @@ import campaignsRouter from "./campaigns";
 import commerceRouter from "./commerce";
 import videoRouter from "./video";
 import ownerFeaturesRouter from "./owner-features";
-import whatsappApprovalsRouter from "./whatsapp-approvals";
 
 const router: IRouter = Router();
 
@@ -31,6 +30,5 @@ router.use(campaignsRouter);
 router.use(commerceRouter);
 router.use(videoRouter);
 router.use(ownerFeaturesRouter);
-router.use(whatsappApprovalsRouter);
 
 export default router;

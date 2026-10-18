@@ -5,7 +5,7 @@ import { Link, useLocation } from 'wouter';
 import {
   Activity, ArrowRight, BarChart3, CalendarDays, Check, CheckCircle2, Clock3,
   BadgeDollarSign, CreditCard, FileText, Instagram, LayoutDashboard, Megaphone, Plus, RefreshCw, Send,
-  Settings2, Shield, Sparkles, Users, Video, X,
+  Search, Settings2, Shield, Sparkles, Users, Video, X,
 } from 'lucide-react';
 import {
   getGetDashboardActivityQueryKey, getGetDashboardContentQueryKey,
@@ -19,6 +19,7 @@ import {
 import type { Client, PlatformPublishResult, PostItem, SocialAccountSummary } from '@workspace/api-client-react';
 import { useAuthSession } from '@/lib/auth-session';
 import { SmartReminder } from '@/features/owner/OwnerFeatures';
+import { PrivateMediaImage, PrivateVideoPreview } from '@/components/private-media';
 
 const cookieRequest = { credentials: 'include' as RequestCredentials };
 const initializedUsers = new Set<string>();
@@ -103,6 +104,12 @@ export function ClientSwitcher() {
   const [notice, setNotice] = useState('');
   const [pending, setPending] = useState(false);
   const [generating, setGenerating] = useState(false);
+
+  useEffect(() => {
+    const openCreate = () => { setShowCreate(true); setError(''); };
+    window.addEventListener('acs:add-client-requested', openCreate);
+    return () => window.removeEventListener('acs:add-client-requested', openCreate);
+  }, []);
 
   const createClient = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -248,8 +255,8 @@ function formatDate(value: string | null | undefined, time = false) {
 function PostTile({ post, client, actions }: { post: PostItem; client?: Client; actions?: React.ReactNode }) {
   return <article className="p2-post">
     <div className="p2-post-top"><span className="p2-post-client">{client?.name || 'Client post'}</span><StatusPill status={post.status} /></div>
-    {post.mediaUrl && post.mediaType?.startsWith('image/') && <img className="p2-post-image" src={post.mediaUrl} alt="" loading="lazy" />}
-    {post.mediaUrl && post.mediaType?.startsWith('video/') && <video className="p2-post-image" src={post.mediaUrl} poster={post.thumbnailUrl || undefined} controls preload="metadata" aria-label={`Video preview for ${post.title}`} />}
+    {post.mediaUrl && post.mediaType?.startsWith('image/') && <PrivateMediaImage className="p2-post-image" src={post.mediaUrl} alt="" />}
+    {post.mediaUrl && post.mediaType?.startsWith('video/') && <PrivateVideoPreview className="p2-video-preview" src={post.mediaUrl} poster={post.thumbnailUrl || undefined} title={post.title} />}
     <h3>{post.title}</h3><p className="p2-caption">{post.caption || 'No caption added yet.'}</p>
     {!!post.hashtags.length && <p className="p2-hashtags">{post.hashtags.join(' ')}</p>}
     <div className="p2-post-meta"><span>{post.platforms.join(' · ') || 'No platform selected'}</span><span>{post.scheduledAt ? formatDate(post.scheduledAt, true) : formatDate(post.createdAt)}</span></div>
@@ -437,14 +444,16 @@ export function Phase2Posts({ mode = 'all' }: { mode?: 'all' | 'queue' | 'approv
   const scope = useClientScope();
   const clientId = scope.selectedClientId;
   const posts = useListClientPosts(clientId, { query: { queryKey: getListClientPostsQueryKey(clientId), enabled: !!clientId, refetchInterval: 30000 }, request: cookieRequest });
+  const [search, setSearch] = useState('');
   const modeConfig = {
     all: { title: 'Posts', intro: 'Every draft, review, and published story for this client.', filter: () => true },
     queue: { title: 'Queue', intro: 'Approved content waiting for its scheduled moment.', filter: (post: PostItem) => post.status === 'SCHEDULED' || post.status === 'APPROVED' },
     approvals: { title: 'Approvals', intro: 'Review content before it moves toward publishing.', filter: (post: PostItem) => post.status === 'AWAITING_APPROVAL' },
   }[mode];
-  const filtered = useMemo(() => (posts.data || []).filter(modeConfig.filter), [posts.data, modeConfig.filter]);
+  const filtered = useMemo(() => (posts.data || []).filter(modeConfig.filter).filter((post) => `${post.title} ${post.caption || ''} ${post.hashtags.join(' ')}`.toLowerCase().includes(search.trim().toLowerCase())), [posts.data, modeConfig.filter, search]);
   if (scope.list.isLoading || (scope.list.isSuccess && !scope.clients.length)) return <PageFrame title={modeConfig.title} intro={modeConfig.intro}><WorkspaceDataState scope={scope} /></PageFrame>;
   return <PageFrame title={modeConfig.title} intro={modeConfig.intro} action={<ClientBadge name={scope.selectedClient?.name || ''} />}>
+    {mode === 'all' && <label className="p2-post-search" htmlFor="posts-search"><Search size={17} /><input id="posts-search" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search posts, captions, or hashtags" aria-label="Search posts" data-testid="input-post-search" />{search && <button type="button" onClick={() => setSearch('')} aria-label="Clear post search" data-testid="clear-post-search">Clear</button>}</label>}
     {posts.isLoading ? <LoadingBlock /> : posts.isError ? <ErrorBlock text="Posts could not be loaded for this client." retry={() => void posts.refetch()} />
       : filtered.length ? <div className="p2-post-grid">{filtered.map((post) => <PostTile key={post.id} post={post} client={scope.selectedClient} actions={<>{mode === 'approvals' && <Link className="p2-button secondary" href="/approvals">Review actions <ArrowRight size={13} /></Link>}{['DRAFT', 'REVIEW', 'APPROVED', 'SCHEDULED'].includes(post.status) && <SchedulePostControl post={post} onScheduled={() => void posts.refetch()} />}{['APPROVED', 'SCHEDULED'].includes(post.status) && <PublishNowControl post={post} onPublished={() => void posts.refetch()} />}</>} />)}</div>
         : <EmptyBlock title={mode === 'approvals' ? 'Nothing waiting for your review' : mode === 'queue' ? 'Queue is clear' : 'No posts for this client'} detail={mode === 'all' ? 'Create a post for this client to begin.' : 'When client posts enter this stage, they will appear here.'} link="/create" />}
@@ -516,7 +525,6 @@ function ApprovalCard({ post, client, accounts, onRefresh }: { post: PostItem; c
   const [accountSelectionChanged, setAccountSelectionChanged] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
-  const [whatsappSending, setWhatsappSending] = useState(false);
   const invalidate = () => {
     void queryClient.invalidateQueries({ queryKey: getListClientPostsQueryKey(post.clientId || '') });
     void queryClient.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey({ clientId: post.clientId || '' }) });
@@ -541,32 +549,12 @@ function ApprovalCard({ post, client, accounts, onRefresh }: { post: PostItem; c
       onError: () => setError('Caption could not be saved. Try again.'),
     });
   };
-  const sendWhatsAppApproval = async () => {
-    setError('');
-    setMessage('');
-    setWhatsappSending(true);
-    try {
-      const response = await fetch(`/api/posts/${encodeURIComponent(post.id)}/whatsapp-approval`, {
-        method: 'POST',
-        credentials: 'include',
-      });
-      const result = await response.json() as { error?: string };
-      if (!response.ok) throw new Error(result.error || 'WhatsApp approval could not be sent.');
-      setMessage('Approval request sent by WhatsApp.');
-      invalidate();
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'WhatsApp approval could not be sent.');
-    } finally {
-      setWhatsappSending(false);
-    }
-  };
   const changeRequest = typeof post.qualityReport.changeRequest === 'string' ? post.qualityReport.changeRequest : '';
   return <article className="p2-approval-card"><PostTile post={post} client={client} />
     {changeRequest && <p className="p2-change-request"><strong>Requested changes:</strong> {changeRequest}</p>}
     <div className="p2-approval-controls">
       <div className="p2-approval-actions">
         <button className="p2-button secondary" onClick={() => { setCaption(post.caption || ''); setEditOpen(true); }}><FileText size={14} /> Edit</button>
-        <button className="p2-button secondary" onClick={() => void sendWhatsAppApproval()} disabled={whatsappSending}><Send size={14} /> {whatsappSending ? 'Sending…' : 'WhatsApp approval'}</button>
         <button className="p2-button primary" onClick={() => setDestinationsOpen((value) => !value)} disabled={updateStatus.isPending}><Check size={14} /> Approve</button>
         <button className="p2-button danger" onClick={() => performStatus('REJECTED')} disabled={updateStatus.isPending}><X size={14} /> Reject</button>
       </div>
@@ -625,8 +613,15 @@ export function Phase2Analytics() {
 export function Phase2Integrations() {
   const accounts = useListSocialAccounts({ query: { queryKey: getListSocialAccountsQueryKey(), refetchInterval: 30000 }, request: cookieRequest });
   return <PageFrame title="Integrations" intro="Social destinations connected to your workspace." action={<Link href="/settings" className="p2-button secondary"><Settings2 size={14} /> Account settings</Link>}>
-    {accounts.isLoading ? <LoadingBlock /> : accounts.isError ? <ErrorBlock text="Social accounts could not be loaded." retry={() => void accounts.refetch()} /> : accounts.data?.length
-      ? <div className="p2-integration-list">{accounts.data.map((account) => <article className="p2-integration" key={account.id}><div className="p2-integration-icon"><span className={`p2-platform-mark ${account.platform}`}>{account.platform.slice(0, 1).toUpperCase()}</span></div><div><span className="p2-overline">{account.platform}</span><h2>{account.accountName}</h2><p>{account.status === 'connected' ? 'Ready as a publishing destination.' : account.lastError || 'This connection needs attention.'}</p>{account.missingScopes.length > 0 && <small>Missing permissions: {account.missingScopes.join(', ')}</small>}</div><StatusPill status={account.status.toUpperCase()} /></article>)}</div>
-      : <EmptyBlock title="No social accounts connected" detail="Connect an account to prepare destinations for approved content. Account linking remains available in the existing settings flow." link="/settings" />}
+    <>
+      {accounts.isLoading ? <LoadingBlock /> : accounts.isError ? <ErrorBlock text="Social accounts could not be loaded." retry={() => void accounts.refetch()} /> : accounts.data?.length
+        ? <div className="p2-integration-list">{accounts.data.map((account) => <article className="p2-integration" key={account.id}><div className="p2-integration-icon"><span className={`p2-platform-mark ${account.platform}`}>{account.platform.slice(0, 1).toUpperCase()}</span></div><div><span className="p2-overline">{account.platform}</span><h2>{account.accountName}</h2><p>{account.status === 'connected' ? 'Ready as a publishing destination.' : account.lastError || 'This connection needs attention.'}</p>{account.missingScopes.length > 0 && <small>Missing permissions: {account.missingScopes.join(', ')}</small>}</div><StatusPill status={account.status.toUpperCase()} /></article>)}</div>
+        : <EmptyBlock title="No social accounts connected" detail="Connect an account to prepare destinations for approved content. Account linking remains available in the existing settings flow." link="/settings" />}
+      <article className="p2-integration">
+        <div className="p2-integration-icon"><span className="p2-platform-mark">W</span></div>
+        <div><span className="p2-overline">WhatsApp notifications</span><h2>WhatsApp: Not connected</h2><p>V1 reserves WhatsApp for post-published notifications. WhatsApp Status posting is not enabled.</p></div>
+        <StatusPill status="NOT_CONNECTED" />
+      </article>
+    </>
   </PageFrame>;
 }

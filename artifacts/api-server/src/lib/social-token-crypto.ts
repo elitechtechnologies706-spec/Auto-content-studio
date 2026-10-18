@@ -1,8 +1,12 @@
 import { createCipheriv, createDecipheriv, createHmac, randomBytes } from "node:crypto";
 
 function encryptionKey(): Buffer {
-  const secret = process.env.SESSION_SECRET;
-  if (!secret) throw new Error("SESSION_SECRET must be configured before storing social tokens.");
+  const secret = process.env.SESSION_SECRET || process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!secret) {
+    throw new Error(
+      "Social token encryption is unavailable; configure SESSION_SECRET or a server-side Supabase service key.",
+    );
+  }
   return createHmac("sha256", secret).update("social-token-encryption-v1").digest();
 }
 

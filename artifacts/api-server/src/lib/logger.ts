@@ -6,7 +6,7 @@ const isServerless = process.env.NETLIFY === "true" ||
   Boolean(process.env.LAMBDA_TASK_ROOT);
 
 export const logger = pino({
-  level: process.env.LOG_LEVEL ?? "info",
+  level: process.env.LOG_LEVEL ?? (isServerless ? "warn" : "info"),
   redact: [
     "req.headers.authorization",
     "req.headers.cookie",

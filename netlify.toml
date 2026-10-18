@@ -1,13 +1,10 @@
 [build]
-  base = "artifacts/auto-content-studio"
-  command = "NETLIFY=true PORT=5173 pnpm --filter @workspace/api-server run build && NETLIFY=true PORT=5173 pnpm --filter @workspace/auto-content-studio... run build"
+  base = "."
+  command = "npm run build"
   publish = "dist"
 
-[build.environment]
-  VITE_API_BASE_URL = "https://autocontentstudio.site"
-
 [functions]
-  directory = "netlify/functions"
+  directory = "artifacts/auto-content-studio/netlify/functions"
   node_bundler = "esbuild"
 
 [[redirects]]
@@ -25,3 +22,8 @@
   for = "/*"
   [headers.values]
     Strict-Transport-Security = "max-age=31536000; includeSubDomains"
+
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"

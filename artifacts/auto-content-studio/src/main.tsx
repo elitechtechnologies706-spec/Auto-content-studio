@@ -1,5 +1,5 @@
 import { createRoot } from 'react-dom/client';
-import { setAuthTokenGetter, setBaseUrl } from '@workspace/api-client-react';
+import { setAuthTokenGetter } from '@workspace/api-client-react';
 
 import App from './App';
 import { ErrorBoundary } from '@/components/error-boundary';
@@ -7,10 +7,14 @@ import { supabase } from '@/lib/supabase';
 
 import './index.css';
 
-const apiBaseUrl = import.meta.env.VITE_API_BASE_URL?.trim();
-if (apiBaseUrl) {
-  setBaseUrl(apiBaseUrl);
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    void navigator.serviceWorker.register('/service-worker.js', { scope: '/' }).catch((error) => {
+      console.warn('The app could not register its offline shell.', error);
+    });
+  });
 }
+
 // The API validates this Supabase access token before serving private workspace data.
 setAuthTokenGetter(async () => {
   if (!supabase) return null;

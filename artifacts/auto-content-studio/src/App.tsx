@@ -1,19 +1,19 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import {
-  Activity, ArrowDownRight, ArrowLeft, ArrowRight, ArrowUpRight, CalendarDays,
-  AlertTriangle, Check, CheckCircle2, ChevronRight, CircleHelp, FileText,
-  ImagePlus, LayoutDashboard, LogOut, MapPin, MessageCircle, Moon, Palette, Plus, Search, Settings2, Sun,
+  Activity, ArrowDownRight, ArrowLeft, ArrowRight, ArrowUpRight, BarChart3, CalendarDays,
+  AlertTriangle, Bell, Check, CheckCircle2, ChevronDown, ChevronRight, CircleHelp, CreditCard, FileText,
+  ImagePlus, LayoutDashboard, LogOut, MapPin, Megaphone, MessageCircle, Moon, Palette, Plus, Search, Settings2, Sun, UserRound, Video, X,
   Send, ShieldCheck, Sparkles, Store, Unlink, WandSparkles, type LucideIcon,
 } from 'lucide-react';
 import {
   getGetDashboardActivityQueryKey, getGetDashboardContentQueryKey, getGetDashboardSummaryQueryKey,
-  getGetPlatformResultsQueryKey, getGetProfileQueryKey, getHealthCheckQueryKey,
+  getGetPlatformResultsQueryKey, getGetProfileQueryKey, getGetBillingSummaryQueryKey, getHealthCheckQueryKey,
   getListCampaignsQueryKey,
   useDeleteSocialAccount, useGetPlatformResults, useStartSocialAccountConnection,
   usePublishSocialTestPost, useGetDashboardActivity,
   useGeneratePost, useGetDashboardContent, useGetDashboardSummary,
-  useGetProfile, useHealthCheck,
+  useGetBillingSummary, useGetProfile, useHealthCheck,
   getListSocialAccountsQueryKey, useListCampaigns, useListSocialAccounts, useUpdatePost, useUpdatePostStatus, useUpdateProfile,
   getAdminWorkspaceId, setAdminWorkspaceId,
 } from '@workspace/api-client-react';
@@ -27,7 +27,9 @@ import type { IconType } from 'react-icons';
 import { EmailPasswordForm } from '@/features/auth/email-password-form';
 import { GoogleOAuthCallback } from '@/features/auth/google-oauth-callback';
 import { AUTH_SESSION_QUERY_KEY, useAuthSession } from '@/lib/auth-session';
-import { requireSupabase } from '@/lib/supabase';
+import { clearBrowserSessionStorage, requireSupabase, setRememberMePreference } from '@/lib/supabase';
+import { PrivateMediaImage, PrivateVideoPreview } from '@/components/private-media';
+import { optimizeImageForUpload } from '@/lib/media-optimization';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { AdminHub } from '@/features/admin/AdminHub';
 import { BillingPage } from '@/features/billing/BillingPage';
@@ -210,16 +212,65 @@ function Brand() {
   return <span className="brand"><img className="system-logo" src={fullLogo} alt="Auto Content Studio — Create. Post. Sell." /></span>;
 }
 
+function useWorkspaceTheme() {
+  const [theme, setThemeState] = useState<'light' | 'dark'>(() => {
+    try { return window.localStorage.getItem('theme') === 'dark' ? 'dark' : 'light'; } catch { return 'light'; }
+  });
+  useEffect(() => {
+    const apply = (value: 'light' | 'dark') => {
+      document.documentElement.classList.toggle('dark', value === 'dark');
+      try { window.localStorage.setItem('theme', value); } catch { /* Theme still applies for this session. */ }
+    };
+    const onThemeChange = (event: Event) => {
+      const value = (event as CustomEvent<'light' | 'dark'>).detail;
+      setThemeState(value);
+      apply(value);
+    };
+    const onStorageChange = (event: StorageEvent) => {
+      if (event.key !== 'theme') return;
+      const value = event.newValue === 'dark' ? 'dark' : 'light';
+      setThemeState(value);
+      apply(value);
+    };
+    apply(theme);
+    window.addEventListener('acs:theme-change', onThemeChange);
+    window.addEventListener('storage', onStorageChange);
+    return () => {
+      window.removeEventListener('acs:theme-change', onThemeChange);
+      window.removeEventListener('storage', onStorageChange);
+    };
+  }, [theme]);
+  const setTheme = (value: 'light' | 'dark') => {
+    setThemeState(value);
+    document.documentElement.classList.toggle('dark', value === 'dark');
+    try { window.localStorage.setItem('theme', value); } catch { /* Theme still applies for this session. */ }
+    window.dispatchEvent(new CustomEvent('acs:theme-change', { detail: value }));
+  };
+  return { theme, setTheme };
+}
+
+function ThemeControl({ className = '' }: { className?: string }) {
+  const { theme, setTheme } = useWorkspaceTheme();
+  return <button
+    type="button"
+    className={`theme-toggle ${className}`.trim()}
+    aria-label={`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`}
+    title={`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`}
+    onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')}
+    data-testid="button-global-theme-toggle"
+  >{theme === 'light' ? <Moon size={17} /> : <Sun size={17} />}</button>;
+}
+
 function Landing() {
   const health = useHealthCheck({ query: { queryKey: getHealthCheckQueryKey(), staleTime: 60000 }, request: cookieRequest });
   return (
     <main className="app-shell">
       <header className="topbar">
-        <Link href="/" aria-label="Auto Content Studio home"><Brand /></Link>
+        <Link href="/welcome" aria-label="Auto Content Studio home"><Brand /></Link>
         <nav className="navlinks" aria-label="Main navigation">
           <a href="#how-it-works">How it works</a><a href="#for-businesses">For your business</a><a href="#care">Our approach</a>
         </nav>
-        <div className="nav-actions"><Link href="/login" className="text-link">Log in</Link><Link href="/signup" className="btn btn-primary">Get started <ArrowRight size={14} /></Link></div>
+        <div className="nav-actions"><ThemeControl className="landing-theme-toggle" /><Link href="/login" className="text-link">Log in</Link><Link href="/signup" className="btn btn-primary">Get started <ArrowRight size={14} /></Link></div>
       </header>
       <section className="hero">
         <div>
@@ -266,7 +317,7 @@ function Landing() {
         </div>
       </section>
       <section id="care" className="bottom-cta"><h2>Your business has a story.<br />Let’s help it travel.</h2><p>Start small. Find a rhythm that feels right for you.</p><Link href="/signup" className="btn btn-primary">Create your account <ArrowRight size={15} /></Link></section>
-      <footer className="footer"><Link href="/"><Brand /></Link><span>Made with care for the people building something of their own.</span><span>Powered by ELITECH TECHNOLOGIES</span><span>{health.isError ? 'Service status unavailable' : health.isLoading ? 'Checking service…' : 'Here when you need us'}</span></footer>
+      <footer className="footer"><Link href="/welcome"><Brand /></Link><span>Made with care for the people building something of their own.</span><span>Powered by ELITECH TECHNOLOGIES</span><span>{health.isError ? 'Service status unavailable' : health.isLoading ? 'Checking service…' : 'Here when you need us'}</span></footer>
     </main>
   );
 }
@@ -279,7 +330,8 @@ function AuthPage({ mode }: { mode: 'signup' | 'login' }) {
   const [phone, setPhone] = useState('');
   const [token, setToken] = useState('');
   const [stage, setStage] = useState<'phone' | 'otp'>('phone');
-  const [method, setMethod] = useState<'phone' | 'email'>(mode === 'login' ? 'phone' : 'email');
+  const [method, setMethod] = useState<'phone' | 'email'>('email');
+  const [rememberMe, setRememberMe] = useState(false);
   const [formError, setFormError] = useState('');
   const [phonePending, setPhonePending] = useState(false);
   const [verifyPending, setVerifyPending] = useState(false);
@@ -287,7 +339,7 @@ function AuthPage({ mode }: { mode: 'signup' | 'login' }) {
   const loginMode = mode === 'login';
   const authErrorCode = new URLSearchParams(window.location.search).get('authError');
   const authError = authErrorCode === 'google_not_configured'
-    ? 'Google sign-in is not enabled in Supabase yet. You can use email or phone for now.'
+    ? 'Google sign-in is not enabled in Supabase yet. You can use email and password for now.'
     : authErrorCode === 'auth_unavailable'
       ? 'Sign-in is temporarily unavailable. Please try again.'
       : authErrorCode === 'google_failed'
@@ -346,6 +398,7 @@ function AuthPage({ mode }: { mode: 'signup' | 'login' }) {
     setFormError('');
     setGooglePending(true);
     try {
+      setRememberMePreference(loginMode && rememberMe);
       const { error } = await requireSupabase().auth.signInWithOAuth({
         provider: 'google',
         options: { redirectTo: `${window.location.origin}/auth/google/callback` },
@@ -375,12 +428,13 @@ function AuthPage({ mode }: { mode: 'signup' | 'login' }) {
       <aside className="auth-aside"><Link href="/" aria-label="Auto Content Studio home"><Brand /></Link><div className="auth-aside-copy"><span className="eyebrow"><i className="eyebrow-dot" /> A little consistency goes a long way</span><h1>{loginMode ? 'Good to have you back.' : 'Let’s make space for your story.'}</h1><p>One small step toward showing up for the people who want to find you.</p></div><div className="auth-aside-foot">Auto Content Studio · Made for businesses building something real</div></aside>
       <section className="auth-main">
         <div className="auth-panel">
+          <div className="auth-theme-row"><ThemeControl className="auth-theme-toggle" /></div>
           {authError && <div className="form-error" role="alert">{authError}</div>}
           {stage === 'phone' && <>
             <button className="btn btn-google btn-wide" type="button" onClick={onGoogleSignIn} disabled={googlePending} data-testid="button-google-signin"><FcGoogle size={19} /> {googlePending ? 'Connecting to Google…' : 'Continue with Google'}</button>
+            {loginMode && <label className="remember-me-option auth-remember-me"><input type="checkbox" checked={rememberMe} onChange={(event) => setRememberMe(event.target.checked)} data-testid="checkbox-remember-me" /><span>Remember me for 7 days</span></label>}
             <div className="auth-divider"><span>or use another method</span></div>
             <div className="auth-method-tabs" role="tablist" aria-label="Choose a sign-in method">
-              {loginMode && <button className={`auth-method-tab${method === 'phone' ? ' active' : ''}`} type="button" role="tab" aria-selected={method === 'phone'} onClick={() => { setMethod('phone'); setFormError(''); }}>Phone OTP</button>}
               <button className={`auth-method-tab${method === 'email' ? ' active' : ''}`} type="button" role="tab" aria-selected={method === 'email'} onClick={() => { setMethod('email'); setFormError(''); }}>Email + password</button>
             </div>
           </>}
@@ -396,7 +450,7 @@ function AuthPage({ mode }: { mode: 'signup' | 'login' }) {
               <button className="btn btn-primary btn-wide" disabled={verifyPending} type="submit" data-testid="button-verify-code">{verifyPending ? 'Verifying…' : 'Verify and continue'} <ArrowRight size={14} /></button>
             </form>
             <div className="auth-switch">No code yet? <button type="button" className="text-link" style={{ background: 'none', border: 0, cursor: 'pointer', padding: 0 }} disabled={phonePending} onClick={resendPhoneOtp} data-testid="button-resend-code">{phonePending ? 'Requesting…' : 'Send another code'}</button></div>
-          </> : method === 'email' ? <EmailPasswordForm mode={mode} /> : <>
+          </> : method === 'email' ? <EmailPasswordForm mode={mode} rememberMe={rememberMe} onRememberMeChange={setRememberMe} /> : <>
             <h2>{loginMode ? 'Welcome back' : 'Start with your number'}</h2>
             <p>{loginMode ? 'We’ll send a one-time code to make sure it’s you.' : 'No passwords to remember. We’ll send a one-time code to your phone.'}</p>
             {formError && <div className="form-error" role="alert" data-testid="status-auth-error">{formError}</div>}
@@ -420,20 +474,44 @@ function LoadingScreen() {
 }
 
 function AuthRequired() {
-  return <main className="unauth"><div className="unauth-card"><span className="brand-mark"><ShieldCheck size={18} /></span><h1>Your workspace is private</h1><p>Sign in with Google, email, or phone to see your business dashboard.</p><Link href="/login" className="btn btn-primary">Log in to continue <ArrowRight size={14} /></Link></div></main>;
+  const [, setLocation] = useLocation();
+  useEffect(() => { setLocation('/login'); }, [setLocation]);
+  return <LoadingScreen />;
 }
 
-function AppNavigation({ profile }: { profile?: { businessName?: string | null; phone?: string | null; email?: string | null; isAdmin?: boolean } }) {
+function RootRedirect() {
+  const session = useAuthSession();
+  const [, setLocation] = useLocation();
+  useEffect(() => {
+    if (session.isLoading) return;
+    setLocation(session.data?.user ? '/dashboard' : '/login');
+  }, [session.data, session.isLoading, setLocation]);
+  return <LoadingScreen />;
+}
+
+function AppNavigation({ profile }: { profile?: { businessName?: string | null; phone?: string | null; email?: string | null; isAdmin?: boolean; isLifetimeMember?: boolean } }) {
   const queryClient = useQueryClient();
   const [, setLocation] = useLocation();
   const [logoutError, setLogoutError] = useState('');
   const [logoutPending, setLogoutPending] = useState(false);
   const [workspaceId, setWorkspaceId] = useState(() => getAdminWorkspaceId());
+  const session = useAuthSession();
+  const billing = useGetBillingSummary({ query: { queryKey: getGetBillingSummaryQueryKey(), enabled: !!session.data?.user, retry: false }, request: cookieRequest });
+  const billingPlanLabel = billing.data?.subscription.lifetimeAccess
+    ? 'Lifetime access'
+    : billing.data?.subscription.plan
+      ? `${billing.data.subscription.plan.toLowerCase()} plan`
+      : 'Plan details in Billing';
   useEffect(() => {
     const syncWorkspaceScope = () => setWorkspaceId(getAdminWorkspaceId());
     window.addEventListener('acs:admin-workspace-changed', syncWorkspaceScope);
     return () => window.removeEventListener('acs:admin-workspace-changed', syncWorkspaceScope);
   }, []);
+  useEffect(() => {
+    const requestSignOut = () => { void signOut(); };
+    window.addEventListener('acs:sign-out-requested', requestSignOut);
+    return () => window.removeEventListener('acs:sign-out-requested', requestSignOut);
+  });
   const initial = profile?.businessName?.trim().slice(0, 1).toUpperCase() || 'M';
   const exitClientWorkspace = () => {
     setAdminWorkspaceId(null);
@@ -444,17 +522,31 @@ function AppNavigation({ profile }: { profile?: { businessName?: string | null; 
   const signOut = async () => {
     setLogoutError('');
     setLogoutPending(true);
+    let signOutFailure: unknown = null;
     try {
       const { error } = await requireSupabase().auth.signOut();
-      if (error) throw error;
+      if (error) signOutFailure = error;
+    } catch (error) {
+      signOutFailure = error;
+    } finally {
+      try {
+        await fetch('/api/auth/logout', { method: 'POST', credentials: 'include' });
+      } catch {
+        // The browser may be offline; client auth and local storage are still cleared.
+      }
+      for (const cookie of document.cookie.split(';')) {
+        const name = cookie.split('=', 1)[0]?.trim();
+        if (!name) continue;
+        document.cookie = `${name}=; Max-Age=0; Path=/; SameSite=Lax${window.location.protocol === 'https:' ? '; Secure' : ''}`;
+      }
+      clearBrowserSessionStorage();
+      document.documentElement.classList.remove('dark');
       setAdminWorkspaceId(null);
       setWorkspaceId(null);
       queryClient.clear();
-      setLocation('/');
-    } catch (error) {
-      setLogoutError(errorMessage(error, 'Could not log out. Please try again.'));
-    } finally {
       setLogoutPending(false);
+      setLocation('/login');
+      if (signOutFailure) console.warn('Sign-out completed locally; remote revocation may need retry.', signOutFailure);
     }
   };
   return <>
@@ -467,23 +559,28 @@ function AppNavigation({ profile }: { profile?: { businessName?: string | null; 
         <button aria-label="Log out" title={logoutError || 'Log out'} className="signout sidebar-signout" onClick={signOut} disabled={logoutPending} data-testid="button-logout"><LogOut size={14} />{logoutPending ? 'Signing out…' : logoutError || 'Log out'}</button>
       </div>
     </aside>
-    <Phase2NavigationLinks mobileOnly isAdmin={profile?.isAdmin} />
-    <WorkspaceTopbar profile={profile} workspaceId={workspaceId} exitClientWorkspace={exitClientWorkspace} initial={initial} />
+    <MobileWorkspaceBar initial={initial} profile={profile} planLabel={billingPlanLabel} onSignOut={signOut} logoutPending={logoutPending} />
+    <WorkspaceTopbar profile={profile} planLabel={billingPlanLabel} workspaceId={workspaceId} exitClientWorkspace={exitClientWorkspace} initial={initial} onSignOut={signOut} logoutPending={logoutPending} />
   </>;
 }
 
-function WorkspaceTopbar({ profile, workspaceId, exitClientWorkspace, initial }: {
-  profile?: { businessName?: string | null; phone?: string | null; email?: string | null; isAdmin?: boolean };
+function WorkspaceTopbar({ profile, planLabel, workspaceId, exitClientWorkspace, initial, onSignOut, logoutPending }: {
+  profile?: { businessName?: string | null; phone?: string | null; email?: string | null; isAdmin?: boolean; isLifetimeMember?: boolean };
+  planLabel: string;
   workspaceId: string | null;
   exitClientWorkspace: () => void;
   initial: string;
+  onSignOut: () => void;
+  logoutPending: boolean;
 }) {
   const [, setLocation] = useLocation();
   const [query, setQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
-  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
-    try { return window.localStorage.getItem('acs:theme') === 'dark' ? 'dark' : 'light'; } catch { return 'light'; }
-  });
+  const { theme, setTheme } = useWorkspaceTheme();
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const session = useAuthSession();
+  const dashboard = useGetDashboardContent(undefined, { query: { queryKey: getGetDashboardContentQueryKey(), enabled: !!session.data?.user, retry: false, refetchInterval: 60000 }, request: cookieRequest });
   const shortcuts = [
     { label: 'Dashboard', path: '/dashboard' }, { label: 'Calendar', path: '/calendar' },
     { label: 'Posts', path: '/posts' }, { label: 'Queue', path: '/queue' },
@@ -494,10 +591,8 @@ function WorkspaceTopbar({ profile, workspaceId, exitClientWorkspace, initial }:
     { label: 'Settings', path: '/settings' }, ...(profile?.isAdmin ? [{ label: 'Admin', path: '/admin' }] : []),
   ];
   const results = shortcuts.filter((item) => item.label.toLowerCase().includes(query.trim().toLowerCase()));
-  useEffect(() => {
-    document.documentElement.classList.toggle('dark', theme === 'dark');
-    try { window.localStorage.setItem('acs:theme', theme); } catch { /* Theme still applies for this session. */ }
-  }, [theme]);
+  const notifications = (dashboard.data?.posts || []).filter((post) => post.status === 'SCHEDULED' || post.status === 'FAILED');
+  const closeMenus = () => { setProfileOpen(false); setNotificationsOpen(false); };
   const navigateFirst = () => {
     if (!results[0]) return;
     setLocation(results[0].path);
@@ -513,9 +608,83 @@ function WorkspaceTopbar({ profile, workspaceId, exitClientWorkspace, initial }:
       <label className="topbar-search" htmlFor="quick-navigation-search"><Search size={16} /><input id="quick-navigation-search" type="search" value={query} placeholder="Search pages…" aria-label="Quick navigation search" onFocus={() => setSearchOpen(true)} onChange={(event) => { setQuery(event.target.value); setSearchOpen(true); }} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); navigateFirst(); } if (event.key === 'Escape') setSearchOpen(false); }} /><kbd>↵</kbd></label>
       {searchOpen && <><button className="search-dismiss" aria-label="Close search suggestions" onClick={() => setSearchOpen(false)} tabIndex={-1} /><div className="quick-search-results" role="listbox">{results.length ? results.slice(0, 7).map((item) => <Link key={item.path} href={item.path} role="option" onClick={() => { setSearchOpen(false); setQuery(''); }}>{item.label}<span>Open</span></Link>) : <span className="quick-search-empty">No matching pages</span>}</div></>}
     </div>
-    <button type="button" className="theme-toggle" aria-label={`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`} title={`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`} onClick={() => setTheme((value) => value === 'light' ? 'dark' : 'light')}>{theme === 'light' ? <Moon size={17} /> : <Sun size={17} />}</button>
-    <Link className="topbar-profile" href="/settings" aria-label={`Open ${profile?.businessName || 'business'} profile`}><span className="profile-avatar">{initial}</span><span className="topbar-profile-copy"><strong>{profile?.businessName || 'Your business'}</strong><small>Profile</small></span></Link>
+    <div className="topbar-popover-wrap notification-wrap">
+      <button type="button" className="icon-topbar-button" aria-label="Notifications" aria-expanded={notificationsOpen} onClick={() => { setNotificationsOpen((open) => !open); setProfileOpen(false); }} data-testid="button-notifications"><Bell size={17} />{notifications.length > 0 && <i className="notification-count">{notifications.length > 9 ? '9+' : notifications.length}</i>}</button>
+      {notificationsOpen && <section className="topbar-popover notifications-popover" aria-label="Notifications" data-testid="popover-notifications"><div className="popover-heading"><strong>Post notifications</strong><button type="button" aria-label="Close notifications" onClick={() => setNotificationsOpen(false)}><X size={15} /></button></div>{dashboard.isLoading ? <div className="popover-empty">Loading your post activity…</div> : dashboard.isError ? <div className="popover-empty">Notifications are unavailable right now.</div> : notifications.length ? notifications.slice(0, 8).map((post) => <Link key={post.id} href={post.status === 'FAILED' ? '/posts' : '/queue'} className={`notification-row ${post.status.toLowerCase()}`} onClick={() => setNotificationsOpen(false)}><span className="notification-mark">{post.status === 'FAILED' ? <AlertTriangle size={14} /> : <CalendarDays size={14} />}</span><span><strong>{post.status === 'FAILED' ? 'Publishing needs attention' : 'Post scheduled'}</strong><small>{post.title}</small></span><ChevronRight size={13} /></Link>) : <div className="popover-empty">No scheduled or failed posts to check.</div>}<Link className="popover-footer-link" href="/posts" onClick={() => setNotificationsOpen(false)}>View all posts <ArrowRight size={13} /></Link></section>}
+    </div>
+    <button type="button" className="theme-toggle" aria-label={`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`} title={`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`} onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')} data-testid="button-theme-toggle">{theme === 'light' ? <Moon size={17} /> : <Sun size={17} />}</button>
+    <div className="topbar-popover-wrap account-wrap">
+      <button type="button" className="topbar-profile" aria-label="Open profile menu" aria-expanded={profileOpen} onClick={() => { setProfileOpen((open) => !open); setNotificationsOpen(false); }} data-testid="button-profile-menu"><span className="profile-avatar">{initial}</span><span className="topbar-profile-copy"><strong>{profile?.businessName || 'Your business'}</strong><small>{profile?.isAdmin ? 'Administrator' : 'Workspace account'}</small></span><ChevronDown size={13} /></button>
+      {profileOpen && <section className="topbar-popover profile-popover" aria-label="Profile menu" data-testid="popover-profile"><div className="profile-menu-identity"><span className="profile-avatar">{initial}</span><div><strong>{profile?.businessName || 'Your business'}</strong><small>{profile?.email || profile?.phone || 'Account details unavailable'}</small><em>{profile?.isAdmin ? 'Admin' : planLabel}</em></div></div><div className="profile-menu-grid">{([
+        ['Business Profile', '/settings', Store], ['Account Settings', '/settings', Settings2], ['Billing', '/billing', CreditCard], ['Connected Accounts', '/integrations', Unlink], ['Support', '/agent', CircleHelp],
+      ] as [string, string, LucideIcon][]).map(([label, path, Icon]) => <Link key={label} href={path} onClick={(event) => { if (label === 'Support') { event.preventDefault(); document.querySelector<HTMLButtonElement>('.support-launcher')?.click(); } closeMenus(); }} data-testid={`profile-link-${label.toLowerCase().replaceAll(' ', '-')}`}><Icon size={15} /><span>{label}</span></Link>)}<button type="button" onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')} data-testid="profile-theme-toggle">{theme === 'light' ? <Moon size={15} /> : <Sun size={15} />}<span>Theme · {theme}</span></button><button type="button" className="profile-menu-card-link" onClick={() => { closeMenus(); document.querySelector<HTMLButtonElement>('.icon-topbar-button')?.click(); }} data-testid="profile-link-notifications"><Bell size={15} /><span>Notifications</span></button><button type="button" onClick={() => { closeMenus(); window.dispatchEvent(new Event('acs:add-client-requested')); }} data-testid="profile-add-client"><Plus size={15} /><span>Add Client</span></button>{profile?.isAdmin && <Link href="/admin" onClick={closeMenus} data-testid="profile-link-admin"><ShieldCheck size={15} /><span>Admin hub</span></Link>}</div><button type="button" className="profile-signout" onClick={onSignOut} disabled={logoutPending} data-testid="profile-sign-out"><LogOut size={15} />{logoutPending ? 'Signing out…' : 'Sign Out'}</button></section>}
+    </div>
   </header>;
+}
+
+function MobileWorkspaceBar({ initial, profile, planLabel, onSignOut, logoutPending }: {
+  initial: string;
+  profile?: { businessName?: string | null; phone?: string | null; email?: string | null; isAdmin?: boolean; isLifetimeMember?: boolean };
+  planLabel: string;
+  onSignOut: () => void;
+  logoutPending: boolean;
+}) {
+  const [location] = useLocation();
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [installEvent, setInstallEvent] = useState<(Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> }) | null>(null);
+  const { theme, setTheme } = useWorkspaceTheme();
+  const links = [
+    { label: 'Home', path: '/dashboard', icon: LayoutDashboard },
+    { label: 'Content', path: '/posts', icon: FileText },
+    { label: 'Generate', path: '/create', icon: Plus },
+    { label: 'Schedule', path: '/calendar', icon: CalendarDays },
+  ];
+  useEffect(() => {
+    if (!profileOpen) return;
+    const close = (event: KeyboardEvent) => { if (event.key === 'Escape') setProfileOpen(false); };
+    window.addEventListener('keydown', close);
+    return () => window.removeEventListener('keydown', close);
+  }, [profileOpen]);
+  useEffect(() => {
+    const onInstallPrompt = (event: Event) => {
+      event.preventDefault();
+      setInstallEvent(event as Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> });
+    };
+    const onInstalled = () => setInstallEvent(null);
+    window.addEventListener('beforeinstallprompt', onInstallPrompt);
+    window.addEventListener('appinstalled', onInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onInstallPrompt);
+      window.removeEventListener('appinstalled', onInstalled);
+    };
+  }, []);
+  const installApp = async () => {
+    if (!installEvent) return;
+    await installEvent.prompt();
+    await installEvent.userChoice;
+    setInstallEvent(null);
+  };
+  return <>
+    <nav className="mobile-bottom-bar" aria-label="Primary mobile navigation" data-testid="mobile-bottom-bar">
+      {links.map(({ label, path, icon: Icon }) => <Link key={path} href={path} className={`mobile-bar-link${location === path ? ' active' : ''}${path === '/create' ? ' mobile-generate' : ''}`} aria-current={location === path ? 'page' : undefined} data-testid={`mobile-nav-${label.toLowerCase()}`}><Icon size={path === '/create' ? 21 : 18} /><span>{label}</span></Link>)}
+      <button type="button" className={`mobile-bar-link${profileOpen ? ' active' : ''}`} onClick={() => setProfileOpen(true)} aria-haspopup="dialog" aria-expanded={profileOpen} data-testid="mobile-nav-profile"><span className="mobile-profile-avatar">{initial}<UserRound size={10} /></span><span>Profile</span></button>
+    </nav>
+    {profileOpen && <div className="mobile-sheet-backdrop" onClick={() => setProfileOpen(false)}>
+      <section className="mobile-profile-sheet" role="dialog" aria-modal="true" aria-labelledby="mobile-profile-title" onClick={(event) => event.stopPropagation()} data-testid="mobile-profile-sheet">
+        <div className="sheet-handle" /><div className="sheet-title-row"><div><span className="sheet-kicker">YOUR WORKSPACE</span><h2 id="mobile-profile-title">Profile & tools</h2></div><button type="button" autoFocus aria-label="Close profile panel" onClick={() => setProfileOpen(false)} data-testid="close-profile-sheet"><X size={18} /></button></div>
+        <div className="profile-menu-identity"><span className="profile-avatar">{initial}</span><div><strong>{profile?.businessName || 'Your business'}</strong><small>{profile?.email || profile?.phone || 'Account details unavailable'}</small><em>{profile?.isAdmin ? 'Admin' : planLabel}</em></div></div>
+        <div className="profile-menu-grid">{([
+          ['Business Profile', '/settings', Store], ['Account Settings', '/settings', Settings2], ['Billing', '/billing', CreditCard], ['Connected Accounts', '/integrations', Unlink], ['Support', '/agent', CircleHelp], ['Notifications', '/settings', Bell], ['Add Client', '/dashboard', Plus],
+        ] as [string, string, LucideIcon][]).map(([label, path, Icon]) => <Link key={label} href={path} onClick={(event) => { if (label === 'Support') { event.preventDefault(); document.querySelector<HTMLButtonElement>('.support-launcher')?.click(); } if (label === 'Notifications') { event.preventDefault(); document.querySelector<HTMLButtonElement>('.icon-topbar-button')?.click(); } if (label === 'Add Client') { event.preventDefault(); window.dispatchEvent(new Event('acs:add-client-requested')); } setProfileOpen(false); }} data-testid={`mobile-profile-${label.toLowerCase().replaceAll(' ', '-')}`}><Icon size={17} /><span>{label}</span><ChevronRight size={14} /></Link>)}{profile?.isAdmin && <Link href="/admin" onClick={() => setProfileOpen(false)} data-testid="mobile-profile-admin"><ShieldCheck size={17} /><span>Admin hub</span><ChevronRight size={14} /></Link>}</div>
+        <nav className="mobile-secondary-links" aria-label="More workspace pages">{([
+          ['Queue', '/queue', CalendarDays], ['Approvals', '/approvals', CheckCircle2], ['Analytics', '/analytics', BarChart3], ['Campaigns', '/campaigns', Megaphone], ['Video Studio', '/video-studio', Video], ['Agent', '/agent', CircleHelp],
+        ] as [string, string, LucideIcon][]).map(([label, path, Icon]) => <Link key={path} href={path} onClick={() => setProfileOpen(false)} data-testid={`mobile-shortcut-${label.toLowerCase().replaceAll(' ', '-')}`}><Icon size={14} />{label}</Link>)}</nav>
+        <button type="button" className="sheet-theme-button" onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')} data-testid="mobile-theme-toggle">{theme === 'light' ? <Moon size={16} /> : <Sun size={16} />} Theme · {theme}</button>
+        {installEvent && <button type="button" className="sheet-theme-button" onClick={() => { void installApp(); }} data-testid="button-install-app"><Plus size={16} /> Install Auto Content Studio</button>}
+        <button type="button" className="profile-signout" onClick={onSignOut} disabled={logoutPending} data-testid="mobile-profile-sign-out"><LogOut size={15} /> {logoutPending ? 'Signing out…' : 'Sign Out'}</button>
+      </section>
+    </div>}
+  </>;
 }
 
 function Workspace({ children }: { children: ReactNode }) {
@@ -523,7 +692,8 @@ function Workspace({ children }: { children: ReactNode }) {
   const profile = useGetProfile({ query: { queryKey: getGetProfileQueryKey(), enabled: !!session.data?.user, retry: false }, request: cookieRequest });
   if (session.isLoading) return <LoadingScreen />;
   if (!session.data?.user) return <AuthRequired />;
-  return <div className="app-layout"><AppNavigation profile={profile.data || session.data.user} /><main className="workspace"><div className="workspace-content">{children}</div><div className="workspace-brand-credit">Powered by ELITECH TECHNOLOGIES</div></main><SupportWidget /></div>;
+  const accountEmail = (profile.data?.email || session.data.user.email || '').toLowerCase();
+  return <div className="app-layout"><AppNavigation profile={profile.data || session.data.user} /><main className="workspace"><div className="workspace-content">{accountEmail === 'demo@autocontentstudio.site' && <div className="demo-view-only" role="status" data-testid="banner-demo-view-only"><ShieldCheck size={15} /><span><strong>Demo Mode — View Only</strong><small>Changes in this account are for preview and training.</small></span></div>}{children}</div><div className="workspace-brand-credit">Powered by ELITECH TECHNOLOGIES</div></main><SupportWidget /></div>;
 }
 
 function relativeTime(value: string) {
@@ -700,8 +870,8 @@ function ContentWorkspacePanels({ content }: { content: { data: DashboardContent
           <div className="activity-text">
             <p><strong>{post.title}</strong> <span className="activity-label">{post.status.replaceAll('_', ' ')}</span> <PlatformBadges platforms={post.status === 'PUBLISHED' ? post.publishedPlatforms : post.platforms} size={12} /></p>
             {post.mediaUrl && (post.mediaType?.startsWith('video/')
-              ? <video src={post.mediaUrl} poster={post.thumbnailUrl || undefined} controls playsInline style={{ display: 'block', width: '100%', maxWidth: 280, aspectRatio: '4 / 5', objectFit: 'cover', borderRadius: 9, margin: '8px 0' }} />
-              : <img src={post.mediaUrl} alt={`Media for ${post.title}`} loading="lazy" style={{ display: 'block', width: '100%', maxWidth: 280, aspectRatio: '4 / 5', objectFit: 'cover', borderRadius: 9, margin: '8px 0' }} />)}
+              ? <PrivateVideoPreview src={post.mediaUrl} poster={post.thumbnailUrl} title={post.title} style={{ width: '100%', maxWidth: 280, aspectRatio: '4 / 5', margin: '8px 0' }} />
+              : <PrivateMediaImage src={post.mediaUrl} alt={`Media for ${post.title}`} style={{ display: 'block', width: '100%', maxWidth: 280, aspectRatio: '4 / 5', objectFit: 'cover', borderRadius: 9, margin: '8px 0' }} />)}
             {isEditing ? <>
               <label className="setting-help" htmlFor={`edit-caption-${post.id}`}>Caption</label>
               <textarea id={`edit-caption-${post.id}`} className="field" aria-label={`Edit caption for ${post.title}`} value={editCaption} onChange={(event) => setEditCaption(event.target.value)} rows={5} style={{ height: 'auto', minHeight: 105, padding: 12, margin: '5px 0', fontSize: 11, lineHeight: 1.5 }} />
@@ -760,6 +930,7 @@ function SettingsContent() {
   const queryClient = useQueryClient();
   const [form, setForm] = useState({ businessName: '', whatsappNumber: '', location: '', website1: '', website2: '', logoUrl: '', timezone: 'Africa/Kampala', brandColors: [paletteOptions[0], paletteOptions[1]] as string[], platforms: [] as SocialPlatform[], defaultSocialAccountIds: [] as string[] });
   const [saved, setSaved] = useState('');
+  const [profileStep, setProfileStep] = useState(0);
   const [socialMessage, setSocialMessage] = useState('');
   const [connectingPlatform, setConnectingPlatform] = useState<SocialPlatform | null>(null);
   const [testPostId, setTestPostId] = useState('');
@@ -895,8 +1066,11 @@ function SettingsContent() {
     {profile.isLoading ? <div className="settings-card"><div className="skeleton" style={{ height: 26, width: '45%', marginBottom: 20 }} /><div className="skeleton" style={{ height: 46, marginBottom: 15 }} /><div className="skeleton" style={{ height: 46 }} /></div> : profile.isError ? <div className="error-state" role="alert"><span>{errorMessage(profile.error, 'We couldn’t load your profile.')}</span><button onClick={() => profile.refetch()} data-testid="button-retry-profile">Try again</button></div> : <div className="settings-layout">
       <form className="settings-card" onSubmit={submit}>
         <h2>The essentials</h2><p className="subcopy">Your details stay in your workspace and help shape a more useful experience.</p>
+        <div className="business-profile-steps" aria-label="Business profile setup progress">{['Business Info', 'Brand Voice', 'Colors / Style', 'Review & Save'].map((label, index) => <button type="button" key={label} className={profileStep === index ? 'active' : profileStep > index ? 'complete' : ''} aria-current={profileStep === index ? 'step' : undefined} onClick={() => setProfileStep(index)} data-testid={`profile-step-${index + 1}`}><span>{index + 1}</span>{label}</button>)}</div>
         {(update.isError) && <div className="form-error" role="alert" data-testid="status-profile-error">{errorMessage(update.error, 'Your changes could not be saved. Please try again.')}</div>}
-        <div className="settings-fields">
+        {profileStep === 1 && <section className="voice-step-card"><span className="step-icon"><MessageCircle size={18} /></span><h3>Keep the words true to your business</h3><p>Your Brand Voice is the guidance used to shape generated content. This saved voice is managed by your existing business profile and is not changed in this step.</p><blockquote>{profile.data?.brandVoice || 'Your brand voice will appear here as your business profile develops.'}</blockquote><span className="setting-help">Add location, WhatsApp contact, and a logo in Business Info to make generated ideas more grounded.</span></section>}
+        {profileStep === 3 && <section className="profile-review-card"><span className="p2-overline">READY TO SAVE</span><h3>{form.businessName || 'Your business'}</h3><p>{[form.location, form.whatsappNumber].filter(Boolean).join(' · ') || 'Add your location and WhatsApp contact when you are ready.'}</p><div className="review-swatches">{form.brandColors.map((color) => <i key={color} style={{ background: color }} />)}</div><small>{form.platforms.length ? form.platforms.join(' · ') : 'No social platforms selected yet'} · {form.timezone.replaceAll('_', ' ')}</small></section>}
+        <div className="settings-fields" data-profile-step={profileStep}>
           <div className="setting-field full"><label htmlFor="business-name">Business name</label><input className="field" id="business-name" value={form.businessName} onChange={(event) => setField('businessName', event.target.value)} placeholder="e.g. Nambi’s Kitchen" data-testid="input-business-name" /></div>
           <div className="setting-field full"><label htmlFor="logo-url">Logo URL <span style={{ color: '#77747d', fontWeight: 500 }}>· optional</span></label><input className="field" id="logo-url" type="url" value={form.logoUrl} onChange={(event) => setField('logoUrl', event.target.value)} placeholder="https://yourwebsite.ug/your-logo.png" data-testid="input-logo-url" /><span className="setting-help">A link to your business logo, if you have one online.</span></div>
           <div className="setting-field"><label htmlFor="whatsapp-number">WhatsApp number</label><input className="field" id="whatsapp-number" type="tel" value={form.whatsappNumber} onChange={(event) => setField('whatsappNumber', event.target.value)} placeholder="+256 7XX XXX XXX" data-testid="input-whatsapp-number" /><span className="setting-help">The number customers use to reach your business.</span></div>
@@ -908,11 +1082,11 @@ function SettingsContent() {
           <div className="setting-field full"><label>My Platforms</label><PlatformPicker selected={form.platforms} onToggle={togglePlatform} /><span className="setting-help">Choose where your approved posts should be shared. You can change destinations for each post.</span></div>
           <div className="setting-field full"><label>Default post destinations</label><AccountPicker accounts={socialAccounts.data || []} selected={form.defaultSocialAccountIds} onToggle={toggleDefaultAccount} /><span className="setting-help">These accounts are preselected when you approve a post. If you save no defaults, all connected accounts for its selected platforms are used.</span></div>
         </div>
-        <div className="settings-actions">{saved && <span className="save-message" role="status" data-testid="status-profile-saved">{saved}</span>}{update.isError && <span className="save-message fail">Not saved</span>}<button className="btn btn-primary" disabled={update.isPending} type="submit" data-testid="button-save-profile">{update.isPending ? 'Saving details…' : 'Save changes'} <Check size={14} /></button></div>
+        <div className="settings-actions">{saved && <span className="save-message" role="status" data-testid="status-profile-saved">{saved}</span>}{update.isError && <span className="save-message fail">Not saved</span>}{profileStep > 0 && <button className="btn btn-quiet" type="button" onClick={() => setProfileStep((step) => Math.max(0, step - 1))} data-testid="button-profile-previous">Back</button>}{profileStep < 3 ? <button className="btn btn-primary" type="button" onClick={() => setProfileStep((step) => Math.min(3, step + 1))} data-testid="button-profile-next">Continue <ArrowRight size={14} /></button> : <button className="btn btn-primary" disabled={update.isPending} type="submit" data-testid="button-save-profile">{update.isPending ? 'Saving details…' : 'Review & save'} <Check size={14} /></button>}</div>
       </form>
       <aside className="settings-aside">
         <article className="identity-card"><span className="identity-icon"><Store size={18} /></span><h3>Your business, your voice</h3><p>These details help keep your workspace grounded in the real business you’re building. You can change them any time.</p></article>
-        <article className="identity-card"><span className="identity-icon"><ShieldCheck size={18} /></span><h3>Your sign-in method</h3><p>Your account is connected to your verified phone or email address.</p><div className="phone-static" data-testid="text-account-phone">{profile.data?.phone || profile.data?.email || 'Contact unavailable'}</div></article>
+        <article className="identity-card"><span className="identity-icon"><ShieldCheck size={18} /></span><h3>Your sign-in method</h3><p>Your account is connected to your verified phone or email address.</p><div className="phone-static" data-testid="text-account-phone">{profile.data?.phone || profile.data?.email || 'Contact unavailable'}</div><button type="button" className="settings-backup-signout" onClick={() => window.dispatchEvent(new Event('acs:sign-out-requested'))} data-testid="settings-backup-signout"><LogOut size={14} /> Sign out of this account</button></article>
       </aside>
     </div>}
     {!profile.isLoading && !profile.isError && <section className="settings-card" style={{ marginTop: 18 }}>
@@ -1160,7 +1334,8 @@ function CreatePostContent() {
       return;
     }
     try {
-      await storeMedia(file, file.name, file.type);
+      const optimized = await optimizeImageForUpload(file);
+      await storeMedia(optimized, optimized.name, optimized.type);
     } catch {
       // The upload error is shown inline and the previous media stays selected.
     }
@@ -1348,7 +1523,7 @@ function CreatePostContent() {
         {[{ label: 'Original', src: originalMediaUrl || mediaUrl }, { label: 'Current edit', src: mediaUrl }].map(({ label, src }) => <figure key={label}>
           <figcaption>{label}</figcaption>
           {mediaType.startsWith('video/')
-            ? <video src={src} poster={thumbnailUrl || undefined} controls playsInline />
+            ? <PrivateVideoPreview src={src} poster={thumbnailUrl} title="Media preview" />
             : <img src={src} alt={`${label} media`} />}
         </figure>)}
       </div>
@@ -1390,8 +1565,8 @@ function CreatePostContent() {
             <MediaLibraryPanel onSelect={selectLibraryAsset} />
             {mediaUrl && <div style={{ marginTop: 10, padding: 10, border: '1px solid #34323a', borderRadius: 10 }}>
               {mediaType?.startsWith('video/')
-                ? <video src={mediaUrl} poster={thumbnailUrl || undefined} controls playsInline style={{ display: 'block', width: '100%', maxWidth: 300, maxHeight: 220, objectFit: 'contain', background: '#111', borderRadius: 8 }} />
-                : <img src={thumbnailUrl || mediaUrl} alt="Uploaded media preview" style={{ display: 'block', width: '100%', maxWidth: 300, maxHeight: 220, objectFit: 'contain', background: '#111', borderRadius: 8 }} />}
+                ? <PrivateVideoPreview src={mediaUrl} poster={thumbnailUrl} title="Generated video preview" style={{ width: '100%', maxWidth: 300, maxHeight: 220, background: '#111', borderRadius: 8 }} />
+                : <PrivateMediaImage src={thumbnailUrl || mediaUrl} alt="Uploaded media preview" style={{ display: 'block', width: '100%', maxWidth: 300, maxHeight: 220, objectFit: 'contain', background: '#111', borderRadius: 8 }} />}
               <div className="setting-help" style={{ marginTop: 8 }}>{mediaName || 'Uploaded media'}{mediaSizeBytes ? ` · ${formatBytes(mediaSizeBytes)}` : ''}{durationSeconds ? ` · ${durationSeconds.toFixed(1)} sec` : ''}</div>
               {mediaType?.startsWith('video/') && !normalizeWhatsAppNumber(profile.data?.whatsappNumber || profile.data?.phone) && <div className="form-error" role="status">Save a valid WhatsApp number in <Link className="text-link" href="/settings">Settings</Link> before generating a video.</div>}
               {(mediaUrl.startsWith('/api/storage/objects/uploads/') || mediaUrl.startsWith('/api/media-assets/')) && <button className="btn btn-secondary" type="button" disabled={uploading} onClick={() => setMediaEditorOpen(true)} style={{ marginTop: 8 }} data-testid="button-edit-uploaded-media">Edit media</button>}
@@ -1415,7 +1590,7 @@ function CreatePostContent() {
               <div><strong style={{ fontSize: 11 }}>{profile.data?.businessName || 'Your business'}</strong><div className="setting-help">{profile.data?.location || 'Local business'}</div></div>
               <span className="activity-label" style={{ marginLeft: 'auto' }}>{post.status.replaceAll('_', ' ')}</span>
             </div>
-             {post.mediaType?.startsWith('video/') ? <video src={post.mediaUrl || undefined} poster={post.thumbnailUrl || undefined} controls playsInline style={{ display: 'block', width: '100%', aspectRatio: '4 / 5', objectFit: 'cover', background: '#111' }} /> : <img src={post.thumbnailUrl || post.mediaUrl || undefined} alt={`Post image for ${post.title}`} style={{ display: 'block', width: '100%', aspectRatio: '4 / 5', objectFit: 'cover', background: '#17161b' }} />}
+             {post.mediaType?.startsWith('video/') ? <PrivateVideoPreview src={post.mediaUrl} poster={post.thumbnailUrl} title={post.title} style={{ width: '100%', aspectRatio: '4 / 5', background: '#111' }} /> : <PrivateMediaImage src={post.thumbnailUrl || post.mediaUrl} alt={`Post image for ${post.title}`} style={{ display: 'block', width: '100%', aspectRatio: '4 / 5', objectFit: 'cover', background: '#17161b' }} />}
             <div style={{ padding: '10px 12px' }}>
               <div aria-hidden="true" style={{ fontSize: 19, letterSpacing: 8, marginBottom: 7 }}>♡ ◯ ↗</div>
                <p style={{ margin: '0 0 6px', whiteSpace: 'pre-wrap', fontSize: 12 }}><strong>{profile.data?.businessName || 'Your business'}</strong> <LinkifiedText text={previewCaption} /></p>
@@ -1478,7 +1653,8 @@ function CreatePostContent() {
 function AppRouter() {
   const [location] = useLocation();
   return <><ReferralAttribution /><AgentAttribution /><ErrorBoundary resetKey={location}><Switch>
-    <Route path="/" component={Landing} />
+    <Route path="/" component={RootRedirect} />
+    <Route path="/welcome" component={Landing} />
     <Route path="/signup"><AuthPage mode="signup" /></Route>
     <Route path="/login"><AuthPage mode="login" /></Route>
     <Route path="/auth/google/callback"><GoogleOAuthCallback /></Route>

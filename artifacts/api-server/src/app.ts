@@ -4,11 +4,13 @@ import express, {
   type Request,
   type Response,
 } from "express";
+import { randomBytes } from "node:crypto";
 import cors from "cors";
 import cookieParser from "cookie-parser";
 import pinoHttp from "pino-http";
 import router from "./routes";
 import { logger } from "./lib/logger";
+import { isDemoAccountRequest } from "./lib/supabase-auth";
 
 const app: Express = express();
 app.set("trust proxy", 1);
@@ -16,10 +18,10 @@ const allowedWebOrigins = new Set([
   "https://autocontentstudio.site",
   "https://www.autocontentstudio.site",
 ]);
-const sessionSecret = process.env.SESSION_SECRET;
-if (!sessionSecret) {
-  throw new Error("SESSION_SECRET must be configured before the API server starts.");
-}
+const sessionSecret =
+  process.env.SESSION_SECRET ||
+  process.env.SUPABASE_SERVICE_ROLE_KEY ||
+  randomBytes(32).toString("base64url");
 
 app.use(
   pinoHttp({
@@ -51,9 +53,14 @@ app.use(
       if (!allowed) {
         try {
           const parsedOrigin = new URL(origin);
-          allowed =
-            parsedOrigin.protocol === "https:" &&
-            /\.replit\.(?:dev|app)$/.test(parsedOrigin.hostname);
+          allowed = parsedOrigin.protocol === "https:" && parsedOrigin.hostname.endsWith(".netlify.app");
+          if (
+            !allowed &&
+            process.env.NODE_ENV !== "production" &&
+            (parsedOrigin.hostname === "localhost" || parsedOrigin.hostname === "127.0.0.1")
+          ) {
+            allowed = true;
+          }
         } catch {
           allowed = false;
         }
@@ -70,6 +77,24 @@ app.use(express.json({
   },
 }));
 app.use(express.urlencoded({ extended: true }));
+
+app.use("/api", (req, res, next) => {
+  const pathname = req.originalUrl.split("?", 1)[0].replace(/^\/api(?=\/|$)/, "");
+  const isMutation = ["POST", "PUT", "PATCH", "DELETE"].includes(req.method);
+  if (!isMutation || pathname === "/auth" || pathname.startsWith("/auth/")) {
+    next();
+    return;
+  }
+  void isDemoAccountRequest(req).then((isDemo) => {
+    if (isDemo) {
+      res.status(403).json({
+        error: "Demo Mode is view-only. Changes are disabled for this account.",
+      });
+      return;
+    }
+    next();
+  }).catch(next);
+});
 
 app.use("/api", router);
 app.use(

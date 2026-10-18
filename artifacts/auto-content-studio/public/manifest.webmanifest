@@ -1,0 +1,19 @@
+{
+  "id": "/",
+  "name": "Auto Content Studio",
+  "short_name": "ACS",
+  "description": "Plan, review, and manage business content.",
+  "start_url": "/login",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#F3F6F8",
+  "theme_color": "#F3F6F8",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1,0 +1,59 @@
+MEGA FIX - Make AutoContentStudio fully mobile-friendly, user-friendly navigation, and fix all issues from screenshots:
+
+=== 1. GLOBAL AUTO-FIT - MUST FIT 360px, NO OVERLAP ===
+- Add to index.css: *{box-sizing:border-box} html,body{width:100%; overflow-x:hidden}
+- All pages: main container w-full max-w-[100vw] px-4 mx-auto overflow-x-hidden
+- All cards, inputs, buttons: w-full max-w-full
+- Headings: text-[clamp(1.8rem,7vw,2.5rem)] break-words, no truncation like "Business prof"
+- Remove all min-width, fixed width, fixed position that causes overlap
+- No horizontal scroll on any page
+
+=== 2. HEADER - FIX OVERLAP ===
+- Top header: flex flex-wrap w-full gap-2 px-3 justify-between max-w-[100vw]
+- Logo: max-w-[140px] on mobile, shrink
+- On mobile (<768px): HIDE "Generate 7 posts" and "+ Add client" from top header. Move them into bottom nav center button and Profile sheet. Keep only logo + search icon + avatar in top header.
+- Search icon and theme icon: size 20px, do not crowd header
+
+=== 3. BOTTOM NAV - USER FRIENDLY, AUTO-FIT ===
+- Bottom nav: fixed bottom-0 w-full max-w-[100vw] grid grid-cols-5
+- Items: Home | Content | + Generate (center gold FAB, larger, raised) | Schedule | Profile (user avatar circle with initial)
+- Each item: flex-1 min-w-0 text-[10px] truncate, icon 20px, min-height 56px
+- Active item highlighted gold/teal
+
+=== 4. PROFILE ICON = USER HUB (BOTTOM SHEET) ===
+- Tapping Profile opens bottom sheet, NOT a new page.
+- Sheet shows: Avatar, Name, Email, Plan badge
+- Large tappable cards min-height 48px with icon + label:
+    * Business Profile - edit business name, niche, tone, colors
+    * Account Settings
+    * Billing & Subscription - Open billing, receipts
+    * Connected Accounts - Facebook, Instagram, TikTok, LinkedIn, X status
+    * Support / Help
+    * Theme toggle
+    * Notifications
+- Bottom: RED Sign Out button w-full. On tap: await supabase.auth.signOut(), clear localStorage/sessionStorage, redirect to /login, toast "Signed out"
+- Also add Sign Out button at bottom of /settings page as backup
+- Desktop: avatar click shows same dropdown. Sidebar also has Profile at bottom.
+- Sheet has X close button, tapping outside closes.
+
+=== 5. BUSINESS PROFILE PAGE - FIX FLOATING BUTTON ===
+- Remove fixed/absolute from "Save client and create Brand Brain" button. Make it normal flow: w-full sm:w-auto mt-4, below the form, NOT overlapping "Subscription" card.
+- "Open billing" and "Save" stacked vertically on mobile.
+- Split long form into steps with progress bar: Step 1 Business Info, Step 2 Brand Voice, Step 3 Colors/Style, Step 4 Review & Save
+- Add back button: "< Back to Home" at top of page
+- Add toast on save: "Saved successfully ✓" and loading spinner on button while saving
+- Support button: make smaller on mobile, position bottom-20 right-4 so it doesn't cover inputs, hide when keyboard open if possible
+
+=== 6. ADMIN PAGE - SHOW EXTRA FEATURES ===
+- If user is admin, show all sections visible (not collapsed/hidden): Top Stats (Users, Content, Scheduled, Revenue), User Management (list, search, ban, make admin), Content Management (approve/delete), Integrations status, Scheduler Queue, Analytics charts
+- Sidebar on desktop, vertical expanded list on mobile
+- If not admin, show message "You need admin access"
+
+=== 7. MISSING FEATURES TO ADD ===
+- Quick Client Switcher: dropdown at top to switch between clients (Akol Francis etc)
+- Empty State: If 0 clients, show big card "Add your first client" in middle
+- Notifications: Bell icon in header, shows scheduled/failed posts
+- PWA: Add manifest and "Add to Home Screen" prompt
+- Search: Full search bar inside Content page
+
+DO NOT REMOVE EXISTING FEATURES. Only fix layout, add navigation, add missing sign out, and make it all fit on mobile.

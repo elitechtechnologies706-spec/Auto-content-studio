@@ -221,6 +221,52 @@ router.post("/media-assets/cloudinary/complete", async (req, res): Promise<void>
   }
 });
 
+router.get("/media-assets/:assetId/signed-url", async (req, res): Promise<void> => {
+  const user = await requireAuthenticatedUser(req, res);
+  if (!user) return;
+  const id = z.string().uuid().safeParse(req.params.assetId);
+  const variant = z.enum(["content", "thumbnail"]).default("content").safeParse(req.query.variant);
+  if (!id.success || !variant.success) {
+    res.status(404).json({ error: "Media not found." });
+    return;
+  }
+  const [asset] = await db.select().from(mediaAssetsTable)
+    .where(eq(mediaAssetsTable.id, id.data)).limit(1);
+  if (!asset) {
+    res.status(404).json({ error: "Media not found." });
+    return;
+  }
+  if (asset.userId !== user.id) {
+    res.status(403).json({ error: "You cannot access another user's media." });
+    return;
+  }
+  if (asset.provider !== "cloudinary" || !asset.publicId) {
+    res.status(409).json({ error: "A temporary media URL is not available for this upload." });
+    return;
+  }
+  try {
+    const deliveryType = asset.metadata.deliveryType === "authenticated" ? "authenticated" : "upload";
+    const version = typeof asset.metadata.version === "number" ? asset.metadata.version : null;
+    const signedUrl = createCloudinaryDeliveryUrl({
+      publicId: asset.publicId,
+      resourceType: asset.mediaType.startsWith("video/") ? "video" : "image",
+      deliveryType,
+      version,
+      variant: variant.data,
+    });
+    if (!/^https:\/\/res\.cloudinary\.com\/[A-Za-z0-9_-]+\//.test(signedUrl)) {
+      res.status(404).json({ error: "Private media delivery is unavailable." });
+      return;
+    }
+    res.setHeader("Cache-Control", "private, no-store");
+    res.setHeader("Referrer-Policy", "no-referrer");
+    res.json({ url: signedUrl });
+  } catch (error) {
+    req.log.error({ err: error, userId: user.id, assetId: asset.id }, "Could not create a signed Cloudinary media URL");
+    res.status(503).json({ error: "Private media delivery is temporarily unavailable." });
+  }
+});
+
 router.get("/media-assets/:assetId/:variant", async (req, res): Promise<void> => {
   const user = await requireAuthenticatedUser(req, res);
   if (!user) return;

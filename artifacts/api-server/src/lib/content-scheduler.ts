@@ -341,6 +341,8 @@ export async function processDuePublishJobs(now = new Date()): Promise<void> {
         .select({
           platforms: usersTable.platforms,
           defaultSocialAccountIds: usersTable.defaultSocialAccountIds,
+          whatsappNumber: usersTable.whatsappNumber,
+          businessName: usersTable.businessName,
         })
         .from(usersTable)
         .where(eq(usersTable.id, job.userId))
@@ -495,6 +497,15 @@ export async function processDuePublishJobs(now = new Date()): Promise<void> {
       });
 
       if (published) {
+        if (actualPlatforms.length > 0) {
+          await sendPublishedWhatsAppNotification({
+            phoneNumber: profile?.whatsappNumber,
+            businessName: profile?.businessName,
+            postTitle: post.title,
+            postId: post.id,
+            userId: job.userId,
+          });
+        }
         for (const attempt of attempts.filter((item) => item.success && item.source === "platform_api" && item.socialAccountId && item.externalId && item.platform)) {
           const account = publishAccounts.find((item) => item.id === attempt.socialAccountId);
           if (!account) continue;
@@ -581,6 +592,69 @@ export async function processDuePublishJobs(now = new Date()): Promise<void> {
         });
       });
     }
+  }
+}
+
+async function sendPublishedWhatsAppNotification(input: {
+  phoneNumber?: string | null;
+  businessName?: string | null;
+  postTitle: string;
+  postId: string;
+  userId: string;
+}): Promise<void> {
+  const token = process.env.WHATSAPP_TOKEN;
+  const phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID;
+  const templateName = process.env.WHATSAPP_PUBLISHED_TEMPLATE_NAME;
+  if (!token || !phoneNumberId || !templateName || !input.phoneNumber) return;
+
+  const rawNumber = input.phoneNumber.trim();
+  const digits = rawNumber.replace(/\D/g, "");
+  const recipient = rawNumber.startsWith("+")
+    ? digits
+    : digits.startsWith("0")
+      ? `256${digits.slice(1)}`
+      : digits;
+  if (!recipient) return;
+
+  try {
+    const version = process.env.META_GRAPH_API_VERSION || "v21.0";
+    const response = await fetch(
+      `https://graph.facebook.com/${version}/${encodeURIComponent(phoneNumberId)}/messages`,
+      {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${token}`,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          messaging_product: "whatsapp",
+          to: recipient,
+          type: "template",
+          template: {
+            name: templateName,
+            language: { code: process.env.WHATSAPP_TEMPLATE_LANGUAGE || "en" },
+            components: [{
+              type: "body",
+              parameters: [{
+                type: "text",
+                text: `Your ${input.businessName?.trim() || "business"} post “${input.postTitle}” is live.`,
+              }],
+            }],
+          },
+        }),
+      },
+    );
+    if (!response.ok) {
+      logger.warn(
+        { statusCode: response.status, userId: input.userId, postId: input.postId },
+        "Published post, but the optional WhatsApp notification could not be delivered",
+      );
+    }
+  } catch (error) {
+    logger.warn(
+      { err: error, userId: input.userId, postId: input.postId },
+      "Published post, but the optional WhatsApp notification could not be delivered",
+    );
   }
 }
 

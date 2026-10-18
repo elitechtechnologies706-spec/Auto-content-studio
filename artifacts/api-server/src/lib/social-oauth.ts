@@ -146,7 +146,7 @@ function callbackUrl(platform: SocialPlatform): string {
 function appSettingsUrl(): URL {
   const raw = process.env.SOCIAL_OAUTH_APP_URL || "https://autocontentstudio.site";
   const url = new URL(raw);
-  if (url.protocol !== "https:" && url.hostname !== "localhost" && !url.hostname.endsWith(".replit.dev")) {
+  if (url.protocol !== "https:" && url.hostname !== "localhost") {
     throw new Error("SOCIAL_OAUTH_APP_URL must use HTTPS.");
   }
   const basePath = url.pathname.replace(/\/+$/, "");

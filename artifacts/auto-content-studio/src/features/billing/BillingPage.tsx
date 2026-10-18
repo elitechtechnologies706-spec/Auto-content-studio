@@ -107,9 +107,9 @@ export function BillingPage() {
       <div className="billing-section-head"><div><span className="billing-kicker">CHOOSE A PLAN</span><h2>30 days · Demo Mode</h2></div><span className="billing-demo-tag">NO REAL CHARGE</span></div>
       <div className="billing-plan-grid">
         {(summary.data?.plans ?? [
-          { plan: "STARTER" as const, name: "Basic", amountUsdCents: 2500, monthlyPostLimit: 15, unlimited: false },
-          { plan: "GROWTH" as const, name: "Gold", amountUsdCents: 4900, monthlyPostLimit: 30, unlimited: false },
-          { plan: "PRO" as const, name: "Platinum", amountUsdCents: 8900, monthlyPostLimit: 30, unlimited: true },
+          { plan: "STARTER" as const, name: "Basic", amountUsdCents: 8200, monthlyPostLimit: 15, unlimited: false },
+          { plan: "GROWTH" as const, name: "Gold", amountUsdCents: 19100, monthlyPostLimit: 30, unlimited: false },
+          { plan: "PRO" as const, name: "Platinum", amountUsdCents: 54600, monthlyPostLimit: 30, unlimited: true },
         ]).map((plan) => <article className={`billing-plan ${plan.plan === "GROWTH" ? "is-featured" : ""}`} key={plan.plan}>
           <span className="billing-kicker">{plan.name}</span><strong className="billing-price">{money(plan.amountUsdCents)}<small>/30 days</small></strong>
           <p>{plan.unlimited ? "Unlimited posts" : `${plan.monthlyPostLimit} posts per month`}</p>
