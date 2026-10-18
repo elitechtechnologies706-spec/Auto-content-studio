@@ -53,9 +53,14 @@ type ConnectedAccount = {
 };
 
 function providerCredentials(platform: SocialPlatform): { clientId: string; clientSecret?: string } | null {
-  if (platform === "facebook" || platform === "instagram") {
-    const clientId = process.env.META_APP_ID;
-    const clientSecret = process.env.META_APP_SECRET;
+  if (platform === "facebook") {
+    const clientId = process.env.FACEBOOK_CLIENT_ID || process.env.META_APP_ID;
+    const clientSecret = process.env.FACEBOOK_CLIENT_SECRET || process.env.META_APP_SECRET;
+    return clientId && clientSecret ? { clientId, clientSecret } : null;
+  }
+  if (platform === "instagram") {
+    const clientId = process.env.INSTAGRAM_CLIENT_ID || process.env.META_APP_ID;
+    const clientSecret = process.env.INSTAGRAM_CLIENT_SECRET || process.env.META_APP_SECRET;
     return clientId && clientSecret ? { clientId, clientSecret } : null;
   }
   if (platform === "tiktok") {
@@ -74,8 +79,17 @@ function providerCredentials(platform: SocialPlatform): { clientId: string; clie
 }
 
 export function missingSocialOAuthCredentials(platform: SocialPlatform): string[] {
-  if (platform === "facebook" || platform === "instagram") {
-    return ["META_APP_ID", "META_APP_SECRET"].filter((key) => !process.env[key]);
+  if (platform === "facebook") {
+    return [
+      !process.env.FACEBOOK_CLIENT_ID && !process.env.META_APP_ID ? "FACEBOOK_CLIENT_ID (or META_APP_ID)" : null,
+      !process.env.FACEBOOK_CLIENT_SECRET && !process.env.META_APP_SECRET ? "FACEBOOK_CLIENT_SECRET (or META_APP_SECRET)" : null,
+    ].filter((key): key is string => Boolean(key));
+  }
+  if (platform === "instagram") {
+    return [
+      !process.env.INSTAGRAM_CLIENT_ID && !process.env.META_APP_ID ? "INSTAGRAM_CLIENT_ID (or META_APP_ID)" : null,
+      !process.env.INSTAGRAM_CLIENT_SECRET && !process.env.META_APP_SECRET ? "INSTAGRAM_CLIENT_SECRET (or META_APP_SECRET)" : null,
+    ].filter((key): key is string => Boolean(key));
   }
   if (platform === "tiktok") {
     return [
@@ -111,7 +125,20 @@ export function clearSocialOAuthFlowCookie(res: ExpressResponse): void {
   res.clearCookie(FLOW_COOKIE, { path: FLOW_COOKIE_PATH });
 }
 
-function callbackUrl(_platform: SocialPlatform): string {
+function callbackUrl(platform: SocialPlatform): string {
+  if (platform === "facebook" || platform === "instagram") {
+    const directRedirect = process.env[`${platform.toUpperCase()}_REDIRECT_URI`] || process.env.META_REDIRECT_URI;
+    if (directRedirect) {
+      try {
+        const url = new URL(directRedirect);
+        if (url.protocol === "https:" && url.pathname.endsWith("/api/auth/callback")) {
+          return `${url.origin}${url.pathname}`;
+        }
+      } catch {
+        // A malformed per-provider URI falls through to the configured shared callback.
+      }
+    }
+  }
   const base = (process.env.SOCIAL_OAUTH_CALLBACK_BASE_URL || "https://autocontentstudio.site/api").replace(/\/+$/, "");
   return `${base}/auth/callback`;
 }
