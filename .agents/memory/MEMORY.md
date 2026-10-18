@@ -10,3 +10,4 @@
 - [Free support AI](free-support-ai.md) — customer support must use a free-tier AI provider only; show WhatsApp handoff when the provider is unavailable.
 - [Supabase database URLs](supabase-db-connection.md) — normalize database URIs in memory and verify the project before any production migration.
 - [Owner sales features](owner-sales-features.md) — use the supplied full logo in product UI, icon in documents, and keep agent/reminder flows honest about Demo Mode.
+- [Netlify runtime target](netlify-runtime-target.md) — host Auto Content Studio APIs and scheduled tasks on Netlify instead of proxying API traffic to Replit.

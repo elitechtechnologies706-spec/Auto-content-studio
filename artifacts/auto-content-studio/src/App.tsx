@@ -1092,9 +1092,9 @@ function CreatePostContent() {
       setMediaUrl(savedPost?.mediaUrl || completed.mediaUrl);
       setMediaType(savedPost?.mediaType || completed.mediaType);
       setOriginalMediaUrl(savedPost?.originalMediaUrl || nextOriginalUrl);
-      setThumbnailUrl(completed.thumbnailUrl);
+      setThumbnailUrl(completed.thumbnailUrl ?? null);
       setMediaSizeBytes(completed.sizeBytes);
-      setDurationSeconds(completed.durationSeconds);
+      setDurationSeconds(completed.durationSeconds ?? null);
       setMediaName(fileName);
       setEditedMedia(edited);
       setUploadMessage(`${fileName} ${edited ? 'edited and saved' : 'uploaded'}.`);
@@ -1129,7 +1129,10 @@ function CreatePostContent() {
       return;
     }
     const requestedTopic = topic.trim();
-    const hasUploadedMedia = Boolean(mediaUrl?.startsWith('/api/storage/objects/uploads/'));
+    const hasUploadedMedia = Boolean(
+      mediaUrl?.startsWith('/api/storage/objects/uploads/') ||
+      mediaUrl?.startsWith('https://res.cloudinary.com/'),
+    );
     if (!requestedTopic && !hasUploadedMedia) {
       setError('Add a topic or upload an image or video to generate from.');
       return;
@@ -1352,7 +1355,7 @@ function CreatePostContent() {
         </div>
         <div className="settings-actions">
           {generationWarning && post && <button className="btn btn-secondary" type="button" disabled={generate.isPending} onClick={() => generateDraft(post.id)} data-testid="button-retry-generation">{generate.isPending ? 'Retrying…' : 'Retry AI'}</button>}
-          <button className="btn btn-primary" type="submit" disabled={accessSummary.data?.canCreateContent === false || generate.isPending || (topic.trim().length < 3 && !mediaUrl?.startsWith('/api/storage/objects/uploads/'))} data-testid="button-generate-post">{generate.isPending ? 'Generating draft…' : 'Generate draft'} <WandSparkles size={14} /></button>
+              <button className="btn btn-primary" type="submit" disabled={accessSummary.data?.canCreateContent === false || generate.isPending || (topic.trim().length < 3 && !mediaUrl?.startsWith('/api/storage/objects/uploads/') && !mediaUrl?.startsWith('https://res.cloudinary.com/'))} data-testid="button-generate-post">{generate.isPending ? 'Generating draft…' : 'Generate draft'} <WandSparkles size={14} /></button>
         </div>
       </form>
       <aside className="settings-aside">

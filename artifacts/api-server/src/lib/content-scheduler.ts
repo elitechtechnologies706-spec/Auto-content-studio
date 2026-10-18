@@ -590,19 +590,25 @@ let timer: NodeJS.Timeout | undefined;
 export function startContentScheduler(): void {
   if (timer) return;
   const tick = async () => {
-    if (running) return;
-    running = true;
     try {
-      await scheduleApprovedPosts();
-      await processDuePublishJobs();
+      await runContentSchedulerTick();
     } catch (error) {
       logger.error({ err: error }, "Content scheduler tick failed");
-    } finally {
-      running = false;
     }
   };
 
   void tick();
   timer = setInterval(() => void tick(), TICK_MS);
   timer.unref();
+}
+
+export async function runContentSchedulerTick(): Promise<void> {
+  if (running) return;
+  running = true;
+  try {
+    await scheduleApprovedPosts();
+    await processDuePublishJobs();
+  } finally {
+    running = false;
+  }
 }

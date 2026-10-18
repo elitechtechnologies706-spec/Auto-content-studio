@@ -1,14 +1,18 @@
 [build]
   base = "artifacts/auto-content-studio"
-  command = "NETLIFY=true PORT=5173 pnpm --filter @workspace/auto-content-studio... run build"
+  command = "NETLIFY=true PORT=5173 pnpm --filter @workspace/api-server run build && NETLIFY=true PORT=5173 pnpm --filter @workspace/auto-content-studio... run build"
   publish = "dist"
 
 [build.environment]
   VITE_API_BASE_URL = "https://autocontentstudio.site"
 
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"
+
 [[redirects]]
   from = "/api/*"
-  to = "https://auto-content-studio.replit.app/api/:splat"
+  to = "/.netlify/functions/api/:splat"
   status = 200
   force = true
 

@@ -15,7 +15,11 @@ async function buildAll() {
   await rm(distDir, { recursive: true, force: true });
 
   await esbuild({
-    entryPoints: [path.resolve(artifactDir, "src/index.ts")],
+    entryPoints: {
+      index: path.resolve(artifactDir, "src/index.ts"),
+      netlify: path.resolve(artifactDir, "src/netlify.ts"),
+      scheduler: path.resolve(artifactDir, "src/netlify-scheduler.ts"),
+    },
     platform: "node",
     bundle: true,
     format: "esm",
