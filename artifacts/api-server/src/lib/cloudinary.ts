@@ -1,6 +1,9 @@
 import { createHash, randomUUID } from "node:crypto";
+import { v2 as cloudinary } from "cloudinary";
 
 export type CloudinaryResourceType = "image" | "video";
+export type CloudinaryDeliveryType = "upload" | "authenticated";
+export type CloudinaryMediaVariant = "content" | "thumbnail";
 
 export type CloudinaryConfig = {
   cloudName: string;
@@ -68,6 +71,7 @@ export function createCloudinaryUploadSignature(input: {
     overwrite: "false",
     public_id: publicId,
     timestamp: String(timestamp),
+    type: "authenticated",
   };
   const payload = Object.keys(parameters)
     .sort()
@@ -84,19 +88,68 @@ export function createCloudinaryUploadSignature(input: {
     folder: input.folder,
     publicId,
     resourceType: input.resourceType,
+    deliveryType: "authenticated" as const,
     uploadUrl: `https://api.cloudinary.com/v1_1/${encodeURIComponent(config.cloudName)}/${input.resourceType}/upload`,
   };
+}
+
+export function cloudinaryMediaRoute(
+  assetId: string,
+  variant: CloudinaryMediaVariant = "content",
+): string {
+  return `/api/media-assets/${encodeURIComponent(assetId)}/${variant}`;
+}
+
+export function createCloudinaryDeliveryUrl(input: {
+  publicId: string;
+  resourceType: CloudinaryResourceType;
+  deliveryType: CloudinaryDeliveryType;
+  version?: number | null;
+  variant?: CloudinaryMediaVariant;
+}): string {
+  const config = getCloudinaryConfig();
+  if (!config) throw new Error("Cloudinary media delivery is not configured.");
+  cloudinary.config({
+    cloud_name: config.cloudName,
+    api_key: config.apiKey,
+    api_secret: config.apiSecret,
+    secure: true,
+  });
+  const isThumbnail = input.variant === "thumbnail";
+  const transformation = !isThumbnail
+    ? undefined
+    : input.resourceType === "video"
+      ? [{ start_offset: 0, width: 480, crop: "scale", fetch_format: "jpg" }]
+      : [{ width: 480, height: 480, crop: "limit", quality: "auto" }];
+  return cloudinary.url(input.publicId, {
+    resource_type: input.resourceType,
+    type: input.deliveryType,
+    sign_url: input.deliveryType === "authenticated",
+    secure: true,
+    urlAnalytics: false,
+    ...(input.version ? { version: input.version } : {}),
+    ...(transformation ? { transformation } : {}),
+    ...(input.resourceType === "video" && isThumbnail ? { format: "jpg" } : {}),
+  });
 }
 
 export async function verifyCloudinaryUpload(
   publicId: string,
   resourceType: CloudinaryResourceType,
-): Promise<{ secureUrl: string; bytes: number; format: string; resourceType: string } | null> {
+  deliveryType: CloudinaryDeliveryType = "authenticated",
+): Promise<{
+  secureUrl: string;
+  bytes: number;
+  format: string;
+  resourceType: string;
+  deliveryType: CloudinaryDeliveryType;
+  version: number;
+} | null> {
   const config = getCloudinaryConfig();
   if (!config) return null;
   if (!/^[a-zA-Z0-9/_-]{1,220}$/.test(publicId)) return null;
   const authorization = Buffer.from(`${config.apiKey}:${config.apiSecret}`).toString("base64");
-  const url = `https://api.cloudinary.com/v1_1/${encodeURIComponent(config.cloudName)}/resources/${resourceType}/upload/${publicId.split("/").map(encodeURIComponent).join("/")}`;
+  const url = `https://api.cloudinary.com/v1_1/${encodeURIComponent(config.cloudName)}/resources/${resourceType}/${deliveryType}/${publicId.split("/").map(encodeURIComponent).join("/")}`;
   const response = await fetch(url, {
     headers: { authorization: `Basic ${authorization}` },
     signal: AbortSignal.timeout(15_000),
@@ -110,6 +163,8 @@ export async function verifyCloudinaryUpload(
     typeof result.bytes !== "number" ||
     typeof result.format !== "string" ||
     typeof result.resource_type !== "string" ||
+    result.type !== deliveryType ||
+    typeof result.version !== "number" ||
     !result.secure_url.startsWith(`https://res.cloudinary.com/${config.cloudName}/`)
   ) return null;
   return {
@@ -117,5 +172,7 @@ export async function verifyCloudinaryUpload(
     bytes: result.bytes,
     format: result.format,
     resourceType: result.resource_type,
+    deliveryType,
+    version: result.version,
   };
 }

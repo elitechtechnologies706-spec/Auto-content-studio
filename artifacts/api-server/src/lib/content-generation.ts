@@ -921,21 +921,26 @@ export async function generatePost(input: {
     }
     if (!savedPost) throw new Error("Generated post could not be saved.");
 
-    if (!input.replaceDraftId && input.mediaUrl?.startsWith("/api/storage/objects/")) {
-      const mediaObjectPath = input.mediaUrl.slice("/api/storage".length);
-      await tx
-        .update(mediaAssetsTable)
-        .set({
-          usedCount: sql`${mediaAssetsTable.usedCount} + 1`,
-          lastUsedAt: new Date(),
-          updatedAt: new Date(),
-        })
-        .where(
-          and(
+    if (!input.replaceDraftId && input.mediaUrl) {
+      const cloudAssetId = input.mediaUrl.match(/^\/api\/media-assets\/([0-9a-f-]{36})\/content$/i)?.[1];
+      const mediaObjectPath = input.mediaUrl.startsWith("/api/storage/objects/")
+        ? input.mediaUrl.slice("/api/storage".length)
+        : null;
+      if (cloudAssetId || mediaObjectPath) {
+        await tx
+          .update(mediaAssetsTable)
+          .set({
+            usedCount: sql`${mediaAssetsTable.usedCount} + 1`,
+            lastUsedAt: new Date(),
+            updatedAt: new Date(),
+          })
+          .where(and(
             eq(mediaAssetsTable.userId, input.userId),
-            eq(mediaAssetsTable.objectPath, mediaObjectPath),
-          ),
-        );
+            cloudAssetId
+              ? eq(mediaAssetsTable.id, cloudAssetId)
+              : eq(mediaAssetsTable.objectPath, mediaObjectPath!),
+          ));
+      }
     }
 
     await tx.insert(activityLogsTable).values({

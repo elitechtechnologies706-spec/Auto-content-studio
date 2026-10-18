@@ -12,8 +12,8 @@ import {
   getListCampaignsQueryKey,
   useDeleteSocialAccount, useGetPlatformResults, useStartSocialAccountConnection,
   usePublishSocialTestPost, useGetDashboardActivity,
-  useCompleteMediaUpload, useGeneratePost, useGetDashboardContent, useGetDashboardSummary,
-  useGetProfile, useHealthCheck, useRequestMediaUploadUrl,
+  useGeneratePost, useGetDashboardContent, useGetDashboardSummary,
+  useGetProfile, useHealthCheck,
   getListSocialAccountsQueryKey, useListCampaigns, useListSocialAccounts, useUpdatePost, useUpdatePostStatus, useUpdateProfile,
   getAdminWorkspaceId, setAdminWorkspaceId,
 } from '@workspace/api-client-react';
@@ -1007,8 +1007,6 @@ function CreatePostContent() {
   const isVideoStudio = location === '/video-studio';
   const clientScope = useClientScope();
   const generate = useGeneratePost({ request: cookieRequest });
-  const requestUpload = useRequestMediaUploadUrl({ request: cookieRequest });
-  const completeUpload = useCompleteMediaUpload({ request: cookieRequest });
   const updatePost = useUpdatePost({ request: cookieRequest });
   const updateStatus = useUpdatePostStatus({ request: cookieRequest });
   const profile = useGetProfile({ query: { queryKey: getGetProfileQueryKey(), retry: false }, request: cookieRequest });
@@ -1061,20 +1059,66 @@ function CreatePostContent() {
     if (!new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'video/mp4', 'video/webm']).has(contentType)) {
       throw new Error('Choose a JPG, PNG, WebP, GIF, MP4, or WebM file.');
     }
-    if (file.size > 1024 * 1024 * 1024) throw new Error('Media files must be 1 GB or smaller.');
+    if (file.size > 100 * 1024 * 1024) throw new Error('Cloudinary media files must be 100 MB or smaller.');
 
     setUploading(true);
     try {
-      const signed = await requestUpload.mutateAsync({
-        data: { name: fileName, size: file.size, contentType },
+      const clientId = post?.clientId || clientScope.selectedClientId;
+      if (!clientId) throw new Error('Choose a client workspace before uploading media.');
+      const signatureResponse = await fetch('/api/media-assets/cloudinary/signature', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ clientId, mediaType: contentType }),
       });
-      const uploaded = await fetch(signed.uploadURL, {
-        method: 'PUT',
-        headers: { 'Content-Type': contentType },
-        body: file,
+      const signed = await signatureResponse.json().catch(() => ({})) as {
+        error?: string;
+        apiKey?: string;
+        timestamp?: number;
+        signature?: string;
+        publicId?: string;
+        deliveryType?: string;
+        uploadUrl?: string;
+      };
+      if (!signatureResponse.ok || !signed.apiKey || !signed.timestamp || !signed.signature ||
+        !signed.publicId || signed.deliveryType !== 'authenticated' || !signed.uploadUrl) {
+        throw new Error(signed.error || 'Private media upload could not be prepared.');
+      }
+      const form = new FormData();
+      form.append('file', file, fileName);
+      form.append('api_key', signed.apiKey);
+      form.append('timestamp', String(signed.timestamp));
+      form.append('signature', signed.signature);
+      form.append('public_id', signed.publicId);
+      form.append('type', signed.deliveryType);
+      form.append('overwrite', 'false');
+      const uploadResponse = await fetch(signed.uploadUrl, { method: 'POST', body: form });
+      const uploaded = await uploadResponse.json().catch(() => ({})) as {
+        public_id?: string;
+        type?: string;
+        error?: { message?: string };
+      };
+      if (!uploadResponse.ok || uploaded.public_id !== signed.publicId || uploaded.type !== 'authenticated') {
+        throw new Error(uploaded.error?.message || `Cloudinary rejected the upload (${uploadResponse.status}).`);
+      }
+      const completeResponse = await fetch('/api/media-assets/cloudinary/complete', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ clientId, publicId: signed.publicId, mediaType: contentType }),
       });
-      if (!uploaded.ok) throw new Error(`Storage upload failed (${uploaded.status}).`);
-      const completed = await completeUpload.mutateAsync({ data: { objectPath: signed.objectPath } });
+      const completed = await completeResponse.json().catch(() => ({})) as {
+        error?: string;
+        mediaUrl?: string;
+        mediaType?: string;
+        thumbnailUrl?: string | null;
+        durationSeconds?: number | null;
+        sizeBytes?: number;
+      };
+      if (!completeResponse.ok || !completed.mediaUrl || !completed.mediaType ||
+        typeof completed.sizeBytes !== 'number') {
+        throw new Error(completed.error || 'The private upload could not be saved to your media library.');
+      }
       const nextOriginalUrl = edited ? (originalMediaUrl || mediaUrl || completed.mediaUrl) : completed.mediaUrl;
       let savedPost = post;
       if (post) {
@@ -1131,6 +1175,7 @@ function CreatePostContent() {
     const requestedTopic = topic.trim();
     const hasUploadedMedia = Boolean(
       mediaUrl?.startsWith('/api/storage/objects/uploads/') ||
+      mediaUrl?.startsWith('/api/media-assets/') ||
       mediaUrl?.startsWith('https://res.cloudinary.com/'),
     );
     if (!requestedTopic && !hasUploadedMedia) {
@@ -1349,13 +1394,13 @@ function CreatePostContent() {
                 : <img src={thumbnailUrl || mediaUrl} alt="Uploaded media preview" style={{ display: 'block', width: '100%', maxWidth: 300, maxHeight: 220, objectFit: 'contain', background: '#111', borderRadius: 8 }} />}
               <div className="setting-help" style={{ marginTop: 8 }}>{mediaName || 'Uploaded media'}{mediaSizeBytes ? ` · ${formatBytes(mediaSizeBytes)}` : ''}{durationSeconds ? ` · ${durationSeconds.toFixed(1)} sec` : ''}</div>
               {mediaType?.startsWith('video/') && !normalizeWhatsAppNumber(profile.data?.whatsappNumber || profile.data?.phone) && <div className="form-error" role="status">Save a valid WhatsApp number in <Link className="text-link" href="/settings">Settings</Link> before generating a video.</div>}
-              {mediaUrl.startsWith('/api/storage/objects/uploads/') && <button className="btn btn-secondary" type="button" disabled={uploading} onClick={() => setMediaEditorOpen(true)} style={{ marginTop: 8 }} data-testid="button-edit-uploaded-media">Edit media</button>}
+              {(mediaUrl.startsWith('/api/storage/objects/uploads/') || mediaUrl.startsWith('/api/media-assets/')) && <button className="btn btn-secondary" type="button" disabled={uploading} onClick={() => setMediaEditorOpen(true)} style={{ marginTop: 8 }} data-testid="button-edit-uploaded-media">Edit media</button>}
             </div>}
           </div>
         </div>
         <div className="settings-actions">
           {generationWarning && post && <button className="btn btn-secondary" type="button" disabled={generate.isPending} onClick={() => generateDraft(post.id)} data-testid="button-retry-generation">{generate.isPending ? 'Retrying…' : 'Retry AI'}</button>}
-              <button className="btn btn-primary" type="submit" disabled={accessSummary.data?.canCreateContent === false || generate.isPending || (topic.trim().length < 3 && !mediaUrl?.startsWith('/api/storage/objects/uploads/') && !mediaUrl?.startsWith('https://res.cloudinary.com/'))} data-testid="button-generate-post">{generate.isPending ? 'Generating draft…' : 'Generate draft'} <WandSparkles size={14} /></button>
+              <button className="btn btn-primary" type="submit" disabled={accessSummary.data?.canCreateContent === false || generate.isPending || (topic.trim().length < 3 && !mediaUrl?.startsWith('/api/storage/objects/uploads/') && !mediaUrl?.startsWith('/api/media-assets/') && !mediaUrl?.startsWith('https://res.cloudinary.com/'))} data-testid="button-generate-post">{generate.isPending ? 'Generating draft…' : 'Generate draft'} <WandSparkles size={14} /></button>
         </div>
       </form>
       <aside className="settings-aside">

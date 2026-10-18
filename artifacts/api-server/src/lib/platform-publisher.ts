@@ -1,7 +1,8 @@
 import type { ContentPiece, SocialAccount, SocialPlatform } from "@workspace/db";
-import { db, socialAccountsTable } from "@workspace/db";
+import { db, mediaAssetsTable, socialAccountsTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
 import { accountWithUsableToken } from "./social-account-tokens";
+import { createCloudinaryDeliveryUrl } from "./cloudinary";
 
 export type PlatformPublishResult =
   | { platform: SocialPlatform; success: true; externalId: string | null; note: string }
@@ -392,7 +393,25 @@ export async function publishToPlatform(input: PublishInput): Promise<PlatformPu
     if (!token) throw new Error(`${platform} has no usable access token. Reconnect this account to publish.`);
     let mediaReadUrl: string | null = null;
     if (post.mediaUrl && !post.mediaUrl.startsWith("data:")) {
-      if (post.mediaUrl.startsWith("https://res.cloudinary.com/")) {
+      const cloudinaryRoute = post.mediaUrl.match(/^\/api\/media-assets\/([0-9a-f-]{36})\/content$/i);
+      if (cloudinaryRoute) {
+        const [asset] = await db.select().from(mediaAssetsTable)
+          .where(eq(mediaAssetsTable.id, cloudinaryRoute[1])).limit(1);
+        if (!asset || asset.userId !== post.userId || asset.provider !== "cloudinary" ||
+          (post.clientId && asset.clientId !== post.clientId) || !asset.publicId) {
+          throw new Error("The post media is not available to this account.");
+        }
+        const deliveryType = asset.metadata.deliveryType === "authenticated" ? "authenticated" : "upload";
+        mediaReadUrl = deliveryType === "authenticated"
+          ? createCloudinaryDeliveryUrl({
+              publicId: asset.publicId,
+              resourceType: asset.mediaType.startsWith("video/") ? "video" : "image",
+              deliveryType,
+              version: typeof asset.metadata.version === "number" ? asset.metadata.version : null,
+            })
+          : asset.publicUrl;
+        if (!mediaReadUrl) throw new Error("The Cloudinary media URL is unavailable.");
+      } else if (post.mediaUrl.startsWith("https://res.cloudinary.com/")) {
         mediaReadUrl = post.mediaUrl;
       } else {
         const { createTemporaryMediaReadUrl } = await import("./app-storage");

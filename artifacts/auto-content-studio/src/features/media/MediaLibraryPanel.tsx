@@ -127,10 +127,11 @@ export function MediaLibraryPanel({
           signature?: string;
           publicId?: string;
           resourceType?: "image" | "video";
+          deliveryType?: "authenticated";
           uploadUrl?: string;
         };
         if (!signatureResponse.ok || !signed.apiKey || !signed.timestamp || !signed.signature ||
-          !signed.publicId || !signed.resourceType || !signed.uploadUrl) {
+          !signed.publicId || !signed.resourceType || signed.deliveryType !== "authenticated" || !signed.uploadUrl) {
           throw new Error(signed.error || "Cloudinary upload could not be prepared.");
         }
         const form = new FormData();
@@ -139,6 +140,7 @@ export function MediaLibraryPanel({
         form.append("timestamp", String(signed.timestamp));
         form.append("signature", signed.signature);
         form.append("public_id", signed.publicId);
+        form.append("type", signed.deliveryType);
         form.append("overwrite", "false");
         const cloudinaryResponse = await fetch(signed.uploadUrl, {
           method: "POST",
@@ -146,9 +148,10 @@ export function MediaLibraryPanel({
         });
         const cloudinary = await cloudinaryResponse.json().catch(() => ({})) as {
           public_id?: string;
+          type?: string;
           error?: { message?: string };
         };
-        if (!cloudinaryResponse.ok || cloudinary.public_id !== signed.publicId) {
+        if (!cloudinaryResponse.ok || cloudinary.public_id !== signed.publicId || cloudinary.type !== "authenticated") {
           throw new Error(cloudinary.error?.message || `Cloudinary rejected the upload (${cloudinaryResponse.status}).`);
         }
         const completeResponse = await fetch("/api/media-assets/cloudinary/complete", {

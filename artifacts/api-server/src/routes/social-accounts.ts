@@ -16,6 +16,7 @@ import {
   clientsTable,
   contentPiecesTable,
   db,
+  mediaAssetsTable,
   socialAccountsTable,
   usersTable,
 } from "@workspace/db";
@@ -202,14 +203,37 @@ router.post("/social-accounts/:id/test", async (req, res): Promise<void> => {
   }
   if (post.mediaUrl) {
     const expectedPrefix = `/api/storage/objects/uploads/${authUser.id}/`;
-    if (!post.mediaUrl.startsWith(expectedPrefix)) {
+    const cloudinaryRoute = post.mediaUrl.match(/^\/api\/media-assets\/([0-9a-f-]{36})\/content$/i);
+    if (cloudinaryRoute) {
+      const [asset] = await db.select({
+        userId: mediaAssetsTable.userId,
+        clientId: mediaAssetsTable.clientId,
+        provider: mediaAssetsTable.provider,
+      }).from(mediaAssetsTable).where(eq(mediaAssetsTable.id, cloudinaryRoute[1])).limit(1);
+      if (!asset || asset.userId !== authUser.id || asset.provider !== "cloudinary" ||
+        (post.clientId && asset.clientId !== post.clientId)) {
+        res.status(403).json({ error: "Test publishing can only use media uploaded to your business account." });
+        return;
+      }
+    } else if (post.mediaUrl.startsWith(expectedPrefix)) {
+      try {
+        await getOwnedMediaFile(authUser.id, post.mediaUrl.slice("/api/storage".length));
+      } catch {
+        res.status(400).json({ error: "The post's media is no longer available. Upload it again before testing." });
+        return;
+      }
+    } else if (post.mediaUrl.startsWith("https://res.cloudinary.com/")) {
+      const [asset] = await db.select({ id: mediaAssetsTable.id, clientId: mediaAssetsTable.clientId }).from(mediaAssetsTable)
+        .where(and(
+          eq(mediaAssetsTable.userId, authUser.id),
+          eq(mediaAssetsTable.publicUrl, post.mediaUrl),
+        )).limit(1);
+      if (!asset || (post.clientId && asset.clientId !== post.clientId)) {
+        res.status(403).json({ error: "Test publishing can only use media uploaded to your business account." });
+        return;
+      }
+    } else {
       res.status(403).json({ error: "Test publishing can only use media uploaded to your business account." });
-      return;
-    }
-    try {
-      await getOwnedMediaFile(authUser.id, post.mediaUrl.slice("/api/storage".length));
-    } catch {
-      res.status(400).json({ error: "The post's media is no longer available. Upload it again before testing." });
       return;
     }
   }

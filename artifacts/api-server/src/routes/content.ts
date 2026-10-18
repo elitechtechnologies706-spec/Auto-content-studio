@@ -41,10 +41,19 @@ import { selectPostPlatforms } from "../lib/platforms";
 import { validateSocialAccountIds } from "../lib/social-account-selection";
 import { requireAuthenticatedUser } from "../lib/supabase-auth";
 import { getContentAccess, TRIAL_DURATION_MS } from "../lib/subscription-access";
-import { getCloudinaryConfig } from "../lib/cloudinary";
+import {
+  cloudinaryMediaRoute,
+  createCloudinaryDeliveryUrl,
+  getCloudinaryConfig,
+} from "../lib/cloudinary";
 
 const router: IRouter = Router();
 const editableStatuses = ["DRAFT", "REVIEW"] as const;
+const cloudinaryMediaRoutePattern = /^\/api\/media-assets\/([0-9a-f-]{36})\/(content|thumbnail)$/i;
+
+function cloudinaryAssetIdFromRoute(url: string | null): string | null {
+  return url?.match(cloudinaryMediaRoutePattern)?.[1] ?? null;
+}
 
 async function cloudinaryVisionDataUrl(url: string): Promise<string> {
   const config = getCloudinaryConfig();
@@ -252,14 +261,16 @@ router.post("/posts/generate", async (req, res): Promise<void> => {
   try {
     const userMediaPrefix = `/api/storage/objects/uploads/${authUser.id}/`;
     const mediaCandidate = input.data.mediaUrl?.trim() || null;
+    const routeAssetId = cloudinaryAssetIdFromRoute(mediaCandidate);
     const cloudCandidate = mediaCandidate?.startsWith("https://res.cloudinary.com/") ? mediaCandidate : null;
-    const mediaUrl = mediaCandidate?.startsWith(userMediaPrefix) ? mediaCandidate : cloudCandidate;
+    const mediaUrl = mediaCandidate?.startsWith(userMediaPrefix) || routeAssetId ? mediaCandidate : cloudCandidate;
     if (mediaCandidate && !mediaUrl && !mediaCandidate.startsWith("data:image/svg+xml")) {
       res.status(403).json({ error: "You can only generate posts with your own uploaded media." });
       return;
     }
     const originalCandidate = input.data.originalMediaUrl?.trim() || null;
     const originalMediaUrl = originalCandidate?.startsWith(userMediaPrefix) ||
+      cloudinaryAssetIdFromRoute(originalCandidate) ||
       originalCandidate?.startsWith("https://res.cloudinary.com/")
       ? originalCandidate
       : mediaUrl;
@@ -270,7 +281,7 @@ router.post("/posts/generate", async (req, res): Promise<void> => {
     let thumbnailUrl = input.data.thumbnailUrl?.trim() || null;
     let mediaType = input.data.mediaType?.trim() || null;
     const cloudinaryAssetRef: { value: typeof mediaAssetsTable.$inferSelect | null } = { value: null };
-    const validateOwnedMediaUrl = async (url: string | null): Promise<boolean> => {
+    const validateOwnedMediaUrl = async (url: string | null, useForGeneration = false): Promise<boolean> => {
       if (!url) return true;
       if (url.startsWith(userMediaPrefix)) {
         try {
@@ -280,6 +291,26 @@ router.post("/posts/generate", async (req, res): Promise<void> => {
           res.status(400).json({ error: "Upload the media again before generating." });
           return false;
         }
+      }
+      const cloudAssetId = cloudinaryAssetIdFromRoute(url);
+      if (cloudAssetId) {
+        const [ownedAsset] = await db.select().from(mediaAssetsTable)
+          .where(eq(mediaAssetsTable.id, cloudAssetId)).limit(1);
+        if (!ownedAsset) {
+          res.status(404).json({ error: "The selected media asset could not be found." });
+          return false;
+        }
+        if (ownedAsset.userId !== authUser.id) {
+          res.status(403).json({ error: "You cannot use another user's media." });
+          return false;
+        }
+        if (ownedAsset.provider !== "cloudinary" || !ownedAsset.publicId ||
+          (clientDetails && ownedAsset.clientId !== clientDetails.id)) {
+          res.status(403).json({ error: "You cannot use another user's or client's media." });
+          return false;
+        }
+        if (useForGeneration) cloudinaryAssetRef.value = ownedAsset;
+        return true;
       }
       const config = getCloudinaryConfig();
       let parsed: URL;
@@ -302,17 +333,11 @@ router.post("/posts/generate", async (req, res): Promise<void> => {
         res.status(403).json({ error: "You cannot use another user's or client's media." });
         return false;
       }
-      cloudinaryAssetRef.value = ownedAsset;
-      try {
-        await cloudinaryVisionDataUrl(url);
-        return true;
-      } catch (error) {
-        // A media file may be valid even when the AI provider cannot read it; keep the draft fallback available.
-        req.log.warn({ err: error, userId: authUser.id }, "Cloudinary media could not be checked before drafting");
-        return true;
-      }
+      if (useForGeneration) cloudinaryAssetRef.value = ownedAsset;
+      return true;
     };
     const validateCloudinaryOwnershipOnly = async (url: string): Promise<boolean> => {
+      if (cloudinaryAssetIdFromRoute(url)) return validateOwnedMediaUrl(url);
       const config = getCloudinaryConfig();
       let parsed: URL;
       try {
@@ -337,7 +362,7 @@ router.post("/posts/generate", async (req, res): Promise<void> => {
       }
       return true;
     };
-    if (!(await validateOwnedMediaUrl(mediaUrl))) return;
+    if (!(await validateOwnedMediaUrl(mediaUrl, true))) return;
     if (!(await validateOwnedMediaUrl(originalMediaUrl))) return;
     if (mediaUrl) {
       if (mediaUrl.startsWith(userMediaPrefix)) {
@@ -352,8 +377,7 @@ router.post("/posts/generate", async (req, res): Promise<void> => {
         }
       } else if (cloudinaryAssetRef.value) {
         mediaType = cloudinaryAssetRef.value.mediaType;
-        const storedThumbnail = cloudinaryAssetRef.value.metadata.thumbnailUrl;
-        if (!thumbnailUrl && typeof storedThumbnail === "string") thumbnailUrl = storedThumbnail;
+        thumbnailUrl = cloudinaryMediaRoute(cloudinaryAssetRef.value.id, "thumbnail");
       }
     }
     if (!requestedTopic && !mediaUrl) {
@@ -369,6 +393,8 @@ router.post("/posts/generate", async (req, res): Promise<void> => {
     if (thumbnailUrl) {
       if (thumbnailUrl.startsWith(userMediaPrefix)) {
         if (!(await validateOwnedMediaUrl(thumbnailUrl))) return;
+      } else if (cloudinaryAssetIdFromRoute(thumbnailUrl)) {
+        if (!(await validateCloudinaryOwnershipOnly(thumbnailUrl))) return;
       } else if (thumbnailUrl.startsWith("https://res.cloudinary.com/")) {
         if (!cloudinaryAssetRef.value || cloudinaryAssetRef.value.metadata.thumbnailUrl !== thumbnailUrl) {
           if (!(await validateCloudinaryOwnershipOnly(thumbnailUrl))) return;
@@ -377,6 +403,8 @@ router.post("/posts/generate", async (req, res): Promise<void> => {
         res.status(403).json({ error: "You cannot use another user's media thumbnail." });
         return;
       }
+    } else if (cloudinaryAssetRef.value) {
+      thumbnailUrl = cloudinaryMediaRoute(cloudinaryAssetRef.value.id, "thumbnail");
     } else if (mediaUrl) {
       const objectPath = mediaUrl.slice("/api/storage".length);
       const [asset] = await db
@@ -441,7 +469,18 @@ router.post("/posts/generate", async (req, res): Promise<void> => {
     let visionFailed = false;
     if (mediaUrl && mediaType) {
       try {
-        const visionUrl = mediaType.startsWith("video/") ? thumbnailUrl || mediaUrl : mediaUrl;
+        const cloudAsset = cloudinaryAssetRef.value;
+        const visionUrl = cloudAsset
+          ? cloudAsset.metadata.deliveryType === "authenticated"
+            ? createCloudinaryDeliveryUrl({
+              publicId: cloudAsset.publicId!,
+              resourceType: cloudAsset.mediaType.startsWith("video/") ? "video" : "image",
+              deliveryType: "authenticated",
+              version: typeof cloudAsset.metadata.version === "number" ? cloudAsset.metadata.version : null,
+              variant: cloudAsset.mediaType.startsWith("video/") ? "thumbnail" : "content",
+            })
+            : cloudAsset.publicUrl
+          : mediaType.startsWith("video/") ? thumbnailUrl || mediaUrl : mediaUrl;
         const imageDataUrl = visionUrl?.startsWith("https://res.cloudinary.com/")
           ? await cloudinaryVisionDataUrl(visionUrl)
           : thumbnailUrl
@@ -641,6 +680,24 @@ router.patch("/posts/:id", async (req, res): Promise<void> => {
         return false;
       }
     }
+    const cloudAssetId = cloudinaryAssetIdFromRoute(url);
+    if (cloudAssetId) {
+      const [asset] = await db.select().from(mediaAssetsTable)
+        .where(eq(mediaAssetsTable.id, cloudAssetId)).limit(1);
+      if (!asset) {
+        res.status(404).json({ error: "The selected media asset could not be found." });
+        return false;
+      }
+      if (asset.userId !== authUser.id) {
+        res.status(403).json({ error: "You cannot use another user's media." });
+        return false;
+      }
+      if (asset.provider !== "cloudinary" || (owner.clientId && asset.clientId !== owner.clientId)) {
+        res.status(403).json({ error: "You cannot use another user's or client's media." });
+        return false;
+      }
+      return true;
+    }
     const config = getCloudinaryConfig();
     let parsed: URL;
     try {
@@ -670,6 +727,18 @@ router.patch("/posts/:id", async (req, res): Promise<void> => {
     if (body.data.mediaUrl.startsWith(userMediaPrefix)) {
       const media = await getOwnedMediaFile(authUser.id, body.data.mediaUrl.slice("/api/storage".length));
       mediaType = media.contentType;
+    } else if (cloudinaryAssetIdFromRoute(body.data.mediaUrl)) {
+      const cloudAssetId = cloudinaryAssetIdFromRoute(body.data.mediaUrl)!;
+      const [asset] = await db.select({ mediaType: mediaAssetsTable.mediaType }).from(mediaAssetsTable)
+        .where(and(
+          eq(mediaAssetsTable.id, cloudAssetId),
+          eq(mediaAssetsTable.userId, authUser.id),
+        )).limit(1);
+      if (!asset) {
+        res.status(404).json({ error: "The selected media asset could not be found." });
+        return;
+      }
+      mediaType = asset.mediaType;
     } else {
       const [asset] = await db.select({ mediaType: mediaAssetsTable.mediaType }).from(mediaAssetsTable)
         .where(and(

@@ -101,6 +101,7 @@ export function MediaEditor({
 
   const saveImage = async () => {
     const image = new Image();
+    image.crossOrigin = "anonymous";
     image.src = src;
     await image.decode();
     const size = canvasSize(image.naturalWidth, image.naturalHeight, crop);
@@ -131,6 +132,7 @@ export function MediaEditor({
     }
     const video = document.createElement("video");
     video.src = src;
+    video.crossOrigin = "anonymous";
     video.preload = "auto";
     video.playsInline = true;
     await waitForMediaEvent(video, "loadedmetadata");

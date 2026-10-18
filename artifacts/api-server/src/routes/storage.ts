@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { Router, type IRouter } from "express";
 import { and, asc, desc, eq } from "drizzle-orm";
 import { z } from "zod/v4";
@@ -22,6 +23,8 @@ import { prepareUploadedMedia } from "../lib/media-processing";
 import {
   createClientCloudinaryFolders,
   cloudinaryClientFolder,
+  cloudinaryMediaRoute,
+  createCloudinaryDeliveryUrl,
   createCloudinaryUploadSignature,
   getCloudinaryConfig,
   verifyCloudinaryUpload,
@@ -45,7 +48,9 @@ const mediaAssetItemSchema = z.object({
 
 function toMediaAssetItem(asset: typeof mediaAssetsTable.$inferSelect, userId: string) {
   const thumbnail = asset.metadata.thumbnailUrl;
-  const thumbnailUrl = typeof thumbnail === "string" &&
+  const thumbnailUrl = asset.provider === "cloudinary"
+    ? cloudinaryMediaRoute(asset.id, "thumbnail")
+    : typeof thumbnail === "string" &&
     (thumbnail.startsWith(`/api/storage/objects/uploads/${userId}/`) ||
       /^https:\/\/res\.cloudinary\.com\/[A-Za-z0-9_-]+\//.test(thumbnail))
     ? thumbnail
@@ -65,7 +70,9 @@ function toMediaAssetItem(asset: typeof mediaAssetsTable.$inferSelect, userId: s
 
   return mediaAssetItemSchema.parse({
     id: asset.id,
-    mediaUrl: asset.publicUrl || `/api/storage${asset.objectPath}`,
+    mediaUrl: asset.provider === "cloudinary"
+      ? cloudinaryMediaRoute(asset.id)
+      : asset.publicUrl || `/api/storage${asset.objectPath}`,
     mediaType: asset.mediaType,
     thumbnailUrl,
     sizeBytes,
@@ -165,8 +172,8 @@ router.post("/media-assets/cloudinary/complete", async (req, res): Promise<void>
     }
   }
   try {
-    const verified = await verifyCloudinaryUpload(body.data.publicId, resourceType);
-    if (!verified || verified.resourceType !== resourceType) {
+    const verified = await verifyCloudinaryUpload(body.data.publicId, resourceType, "authenticated");
+    if (!verified || verified.resourceType !== resourceType || verified.deliveryType !== "authenticated") {
       res.status(400).json({ error: "Cloudinary could not verify this upload." });
       return;
     }
@@ -174,25 +181,32 @@ router.post("/media-assets/cloudinary/complete", async (req, res): Promise<void>
       res.status(413).json({ error: "Cloudinary library uploads must be 100 MB or smaller." });
       return;
     }
-    const mediaType = `${resourceType}/${verified.format}`;
-    const thumbnailUrl = resourceType === "video"
-      ? verified.secureUrl.replace("/video/upload/", "/video/upload/so_0,w_480/").replace(/\.[^.]+$/, ".jpg")
-      : verified.secureUrl;
+    const mediaType = `${resourceType}/${verified.format === "jpg" ? "jpeg" : verified.format}`;
+    const assetId = randomUUID();
+    const mediaUrl = cloudinaryMediaRoute(assetId);
+    const thumbnailUrl = cloudinaryMediaRoute(assetId, "thumbnail");
     const [asset] = await db.insert(mediaAssetsTable).values({
+      id: assetId,
       userId: user.id,
       clientId: client.id,
       objectPath: `cloudinary://${body.data.publicId}`,
-      publicUrl: verified.secureUrl,
+      publicUrl: mediaUrl,
       publicId: body.data.publicId,
       folder,
       mediaType,
       provider: "cloudinary",
-      metadata: { sizeBytes: verified.bytes, thumbnailUrl, businessPhoto: body.data.businessPhoto },
+      metadata: {
+        sizeBytes: verified.bytes,
+        thumbnailUrl,
+        businessPhoto: body.data.businessPhoto,
+        deliveryType: verified.deliveryType,
+        version: verified.version,
+      },
     }).returning();
     if (!asset) throw new Error("The media asset record could not be saved.");
     res.json({
       id: asset.id,
-      mediaUrl: verified.secureUrl,
+      mediaUrl,
       mediaType,
       thumbnailUrl,
       sizeBytes: verified.bytes,
@@ -204,6 +218,54 @@ router.post("/media-assets/cloudinary/complete", async (req, res): Promise<void>
   } catch (error) {
     req.log.error({ err: error, userId: user.id, clientId: client.id }, "Could not verify the Cloudinary upload");
     res.status(500).json({ error: "Could not save the uploaded media to your library." });
+  }
+});
+
+router.get("/media-assets/:assetId/:variant", async (req, res): Promise<void> => {
+  const user = await requireAuthenticatedUser(req, res);
+  if (!user) return;
+  const id = z.string().uuid().safeParse(req.params.assetId);
+  const variant = z.enum(["content", "thumbnail"]).safeParse(req.params.variant);
+  if (!id.success || !variant.success) {
+    res.status(404).json({ error: "Media not found." });
+    return;
+  }
+  const [asset] = await db.select().from(mediaAssetsTable)
+    .where(eq(mediaAssetsTable.id, id.data)).limit(1);
+  if (!asset) {
+    res.status(404).json({ error: "Media not found." });
+    return;
+  }
+  if (asset.userId !== user.id) {
+    res.status(403).json({ error: "You cannot access another user's media." });
+    return;
+  }
+  if (asset.provider !== "cloudinary") {
+    res.status(409).json({ error: "This media item must be uploaded again to use Netlify media delivery." });
+    return;
+  }
+  try {
+    const deliveryType = asset.metadata.deliveryType === "authenticated" ? "authenticated" : "upload";
+    const version = typeof asset.metadata.version === "number" ? asset.metadata.version : null;
+    const signedUrl = deliveryType === "authenticated" && asset.publicId
+      ? createCloudinaryDeliveryUrl({
+          publicId: asset.publicId,
+          resourceType: asset.mediaType.startsWith("video/") ? "video" : "image",
+          deliveryType,
+          version,
+          variant: variant.data,
+        })
+      : asset.publicUrl;
+    if (!signedUrl || !/^https:\/\/res\.cloudinary\.com\/[A-Za-z0-9_-]+\//.test(signedUrl)) {
+      res.status(404).json({ error: "Cloudinary media delivery is unavailable." });
+      return;
+    }
+    res.setHeader("Cache-Control", "private, no-store");
+    res.setHeader("Referrer-Policy", "no-referrer");
+    res.redirect(302, signedUrl);
+  } catch (error) {
+    req.log.error({ err: error, userId: user.id, assetId: asset.id }, "Could not create a signed Cloudinary media URL");
+    res.status(503).json({ error: "Private media delivery is temporarily unavailable." });
   }
 });
 
