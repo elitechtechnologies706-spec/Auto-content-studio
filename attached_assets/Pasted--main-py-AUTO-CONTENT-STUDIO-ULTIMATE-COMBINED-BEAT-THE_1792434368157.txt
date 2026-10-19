@@ -1,0 +1,63 @@
+# main.py - AUTO CONTENT STUDIO - ULTIMATE COMBINED - BEAT THE MARKET
+# Features: Content + WhatsApp AI Agent + MoMo + Leads + Traffic + Price + Learning + Proof + Calendar + Photo-to-Post
+from flask import Flask, jsonify, request
+import os, datetime
+
+app = Flask(__name__)
+
+# ===== CLIENT BRAIN =====
+CLIENTS = {
+  "Safari Goods": {"business":"T-shirts, hoodies, caps","price":"25k-80k","phone":"256700000000","stock":{"Hoodie":10,"T-shirt":20},"delivery":{"Kampala":5000,"Ntinda":5000,"Kira":8000}},
+  "Print Garage": {"business":"Printing, banners, cards","price":"10k-200k","phone":"256700000000","stock":{"Banner":5},"delivery":{"Kampala":5000}}
+}
+LEADS=[]; POSTS=[]; SALES=[]
+
+# ===== 1. VIRAL HOOKS + TRAFFIC =====
+def viral_hooks(topic, client):
+    return [f"POV: You found the best {topic} in Kampala 🔥", f"Stop scrolling if you need {topic} today!", f"Only 5 left — {client} {topic} — DM now", f"Kampala, why pay more? {topic} from {CLIENTS[client]['price']}", f"This {topic} is going viral in Uganda"]
+
+def traffic_plan():
+    return {"best_times":["7:00 AM","1:00 PM","8:00 PM"],"hashtags":["#Kampala","#UgandaBusiness","#MadeInUganda"],"channels":["WhatsApp","TikTok","IG Reel","FB Story"]}
+
+# ===== 2. SMART WHATSAPP - BY CLIENT + CONTENT =====
+def smart_whatsapp(client, title, typ):
+    c=CLIENTS[client]
+    if typ=="sales": return f"🔥 LAST CHANCE: {title} — {c['price']} — Pay MTN MoMo, Reply YES for link"
+    if typ=="followup": return f"Hi, you saw {title} but didn't order. We kept one for you. Still want it?"
+    return f"🔥 {client} NEW: {title} — {c['business']} — Order: https://wa.me/{c['phone']}"
+
+# ===== 3. AI SALES AGENT - Answers like owner =====
+def ai_agent_reply(client, message):
+    msg=message.lower(); c=CLIENTS.get(client, list(CLIENTS.values())[0])
+    if "how much" in msg or "price" in msg: return f"Price is {c['price']}. Which one do you want? Hoodie or T-shirt?"
+    if "deliver" in msg or "ntinda" in msg or "kira" in msg or "kampala" in msg: return f"Yes we deliver to Kampala, Ntinda 5k, Kira 8k. Where are you?"
+    if "momo" in msg or "pay" in msg or "airtel" in msg: return f"You can pay MTN MoMo / Airtel Money. I will send you the number. Reply YES to get it."
+    if "black" in msg or "colour" in msg or "color" in msg: return "Yes we have black, white, green. Which do you want?"
+    return f"Hi! This is {client}. We do {c['business']}. What do you want to order today?"
+
+# ===== 4. PRICE ENGINE =====
+def price_engine(cost, profit, delivery=5000):
+    sell=cost+profit
+    return {"sell":sell,"caption":f"Only {sell}k, Delivery {delivery}k in Kampala, Pay on WhatsApp"}
+
+# ===== 5. LEARNING ENGINE - What sells =====
+def learning_engine():
+    # If a product sold more, suggest more of it
+    best = max(SALES, key=lambda x: x.get("amount",0)) if SALES else {"product":"Hoodie","amount":0}
+    return {"learned_best_seller":best, "next_week_suggestion":f"Make 5 more posts like {best['product']} — it sells"}
+
+# ===== 6. UGANDAN CALENDAR =====
+UG_CALENDAR = {"2026-10-09":"Independence Day","2026-12-25":"Christmas Kampala","2026-01-01":"New Year","2026-03-08":"Women's Day"}
+
+# ===== ROUTES =====
+@app.route("/api/health")
+def health(): return jsonify({"status":"EXCEPTIONAL - BEAT MARKET","clients":len(CLIENTS),"leads":len(LEADS),"posts":len(POSTS),"ai_agent":"ON","price":"50k-150k UGX vs Trembi 500k","language":"Luganda+English"})
+
+@app.route("/api/generate", methods=["POST"])
+def generate():
+    d=request.json or {}; client=d.get("client","Safari Goods"); topic=d.get("topic","Hoodie")
+    posts=[]
+    for i in range(7):
+        typ=["promo","sales","trust","promo","sales","trust","followup"][i]
+        title=f"{topic} Day {i+1}"
+        posts.append({"title":title,"type":typ,"hooks":viral_hooks(topic,client),"whatsapp":smart_whatsapp(client,title,typ),"traffic":traffic_plan(),"price":price_engine(15000,20000),"followup":"2h,24h,3days","luganda

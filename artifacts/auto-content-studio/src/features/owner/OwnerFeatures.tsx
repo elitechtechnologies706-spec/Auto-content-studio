@@ -1,9 +1,8 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BadgeDollarSign, BellRing, Copy, Link2, UserPlus, Users } from "lucide-react";
 import { Link } from "wouter";
 import { MediaLibraryPanel } from "@/features/media/MediaLibraryPanel";
-import { useAuthSession } from "@/lib/auth-session";
 
 type OwnerFeaturesResponse = {
   businessPhotos: Array<{ id: string; mediaUrl: string; mediaType: string }>;
@@ -101,24 +100,3 @@ export function AdminAgentsPanel() {
   </section>;
 }
 
-export function AgentAttribution() {
-  const session = useAuthSession();
-  const claim = useMutation({ mutationFn: (code: string) => api("/agents/claim", { method: "POST", body: JSON.stringify({ code }) }) });
-  const attemptedForUser = useRef<string | null>(null);
-  useEffect(() => {
-    const code = new URLSearchParams(window.location.search).get("agent");
-    if (code) {
-      try { window.localStorage.setItem("acs:agent-code", code.toUpperCase()); } catch { /* Optional attribution. */ }
-    }
-  }, []);
-  useEffect(() => {
-    const userId = session.data?.user?.id;
-    if (!userId || attemptedForUser.current === userId) return;
-    let saved: string | null = null;
-    try { saved = window.localStorage.getItem("acs:agent-code"); } catch { return; }
-    if (!saved) return;
-    attemptedForUser.current = userId;
-    claim.mutate(saved, { onSuccess: () => { try { window.localStorage.removeItem("acs:agent-code"); } catch { /* Optional attribution. */ } } });
-  }, [claim, session.data?.user?.id]);
-  return null;
-}

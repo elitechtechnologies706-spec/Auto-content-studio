@@ -13,7 +13,7 @@ import type { AdminClient } from '@workspace/api-client-react';
 import { useLocation } from 'wouter';
 import { useAuthSession } from '@/lib/auth-session';
 import { AdminAgentsPanel } from '@/features/owner/OwnerFeatures';
-import fullLogo from '@assets/logo-full-transparent.png';
+import fullLogo from '@/assets/logo-full-transparent.webp';
 
 const request = { credentials: 'include' as RequestCredentials };
 

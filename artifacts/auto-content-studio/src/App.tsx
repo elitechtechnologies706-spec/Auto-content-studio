@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import {
-  Activity, ArrowDownRight, ArrowLeft, ArrowRight, ArrowUpRight, BarChart3, CalendarDays,
+  Activity, ArrowDownRight, ArrowRight, ArrowUpRight, BarChart3, CalendarDays,
   AlertTriangle, Bell, Check, CheckCircle2, ChevronDown, ChevronRight, CircleHelp, CreditCard, FileText,
   ImagePlus, LayoutDashboard, LogOut, MapPin, Megaphone, MessageCircle, Moon, Palette, Plus, Search, Settings2, Sun, UserRound, Video, X,
   Send, ShieldCheck, Sparkles, Store, Unlink, WandSparkles, type LucideIcon,
@@ -18,39 +18,42 @@ import {
   getAdminWorkspaceId, setAdminWorkspaceId,
 } from '@workspace/api-client-react';
 import { Link, Route, Switch, useLocation, Router as WouterRouter } from 'wouter';
-import PhoneInput, { isPossiblePhoneNumber, type Value } from 'react-phone-number-input';
-import flags from 'react-phone-number-input/flags';
-import 'react-phone-number-input/style.css';
 import { FcGoogle } from 'react-icons/fc';
 import { FaFacebookF, FaInstagram, FaLinkedinIn, FaTiktok, FaXTwitter } from 'react-icons/fa6';
 import type { IconType } from 'react-icons';
 import { EmailPasswordForm } from '@/features/auth/email-password-form';
 import { GoogleOAuthCallback } from '@/features/auth/google-oauth-callback';
-import { AUTH_SESSION_QUERY_KEY, useAuthSession } from '@/lib/auth-session';
+import { useAuthSession } from '@/lib/auth-session';
 import { clearBrowserSessionStorage, requireSupabase, setRememberMePreference } from '@/lib/supabase';
 import { PrivateMediaImage, PrivateVideoPreview } from '@/components/private-media';
 import { optimizeImageForUpload } from '@/lib/media-optimization';
 import { ErrorBoundary } from '@/components/error-boundary';
-import { AdminHub } from '@/features/admin/AdminHub';
-import { BillingPage } from '@/features/billing/BillingPage';
+const AdminHub = lazy(() => import('@/features/admin/AdminHub').then((module) => ({ default: module.AdminHub })));
+const BillingPage = lazy(() => import('@/features/billing/BillingPage').then((module) => ({ default: module.BillingPage })));
 import { ReferralAttribution } from '@/features/billing/ReferralAttribution';
-import { CampaignsPage } from '@/features/campaigns/CampaignsPage';
-import { MediaLibraryPanel } from '@/features/media/MediaLibraryPanel';
-import { VideoStudioFlow } from '@/features/video/VideoStudioFlow';
-import { VideoStudioTools } from '@/features/video/VideoStudioTools';
-import { MediaEditor } from '@/components/media-editor';
-import { SupportWidget } from '@/features/support/SupportWidget';
-import { AgentAttribution, AgentDashboard, BusinessPhotosPanel } from '@/features/owner/OwnerFeatures';
-import fullLogo from '@assets/logo-full-transparent.png';
+const CampaignsPage = lazy(() => import('@/features/campaigns/CampaignsPage').then((module) => ({ default: module.CampaignsPage })));
+const MediaLibraryPanel = lazy(() => import('@/features/media/MediaLibraryPanel').then((module) => ({ default: module.MediaLibraryPanel })));
+const VideoStudioFlow = lazy(() => import('@/features/video/VideoStudioFlow').then((module) => ({ default: module.VideoStudioFlow })));
+const VideoStudioTools = lazy(() => import('@/features/video/VideoStudioTools').then((module) => ({ default: module.VideoStudioTools })));
+const MediaEditor = lazy(() => import('@/components/media-editor').then((module) => ({ default: module.MediaEditor })));
+const SupportWidget = lazy(() => import('@/features/support/SupportWidget').then((module) => ({ default: module.SupportWidget })));
+const AgentDashboard = lazy(() => import('@/features/owner/OwnerFeatures').then((module) => ({ default: module.AgentDashboard })));
+const BusinessPhotosPanel = lazy(() => import('@/features/owner/OwnerFeatures').then((module) => ({ default: module.BusinessPhotosPanel })));
+import { AgentAttribution } from '@/features/owner/AgentAttribution';
+import fullLogo from '@/assets/logo-full-transparent.webp';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import NotFound from '@/pages/not-found';
-import {
-  ClientSwitcher, CreatePipeline, Phase2Analytics, Phase2Approvals, Phase2Calendar,
-  Phase2Integrations,
-  Phase2Dashboard, Phase2NavigationLinks, Phase2Posts, useClientScope,
-} from '@/features/phase2/Phase2Surfaces';
+import { ClientSwitcher, Phase2NavigationLinks, useClientScope } from '@/features/phase2/Phase2Shell';
 import type { ActivityItem, DashboardContent as DashboardContentData, MediaAssetItem, PlatformPublishResult, PostItem, SocialAccountSummary, UserProfileUpdate } from '@workspace/api-client-react';
+
+const Phase2Dashboard = lazy(() => import('@/features/phase2/Phase2Surfaces').then((module) => ({ default: module.Phase2Dashboard })));
+const Phase2Calendar = lazy(() => import('@/features/phase2/Phase2Surfaces').then((module) => ({ default: module.Phase2Calendar })));
+const Phase2Posts = lazy(() => import('@/features/phase2/Phase2Surfaces').then((module) => ({ default: module.Phase2Posts })));
+const Phase2Approvals = lazy(() => import('@/features/phase2/Phase2Surfaces').then((module) => ({ default: module.Phase2Approvals })));
+const Phase2Analytics = lazy(() => import('@/features/phase2/Phase2Surfaces').then((module) => ({ default: module.Phase2Analytics })));
+const Phase2Integrations = lazy(() => import('@/features/phase2/Phase2Surfaces').then((module) => ({ default: module.Phase2Integrations })));
+const CreatePipeline = lazy(() => import('@/features/phase2/Phase2Surfaces').then((module) => ({ default: module.CreatePipeline })));
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
@@ -325,16 +328,8 @@ function Landing() {
 function AuthPage({ mode }: { mode: 'signup' | 'login' }) {
   const [, setLocation] = useLocation();
   const session = useAuthSession();
-  const queryClient = useQueryClient();
-  const [phoneInput, setPhoneInput] = useState<Value | undefined>();
-  const [phone, setPhone] = useState('');
-  const [token, setToken] = useState('');
-  const [stage, setStage] = useState<'phone' | 'otp'>('phone');
-  const [method, setMethod] = useState<'phone' | 'email'>('email');
   const [rememberMe, setRememberMe] = useState(false);
   const [formError, setFormError] = useState('');
-  const [phonePending, setPhonePending] = useState(false);
-  const [verifyPending, setVerifyPending] = useState(false);
   const [googlePending, setGooglePending] = useState(false);
   const loginMode = mode === 'login';
   const authErrorCode = new URLSearchParams(window.location.search).get('authError');
@@ -349,50 +344,6 @@ function AuthPage({ mode }: { mode: 'signup' | 'login' }) {
   useEffect(() => {
     if (session.data?.user) setLocation('/dashboard');
   }, [session.data, setLocation]);
-
-  const onPhoneSubmit = async (event: FormEvent) => {
-    event.preventDefault();
-    setFormError('');
-    const fullPhone = phoneInput?.trim();
-    if (!fullPhone || !isPossiblePhoneNumber(fullPhone)) {
-      setFormError('Choose your country code and enter a valid phone number.');
-      return;
-    }
-    setPhone(fullPhone);
-    setPhonePending(true);
-    try {
-      const { error } = await requireSupabase().auth.signInWithOtp({ phone: fullPhone });
-      if (error) throw error;
-      setStage('otp');
-      setToken('');
-    } catch (error) {
-      setFormError(errorMessage(error, 'We couldn’t send your code. Please try again.'));
-    } finally {
-      setPhonePending(false);
-    }
-  };
-
-  const onOtpSubmit = async (event: FormEvent) => {
-    event.preventDefault();
-    setFormError('');
-    if (token.trim().length < 4) { setFormError('Enter the verification code we sent to your phone.'); return; }
-    setVerifyPending(true);
-    try {
-      const { data, error } = await requireSupabase().auth.verifyOtp({
-        phone,
-        token: token.trim(),
-        type: 'sms',
-      });
-      if (error) throw error;
-      if (!data.session) throw new Error('The code was verified, but no session was returned.');
-      queryClient.setQueryData(AUTH_SESSION_QUERY_KEY, data.session);
-      setLocation('/dashboard');
-    } catch (error) {
-      setFormError(errorMessage(error, 'That code could not be verified. Check it and try again.'));
-    } finally {
-      setVerifyPending(false);
-    }
-  };
 
   const onGoogleSignIn = async () => {
     setFormError('');
@@ -410,19 +361,6 @@ function AuthPage({ mode }: { mode: 'signup' | 'login' }) {
     }
   };
 
-  const resendPhoneOtp = async () => {
-    setFormError('');
-    setPhonePending(true);
-    try {
-      const { error } = await requireSupabase().auth.signInWithOtp({ phone });
-      if (error) throw error;
-    } catch (error) {
-      setFormError(errorMessage(error, 'We couldn’t send your code. Please try again.'));
-    } finally {
-      setPhonePending(false);
-    }
-  };
-
   return (
     <main className="auth-wrap">
       <aside className="auth-aside"><Link href="/" aria-label="Auto Content Studio home"><Brand /></Link><div className="auth-aside-copy"><span className="eyebrow"><i className="eyebrow-dot" /> A little consistency goes a long way</span><h1>{loginMode ? 'Good to have you back.' : 'Let’s make space for your story.'}</h1><p>One small step toward showing up for the people who want to find you.</p></div><div className="auth-aside-foot">Auto Content Studio · Made for businesses building something real</div></aside>
@@ -430,37 +368,14 @@ function AuthPage({ mode }: { mode: 'signup' | 'login' }) {
         <div className="auth-panel">
           <div className="auth-theme-row"><ThemeControl className="auth-theme-toggle" /></div>
           {authError && <div className="form-error" role="alert">{authError}</div>}
-          {stage === 'phone' && <>
-            <button className="btn btn-google btn-wide" type="button" onClick={onGoogleSignIn} disabled={googlePending} data-testid="button-google-signin"><FcGoogle size={19} /> {googlePending ? 'Connecting to Google…' : 'Continue with Google'}</button>
-            {loginMode && <label className="remember-me-option auth-remember-me"><input type="checkbox" checked={rememberMe} onChange={(event) => setRememberMe(event.target.checked)} data-testid="checkbox-remember-me" /><span>Remember me for 7 days</span></label>}
-            <div className="auth-divider"><span>or use another method</span></div>
-            <div className="auth-method-tabs" role="tablist" aria-label="Choose a sign-in method">
-              <button className={`auth-method-tab${method === 'email' ? ' active' : ''}`} type="button" role="tab" aria-selected={method === 'email'} onClick={() => { setMethod('email'); setFormError(''); }}>Email + password</button>
-            </div>
-          </>}
-          {stage === 'otp' && <button className="back-link" type="button" onClick={() => { setStage('phone'); setFormError(''); }} data-testid="button-change-phone"><ArrowLeft size={13} /> Change phone number</button>}
-          {stage === 'otp' ? <>
-            <h2>Check your messages</h2>
-            <p>We’ve requested a sign-in code for <strong>{phone}</strong>. Enter it below to continue.</p>
-            {formError && <div className="form-error" role="alert" data-testid="status-auth-error">{formError}</div>}
-            <form onSubmit={onOtpSubmit}>
-              <label className="form-label" htmlFor="otp-code">Verification code</label>
-              <input id="otp-code" className="field" type="text" inputMode="numeric" autoComplete="one-time-code" placeholder="Enter your code" value={token} onChange={(event) => setToken(event.target.value.replace(/[^\d]/g, '').slice(0, 12))} data-testid="input-otp-code" />
-              <p className="field-help">The code is for your account only. Don’t share it with anyone.</p>
-              <button className="btn btn-primary btn-wide" disabled={verifyPending} type="submit" data-testid="button-verify-code">{verifyPending ? 'Verifying…' : 'Verify and continue'} <ArrowRight size={14} /></button>
-            </form>
-            <div className="auth-switch">No code yet? <button type="button" className="text-link" style={{ background: 'none', border: 0, cursor: 'pointer', padding: 0 }} disabled={phonePending} onClick={resendPhoneOtp} data-testid="button-resend-code">{phonePending ? 'Requesting…' : 'Send another code'}</button></div>
-          </> : method === 'email' ? <EmailPasswordForm mode={mode} rememberMe={rememberMe} onRememberMeChange={setRememberMe} /> : <>
-            <h2>{loginMode ? 'Welcome back' : 'Start with your number'}</h2>
-            <p>{loginMode ? 'We’ll send a one-time code to make sure it’s you.' : 'No passwords to remember. We’ll send a one-time code to your phone.'}</p>
-            {formError && <div className="form-error" role="alert" data-testid="status-auth-error">{formError}</div>}
-            <form onSubmit={onPhoneSubmit}>
-              <label className="form-label" htmlFor="phone">Phone number</label>
-              <div className="phone-input"><PhoneInput id="phone" defaultCountry="UG" international countryCallingCodeEditable={false} flags={flags} value={phoneInput} onChange={setPhoneInput} autoComplete="tel" placeholder="Enter phone number" data-testid="input-phone" /></div>
-              <p className="field-help">Select your country code and enter your number. Standard SMS rates may apply.</p>
-              <button className="btn btn-primary btn-wide" disabled={phonePending} type="submit" data-testid="button-send-code">{phonePending ? 'Sending your code…' : 'Send verification code'} <ArrowRight size={14} /></button>
-            </form>
-          </>}
+          <button className="btn btn-google btn-wide" type="button" onClick={onGoogleSignIn} disabled={googlePending} data-testid="button-google-signin"><FcGoogle size={19} /> {googlePending ? 'Connecting to Google…' : 'Continue with Google'}</button>
+          {loginMode && <label className="remember-me-option auth-remember-me"><input type="checkbox" checked={rememberMe} onChange={(event) => setRememberMe(event.target.checked)} data-testid="checkbox-remember-me" /><span>Remember me for 7 days</span></label>}
+          <div className="auth-divider"><span>or use another method</span></div>
+          <div className="auth-method-tabs" role="tablist" aria-label="Choose a sign-in method">
+            <button className="auth-method-tab active" type="button" role="tab" aria-selected="true">Email + password</button>
+          </div>
+          {formError && <div className="form-error" role="alert" data-testid="status-auth-error">{formError}</div>}
+          <EmailPasswordForm mode={mode} rememberMe={rememberMe} onRememberMeChange={setRememberMe} />
           <div className="auth-switch">{loginMode ? 'New to Auto Content Studio? ' : 'Already have an account? '}<Link className="text-link" href={loginMode ? '/signup' : '/login'}>{loginMode ? 'Create an account' : 'Log in'}</Link></div>
           <p className="auth-note">By continuing, you agree to use Auto Content Studio respectfully and keep your account details secure.</p>
         </div>
@@ -693,7 +608,7 @@ function Workspace({ children }: { children: ReactNode }) {
   if (session.isLoading) return <LoadingScreen />;
   if (!session.data?.user) return <AuthRequired />;
   const accountEmail = (profile.data?.email || session.data.user.email || '').toLowerCase();
-  return <div className="app-layout"><AppNavigation profile={profile.data || session.data.user} /><main className="workspace"><div className="workspace-content">{accountEmail === 'demo@autocontentstudio.site' && <div className="demo-view-only" role="status" data-testid="banner-demo-view-only"><ShieldCheck size={15} /><span><strong>Demo Mode — View Only</strong><small>Changes in this account are for preview and training.</small></span></div>}{children}</div><div className="workspace-brand-credit">Powered by ELITECH TECHNOLOGIES</div></main><SupportWidget /></div>;
+  return <div className="app-layout"><AppNavigation profile={profile.data || session.data.user} /><main className="workspace"><div className="workspace-content">{accountEmail === 'demo@autocontentstudio.site' && <div className="demo-view-only" role="status" data-testid="banner-demo-view-only"><ShieldCheck size={15} /><span><strong>Demo Mode — View Only</strong><small>Changes in this account are for preview and training.</small></span></div>}{children}</div><div className="workspace-brand-credit">Powered by ELITECH TECHNOLOGIES</div></main><Suspense fallback={null}><SupportWidget /></Suspense></div>;
 }
 
 function relativeTime(value: string) {
@@ -1652,7 +1567,7 @@ function CreatePostContent() {
 
 function AppRouter() {
   const [location] = useLocation();
-  return <><ReferralAttribution /><AgentAttribution /><ErrorBoundary resetKey={location}><Switch>
+  return <><ReferralAttribution /><AgentAttribution /><ErrorBoundary resetKey={location}><Suspense fallback={<div className="route-loading" role="status" aria-live="polite">Loading…</div>}><Switch>
     <Route path="/" component={RootRedirect} />
     <Route path="/welcome" component={Landing} />
     <Route path="/signup"><AuthPage mode="signup" /></Route>
@@ -1673,7 +1588,7 @@ function AppRouter() {
     <Route path="/video-studio" component={CreatePostContent} />
     <Route path="/settings" component={SettingsContent} />
     <Route component={NotFound} />
-  </Switch></ErrorBoundary></>;
+  </Switch></Suspense></ErrorBoundary></>;
 }
 
 function App() {
