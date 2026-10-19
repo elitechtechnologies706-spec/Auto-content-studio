@@ -166,6 +166,9 @@ export const productsTable = pgTable("products", {
   userId: uuid("user_id")
     .notNull()
     .references(() => usersTable.id, { onDelete: "cascade" }),
+  clientId: uuid("client_id").references(() => clientsTable.id, {
+    onDelete: "set null",
+  }),
   name: text("name").notNull(),
   description: text("description"),
   price: numeric("price", { precision: 12, scale: 2 }),

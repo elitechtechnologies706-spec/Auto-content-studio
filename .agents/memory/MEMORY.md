@@ -5,6 +5,7 @@
 - [FFmpeg pipe encoding](ffmpeg-pipe-encoding.md) — streamed MP4 output needs fragmented-muxer flags; test the exact graph on short clips.
 - [Free Edge TTS voices](edge-tts-voices.md) — only Kenyan English and Swahili voices were available; do not claim Luganda support.
 - [Sales-led captions](sales-led-captions.md) — every caption should encourage a purchase or inquiry using verified business and media facts, never invented offers or prices.
+- [Client-scoped product facts](product-facts-scope.md) — keep saved product prices and descriptions isolated to the business they belong to.
 - [Admin workspace scope](admin-workspace-scope.md) — verify admin access server-side, keep credentials hidden, and preserve client-specific entitlements when switching workspaces.
 - [Existing UI preservation](existing-ui-preservation.md) — preserve Auto Content Studio's existing screens and visual system unless a visual change is explicitly requested.
 - [Free support AI](free-support-ai.md) — customer support must use a free-tier AI provider only; show WhatsApp handoff when the provider is unavailable.

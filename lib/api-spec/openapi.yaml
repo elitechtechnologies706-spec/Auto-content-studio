@@ -18,6 +18,8 @@ tags:
     description: User-scoped dashboard data
   - name: clients
     description: User-owned client workspaces and their posts
+  - name: products
+    description: User-owned product facts used for accurate sales content
   - name: campaigns
     description: User-owned weekly content campaigns
   - name: storage
@@ -209,6 +211,92 @@ paths:
                 $ref: "#/components/schemas/ProfileSaveResult"
         "401":
           description: Authentication required
+  /products:
+    get:
+      operationId: listProducts
+      tags: [products]
+      summary: List products saved by the authenticated workspace
+      responses:
+        "200":
+          description: Saved product facts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductsList"
+        "401":
+          description: Authentication required
+    post:
+      operationId: createProduct
+      tags: [products]
+      summary: Save verified product details for content generation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProductInput"
+      responses:
+        "201":
+          description: Saved product
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductResponse"
+        "400":
+          description: Invalid product details
+        "401":
+          description: Authentication required
+  /products/{productId}:
+    patch:
+      operationId: updateProduct
+      tags: [products]
+      summary: Update a product owned by the authenticated workspace
+      parameters:
+        - name: productId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProductUpdate"
+      responses:
+        "200":
+          description: Updated product
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductResponse"
+        "403":
+          description: Product belongs to another workspace
+        "404":
+          description: Product not found
+    delete:
+      operationId: archiveProduct
+      tags: [products]
+      summary: Archive a product without deleting its history
+      parameters:
+        - name: productId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Product archived
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductArchiveResult"
+        "403":
+          description: Product belongs to another workspace
+        "404":
+          description: Product not found
   /clients:
     get:
       operationId: listClients
@@ -2207,4 +2295,90 @@ components:
           type: ["string", "null"]
           format: date-time
       required: [id, platform, status, note, source, createdAt, title, reach, views, likes, comments, unsupportedMetrics, insightsStatus, insightsNote, metricsCheckedAt, metricsRefreshedAt]
+    ProductItem:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        userId:
+          type: string
+          format: uuid
+        clientId:
+          type: ["string", "null"]
+          format: uuid
+        name:
+          type: string
+        description:
+          type: ["string", "null"]
+        price:
+          type: ["string", "null"]
+        currency:
+          type: ["string", "null"]
+        imageUrl:
+          type: ["string", "null"]
+        isActive:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required: [id, userId, clientId, name, description, price, currency, imageUrl, isActive, createdAt, updatedAt]
+    ProductInput:
+      type: object
+      properties:
+        clientId:
+          type: ["string", "null"]
+          format: uuid
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        description:
+          type: ["string", "null"]
+          maxLength: 1000
+        price:
+          type: ["string", "null"]
+          pattern: "^[0-9]+(\\.[0-9]{1,2})?$"
+        currency:
+          type: ["string", "null"]
+          minLength: 3
+          maxLength: 8
+      required: [name, clientId]
+    ProductUpdate:
+      type: object
+      properties:
+        clientId:
+          type: ["string", "null"]
+          format: uuid
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        description:
+          type: ["string", "null"]
+          maxLength: 1000
+        price:
+          type: ["string", "null"]
+          pattern: "^[0-9]+(\\.[0-9]{1,2})?$"
+        currency:
+          type: ["string", "null"]
+          minLength: 3
+          maxLength: 8
+        isActive:
+          type: boolean
+    ProductResponse:
+      $ref: "#/components/schemas/ProductItem"
+    ProductsList:
+      type: array
+      items:
+        $ref: "#/components/schemas/ProductItem"
+    ProductArchiveResult:
+      type: object
+      properties:
+        archived:
+          type: boolean
+      required: [archived]
 

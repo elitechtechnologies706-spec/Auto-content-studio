@@ -40,6 +40,7 @@ const SupportWidget = lazy(() => import('@/features/support/SupportWidget').then
 const AgentDashboard = lazy(() => import('@/features/owner/OwnerFeatures').then((module) => ({ default: module.AgentDashboard })));
 const BusinessPhotosPanel = lazy(() => import('@/features/owner/OwnerFeatures').then((module) => ({ default: module.BusinessPhotosPanel })));
 import { AgentAttribution } from '@/features/owner/AgentAttribution';
+const ProductCatalog = lazy(() => import('@/features/products/ProductCatalog').then((module) => ({ default: module.ProductCatalog })));
 import fullLogo from '@/assets/logo-full-transparent.webp';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -1004,6 +1005,9 @@ function SettingsContent() {
         <article className="identity-card"><span className="identity-icon"><ShieldCheck size={18} /></span><h3>Your sign-in method</h3><p>Your account is connected to your verified phone or email address.</p><div className="phone-static" data-testid="text-account-phone">{profile.data?.phone || profile.data?.email || 'Contact unavailable'}</div><button type="button" className="settings-backup-signout" onClick={() => window.dispatchEvent(new Event('acs:sign-out-requested'))} data-testid="settings-backup-signout"><LogOut size={14} /> Sign out of this account</button></article>
       </aside>
     </div>}
+    {!profile.isLoading && !profile.isError && <Suspense fallback={<div className="settings-card" style={{ marginTop: 18 }} role="status">Loading product tools…</div>}>
+      <ProductCatalog />
+    </Suspense>}
     {!profile.isLoading && !profile.isError && <section className="settings-card" style={{ marginTop: 18 }}>
       <div className="panel-head"><div><h2>Connected social accounts</h2><p className="subcopy" style={{ margin: '6px 0 0' }}>Connect accounts to publish scheduled posts. Tokens stay on the server and are encrypted at rest.</p></div></div>
       {socialMessage && <div className={isFailureMessage(socialMessage) ? 'form-error' : 'save-message'} role="status" data-testid="status-social-accounts">{socialMessage}</div>}

@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, gte, inArray, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod/v4";
 import {
   activityLogsTable,
@@ -663,7 +663,13 @@ export async function generatePost(input: {
       description: productsTable.description,
       price: productsTable.price,
       currency: productsTable.currency,
-    }).from(productsTable).where(and(eq(productsTable.userId, input.userId), eq(productsTable.isActive, true)));
+    }).from(productsTable).where(and(
+      eq(productsTable.userId, input.userId),
+      input.clientId
+        ? eq(productsTable.clientId, input.clientId)
+        : isNull(productsTable.clientId),
+      eq(productsTable.isActive, true),
+    ));
   } catch (error) {
     logger.warn({ err: error, userId: input.userId }, "Saved product details could not be loaded; content generation will continue without price claims.");
   }

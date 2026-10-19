@@ -52,7 +52,7 @@ const tables = {
     "whatsappNumber", "phone", "location", "logoUrl", "brandColors", "updatedAt",
   ]),
   productsTable: makeTable("products", [
-    "id", "userId", "name", "description", "price", "currency", "imageUrl", "isActive", "createdAt",
+    "id", "userId", "clientId", "name", "description", "price", "currency", "imageUrl", "isActive", "createdAt", "updatedAt",
   ]),
   brandProfilesTable: makeTable("brand_profiles", [
     "id", "userId", "brandBrain", "tone", "industry", "audience",
@@ -105,6 +105,7 @@ function matches(row, condition) {
   if (!condition) return true;
   if (condition.op === "and") return condition.conditions.every((item) => matches(row, item));
   if (condition.op === "eq") return row[condition.column.name] === condition.value;
+  if (condition.op === "isNull") return row[condition.column.name] == null;
   if (condition.op === "in") return condition.values.includes(row[condition.column.name]);
   if (condition.op === "lt" || condition.op === "gt") {
     const left = row[condition.column.name];
@@ -239,6 +240,7 @@ const db = {
 };
 
 function eq(column, value) { return { op: "eq", column, value }; }
+function isNull(column) { return { op: "isNull", column }; }
 function and(...conditions) {
   return { op: "and", conditions: conditions.filter(Boolean) };
 }
@@ -260,6 +262,7 @@ mock.module(import.meta.resolve("@workspace/db"), {
 mock.module(import.meta.resolve("drizzle-orm"), {
   namedExports: {
     eq,
+    isNull,
     and,
     count: () => ({ name: "count" }),
     inArray,
@@ -345,13 +348,14 @@ mock.module(new URL("../src/lib/platform-publisher.ts", import.meta.url).href, {
     },
   },
 });
-const [{ default: profileRouter }, { default: clientsRouter }, { default: contentRouter }, { default: storageRouter }, { default: socialAccountsRouter }] =
+const [{ default: profileRouter }, { default: clientsRouter }, { default: contentRouter }, { default: storageRouter }, { default: socialAccountsRouter }, { default: productsRouter }] =
   await Promise.all([
     import("../src/routes/profile.ts"),
     import("../src/routes/clients.ts"),
     import("../src/routes/content.ts"),
     import("../src/routes/storage.ts"),
     import("../src/routes/social-accounts.ts"),
+    import("../src/routes/products.ts"),
   ]);
 const { nextKampalaSlot, processDuePublishJobs } = await import("../src/lib/content-scheduler.ts");
 const { selectPublishAccounts } = await import("../src/lib/social-account-selection.ts");
@@ -363,7 +367,7 @@ app.use((req, _res, next) => {
   req.log = { error() {}, warn() {} };
   next();
 });
-app.use("/api", profileRouter, clientsRouter, contentRouter, storageRouter, socialAccountsRouter);
+app.use("/api", profileRouter, clientsRouter, contentRouter, storageRouter, socialAccountsRouter, productsRouter);
 
 const originalFetch = globalThis.fetch;
 globalThis.fetch = async (input, init) => {
@@ -781,6 +785,71 @@ test("a user receives 403 when editing another account's post", async () => {
   });
   assert.equal(response.status, 403);
   assert.equal(rows.content_pieces[0].title, "Other account post");
+});
+
+test("product lists are scoped to the authenticated workspace", async () => {
+  const ownerProductId = randomUUID();
+  const otherProductId = randomUUID();
+  const createdAt = new Date("2026-01-01T00:00:00.000Z");
+  rows.products.push(
+    {
+      id: ownerProductId,
+      userId: ownerId,
+      clientId: null,
+      name: "Owner product",
+      description: "Verified owner description",
+      price: "25000.00",
+      currency: "UGX",
+      imageUrl: null,
+      isActive: true,
+      createdAt,
+      updatedAt: createdAt,
+    },
+    {
+      id: otherProductId,
+      userId: otherId,
+      clientId: null,
+      name: "Other product",
+      description: "Private detail",
+      price: "50000.00",
+      currency: "UGX",
+      imageUrl: null,
+      isActive: true,
+      createdAt,
+      updatedAt: createdAt,
+    },
+  );
+
+  const response = await request("/products", "owner-token");
+  assert.equal(response.status, 200);
+  const products = await response.json();
+  assert.deepEqual(products.map((product) => product.id), [ownerProductId]);
+  assert.equal(JSON.stringify(products).includes("Private detail"), false);
+});
+
+test("a user receives 403 when editing another workspace's product", async () => {
+  const productId = randomUUID();
+  const now = new Date("2026-01-01T00:00:00.000Z");
+  rows.products.push({
+    id: productId,
+    userId: otherId,
+    clientId: null,
+    name: "Private product",
+    description: "Private detail",
+    price: "50000.00",
+    currency: "UGX",
+    imageUrl: null,
+    isActive: true,
+    createdAt: now,
+    updatedAt: now,
+  });
+
+  const response = await request(`/products/${productId}`, "owner-token", {
+    method: "PATCH",
+    body: JSON.stringify({ name: "Attempted edit" }),
+  });
+  assert.equal(response.status, 403);
+  assert.equal(rows.products[0]?.name, "Private product");
 });
 
 test("private thumbnails and upload completion reject another user's media with 403", async () => {

@@ -895,6 +895,86 @@ export interface PlatformPublishResult {
   metricsRefreshedAt: string | null;
 }
 
+export interface ProductItem {
+  id: string;
+  userId: string;
+  /** @nullable */
+  clientId: string | null;
+  name: string;
+  /** @nullable */
+  description: string | null;
+  /** @nullable */
+  price: string | null;
+  /** @nullable */
+  currency: string | null;
+  /** @nullable */
+  imageUrl: string | null;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ProductInput {
+  /** @nullable */
+  clientId: string | null;
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  name: string;
+  /**
+     * @maxLength 1000
+     * @nullable
+     */
+  description?: string | null;
+  /**
+     * @nullable
+     * @pattern ^[0-9]+(\.[0-9]{1,2})?$
+     */
+  price?: string | null;
+  /**
+     * @minLength 3
+     * @maxLength 8
+     * @nullable
+     */
+  currency?: string | null;
+}
+
+export interface ProductUpdate {
+  /** @nullable */
+  clientId?: string | null;
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  name?: string;
+  /**
+     * @maxLength 1000
+     * @nullable
+     */
+  description?: string | null;
+  /**
+     * @nullable
+     * @pattern ^[0-9]+(\.[0-9]{1,2})?$
+     */
+  price?: string | null;
+  /**
+     * @minLength 3
+     * @maxLength 8
+     * @nullable
+     */
+  currency?: string | null;
+  isActive?: boolean;
+}
+
+export type ProductResponse = ProductItem;
+
+export type ProductsList = ProductItem[];
+
+export interface ProductArchiveResult {
+  archived: boolean;
+}
+
 export type GetDashboardSummaryParams = {
 clientId?: string;
 };

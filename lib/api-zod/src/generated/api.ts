@@ -270,6 +270,114 @@ export const UpdateProfileResponse = zod.object({
 
 
 /**
+ * @summary List products saved by the authenticated workspace
+ */
+export const ListProductsResponseItem = zod.object({
+  "id": zod.string().uuid(),
+  "userId": zod.string().uuid(),
+  "clientId": zod.string().uuid().nullable(),
+  "name": zod.string(),
+  "description": zod.string().nullable(),
+  "price": zod.string().nullable(),
+  "currency": zod.string().nullable(),
+  "imageUrl": zod.string().nullable(),
+  "isActive": zod.boolean(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})
+export const ListProductsResponse = zod.array(ListProductsResponseItem)
+
+
+/**
+ * @summary Save verified product details for content generation
+ */
+export const createProductBodyNameMax = 120;
+
+export const createProductBodyDescriptionMax = 1000;
+
+export const createProductBodyPriceRegExp = new RegExp('^[0-9]+(\\.[0-9]{1,2})?$');
+export const createProductBodyCurrencyMin = 3;
+export const createProductBodyCurrencyMax = 8;
+
+
+
+export const CreateProductBody = zod.object({
+  "clientId": zod.string().uuid().nullable(),
+  "name": zod.string().min(1).max(createProductBodyNameMax),
+  "description": zod.string().max(createProductBodyDescriptionMax).nullish(),
+  "price": zod.string().regex(createProductBodyPriceRegExp).nullish(),
+  "currency": zod.string().min(createProductBodyCurrencyMin).max(createProductBodyCurrencyMax).nullish()
+})
+
+export const CreateProductResponse = zod.object({
+  "id": zod.string().uuid(),
+  "userId": zod.string().uuid(),
+  "clientId": zod.string().uuid().nullable(),
+  "name": zod.string(),
+  "description": zod.string().nullable(),
+  "price": zod.string().nullable(),
+  "currency": zod.string().nullable(),
+  "imageUrl": zod.string().nullable(),
+  "isActive": zod.boolean(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Update a product owned by the authenticated workspace
+ */
+export const UpdateProductParams = zod.object({
+  "productId": zod.coerce.string().uuid()
+})
+
+export const updateProductBodyNameMax = 120;
+
+export const updateProductBodyDescriptionMax = 1000;
+
+export const updateProductBodyPriceRegExp = new RegExp('^[0-9]+(\\.[0-9]{1,2})?$');
+export const updateProductBodyCurrencyMin = 3;
+export const updateProductBodyCurrencyMax = 8;
+
+
+
+export const UpdateProductBody = zod.object({
+  "clientId": zod.string().uuid().nullish(),
+  "name": zod.string().min(1).max(updateProductBodyNameMax).optional(),
+  "description": zod.string().max(updateProductBodyDescriptionMax).nullish(),
+  "price": zod.string().regex(updateProductBodyPriceRegExp).nullish(),
+  "currency": zod.string().min(updateProductBodyCurrencyMin).max(updateProductBodyCurrencyMax).nullish(),
+  "isActive": zod.boolean().optional()
+})
+
+export const UpdateProductResponse = zod.object({
+  "id": zod.string().uuid(),
+  "userId": zod.string().uuid(),
+  "clientId": zod.string().uuid().nullable(),
+  "name": zod.string(),
+  "description": zod.string().nullable(),
+  "price": zod.string().nullable(),
+  "currency": zod.string().nullable(),
+  "imageUrl": zod.string().nullable(),
+  "isActive": zod.boolean(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Archive a product without deleting its history
+ */
+export const ArchiveProductParams = zod.object({
+  "productId": zod.coerce.string().uuid()
+})
+
+export const ArchiveProductResponse = zod.object({
+  "archived": zod.boolean()
+})
+
+
+/**
  * @summary List clients owned by the authenticated workspace
  */
 export const ListClientsResponseItem = zod.object({
