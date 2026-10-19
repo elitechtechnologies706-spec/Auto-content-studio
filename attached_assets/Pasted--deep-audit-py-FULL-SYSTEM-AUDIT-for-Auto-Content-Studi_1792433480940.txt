@@ -1,0 +1,72 @@
+# deep_audit.py - FULL SYSTEM AUDIT for Auto Content Studio
+import os, requests, json, time, sys
+
+print("=== DEEP AUDIT - PROJECT ALONE ===\n")
+
+# 1. STRUCTURE
+print("1. STRUCTURE")
+for root, dirs, files in os.walk("."):
+    if ".git" in root: continue
+    level = root.count(os.sep)
+    if level > 2: continue
+    print(f"  {root}/ -> {files[:10]}")
+    if root == ".": break
+
+# 2. ROUTES TEST
+print("\n2. ROUTES TEST")
+# Find port Replit uses
+port = os.getenv("PORT", "5000")
+base = f"http://localhost:{port}"
+# If app is running, test endpoints
+endpoints = ["/", "/pricing", "/packages", "/api/health", "/api/content", "/launch"]
+for ep in endpoints:
+    try:
+        r = requests.get(base + ep, timeout=2)
+        print(f"  {ep} -> {r.status_code} {'OK' if r.status_code==200 else 'FAIL'}")
+    except Exception as e:
+        print(f"  {ep} -> NOT RUNNING / No server ({str(e)[:50]})")
+
+# 3. PAYMENT & PHONE LOGIC
+print("\n3. BUSINESS LOGIC")
+found = {}
+for fname in ["main.py", "app.py", "server.py"]:
+    if os.path.exists(fname):
+        txt = open(fname).read().lower()
+        found['phone'] = "phone" in txt or "whatsapp" in txt
+        found['momo'] = "momo" in txt or "mtn" in txt or "airtel" in txt
+        found['price'] = "price" in txt
+        found['package'] = "package" in txt
+        found['automation'] = "schedule" in txt or "auto" in txt
+        for k,v in found.items():
+            print(f"  {k}: {'YES' if v else 'MISSING'}")
+        break
+
+# 4. DATABASE
+print("\n4. DATABASE")
+db_files = [f for f in os.listdir(".") if f.endswith(".db") or f.endswith(".json")]
+print(f"  DB files: {db_files if db_files else 'NONE - Leads not saved?'}")
+if os.getenv("DATABASE_URL"):
+    print("  DATABASE_URL is set")
+
+# 5. SECURITY - YOUR IP PROTECTION
+print("\n5. IP PROTECTION")
+env = open(".env").read() if os.path.exists(".env") else ""
+if "070" in open("main.py").read() if os.path.exists("main.py") else "":
+    print("  WARNING: Phone number hardcoded in main.py - move to .env!")
+else:
+    print("  OK - Phone not hardcoded")
+
+# 6. PERFORMANCE
+print("\n6. STARTUP TIME")
+start = time.time()
+try:
+    import py_compile
+    for f in os.listdir("."):
+        if f.endswith(".py"):
+            py_compile.compile(f, doraise=True)
+    print(f"  All .py files compile in {time.time()-start:.2f}s - OK")
+except Exception as e:
+    print(f"  COMPILE ERROR: {e}")
+
+print("\n=== AUDIT DONE ===")
+print("Paste full output here. I will tell you exactly what to fix, what is working, and what would fail at launch tomorrow.")
