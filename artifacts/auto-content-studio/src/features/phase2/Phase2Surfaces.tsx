@@ -11,12 +11,14 @@ import {
   getGetDashboardActivityQueryKey, getGetDashboardContentQueryKey,
   getGetDashboardSummaryQueryKey, getGetPlatformResultsQueryKey,
   getGetProfileQueryKey,
+  getListSavedQueueQueryKey, getListStockAlertsQueryKey,
   getListClientPostsQueryKey, getListClientsQueryKey, getListSocialAccountsQueryKey,
   useGetDashboardActivity, useGetDashboardContent, useGetDashboardSummary,
   useGetPlatformResults, useGetProfile, useInitializeClients, useListClientPosts, useListClients,
-  useListSocialAccounts, useUpdatePost, useUpdatePostStatus,
+  useListSavedQueue, useListSocialAccounts, useListStockAlerts, usePreviewSmartFollowup,
+  useRecordHookFeedback, useSmartGenerate, useUpdatePost, useUpdatePostStatus,
 } from '@workspace/api-client-react';
-import type { Client, PlatformPublishResult, PostItem, SocialAccountSummary } from '@workspace/api-client-react';
+import type { Client, PlatformPublishResult, PostItem, SmartGenerateResult, SocialAccountSummary } from '@workspace/api-client-react';
 import { useAuthSession } from '@/lib/auth-session';
 import { SmartReminder } from '@/features/owner/OwnerFeatures';
 import { PrivateMediaImage, PrivateVideoPreview } from '@/components/private-media';
@@ -420,7 +422,123 @@ export function Phase2Dashboard() {
     <section className="p2-panel p2-results-panel"><div className="p2-section-head"><div><span className="p2-overline">REAL PUBLISHING DATA</span><h2>Platform results</h2></div><Link href="/analytics">View analytics <ArrowRight size={13} /></Link></div>
       <Results data={results.data || []} loading={results.isLoading} error={results.isError} retry={() => void results.refetch()} />
     </section>
+    <SmartEnginePanel clientId={clientId} />
   </PageFrame>;
+}
+
+function SmartEnginePanel({ clientId }: { clientId: string }) {
+  const queryClient = useQueryClient();
+  const [topic, setTopic] = useState('');
+  const [language, setLanguage] = useState<'en' | 'lg' | 'sw'>('en');
+  const [generated, setGenerated] = useState<SmartGenerateResult | null>(null);
+  const [followMessage, setFollowMessage] = useState('');
+  const [notice, setNotice] = useState('');
+  const generate = useSmartGenerate({ request: cookieRequest });
+  const followup = usePreviewSmartFollowup({ request: cookieRequest });
+  const feedback = useRecordHookFeedback({ request: cookieRequest });
+  const stock = useListStockAlerts(
+    { clientId },
+    { query: { queryKey: getListStockAlertsQueryKey({ clientId }), enabled: !!clientId }, request: cookieRequest },
+  );
+  const savedQueue = useListSavedQueue(
+    { clientId },
+    { query: { queryKey: getListSavedQueueQueryKey({ clientId }), enabled: !!clientId }, request: cookieRequest },
+  );
+
+  function submitSmartPost(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const cleanTopic = topic.trim();
+    if (!cleanTopic) return;
+    setNotice('');
+    generate.mutate(
+      { data: { clientId, topic: cleanTopic, language } },
+      {
+        onSuccess: (post) => {
+          setGenerated(post);
+          setNotice('Draft saved. Review it before approval.');
+          void queryClient.invalidateQueries({ queryKey: getListClientPostsQueryKey(clientId) });
+          void queryClient.invalidateQueries({ queryKey: getGetDashboardContentQueryKey({ clientId }) });
+          void queryClient.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey({ clientId }) });
+          void savedQueue.refetch();
+        },
+        onError: (error) => setNotice(error instanceof Error ? error.message : 'The draft could not be generated.'),
+      },
+    );
+  }
+
+  function submitFollowup(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const message = followMessage.trim();
+    if (!message) return;
+    setNotice('');
+    followup.mutate(
+      { data: { message } },
+      { onError: (error) => setNotice(error instanceof Error ? error.message : 'Follow-up preview could not be created.') },
+    );
+  }
+
+  function submitFeedback(result: 'effective' | 'not_effective') {
+    if (!generated) return;
+    setNotice('');
+    feedback.mutate(
+      { data: { contentPieceId: generated.id, result } },
+      {
+        onSuccess: () => setNotice('Feedback saved. Future hook ranking will use this owner-marked result.'),
+        onError: (error) => setNotice(error instanceof Error ? error.message : 'Hook feedback could not be saved.'),
+      },
+    );
+  }
+
+  return <section className="p2-panel p2-smart-engine" aria-labelledby="smart-engine-heading">
+    <div className="p2-section-head">
+      <div><span className="p2-overline">CLIENT-SCOPED CONTENT TOOLS</span><h2 id="smart-engine-heading">Smart Engine</h2></div>
+      <Sparkles size={16} />
+    </div>
+    <p className="p2-plan-summary">Use saved product facts, the selected client’s profile, and owner feedback. Prices, stock, urgency, and customer claims are never invented.</p>
+    <form className="p2-smart-form" onSubmit={submitSmartPost}>
+      <label className="p2-field"><span>Post topic</span><input value={topic} maxLength={200} onChange={(event) => setTopic(event.target.value)} placeholder="What should this client post about?" required /></label>
+      <label className="p2-field"><span>Caption language</span>
+        <select value={language} onChange={(event) => setLanguage(event.target.value as 'en' | 'lg' | 'sw')}>
+          <option value="en">English</option><option value="lg">Luganda</option><option value="sw">Swahili</option>
+        </select>
+      </label>
+      <button className="p2-button primary" type="submit" disabled={generate.isPending || !topic.trim()}>
+        <Sparkles size={14} /> {generate.isPending ? 'Saving draft…' : 'Smart Generate'}
+      </button>
+    </form>
+    {generate.isError && <div className="p2-error" role="alert">{generate.error instanceof Error ? generate.error.message : 'The draft could not be generated.'}</div>}
+    {generated && <article className="p2-smart-result">
+      <div className="p2-section-head"><div><span className="p2-overline">SAVED {generated.status}</span><h3>{generated.title}</h3></div><Link href="/posts" className="p2-button subtle">Open posts <ArrowRight size={13} /></Link></div>
+      <p>{generated.caption}</p>
+      {!!generated.hashtags?.length && <small>{generated.hashtags.join(' ')}</small>}
+      <div className="p2-smart-meta">
+        <span>{generated.smartEngine.stockStatus === 'out_of_stock' ? 'Confirmed out of stock · human review' : generated.smartEngine.stockStatus === 'in_stock' ? 'Saved stock record found' : 'Stock not tracked'}</span>
+        <span>{generated.smartEngine.hooks.length} hook options · {generated.smartEngine.hooks.reduce((sum, hook) => sum + hook.feedbackCount, 0)} owner feedback records</span>
+      </div>
+      <div className="p2-toolbar-actions">
+        <button type="button" className="p2-button secondary" disabled={feedback.isPending || generated.smartEngine.selectedHookId === 'none'} onClick={() => submitFeedback('effective')}>Worked</button>
+        <button type="button" className="p2-button subtle" disabled={feedback.isPending || generated.smartEngine.selectedHookId === 'none'} onClick={() => submitFeedback('not_effective')}>Didn’t work</button>
+      </div>
+    </article>}
+    {notice && <p className="p2-inline-empty" role="status">{notice}</p>}
+    <div className="p2-smart-grid">
+      <form className="p2-smart-subpanel" onSubmit={submitFollowup}>
+        <strong><Clock3 size={14} /> Smart Follow-up Test</strong>
+        <label className="p2-field"><span>Customer message</span><textarea value={followMessage} maxLength={1000} onChange={(event) => setFollowMessage(event.target.value)} placeholder="Paste a customer question to preview a response" required /></label>
+        <button className="p2-button secondary" type="submit" disabled={followup.isPending || !followMessage.trim()}>{followup.isPending ? 'Preparing…' : 'Preview follow-up'}</button>
+        {followup.data && <div className="p2-inline-empty"><strong>{followup.data.when}</strong><p>{followup.data.message}</p><small>Preview only. Nothing is sent.</small></div>}
+      </form>
+      <div className="p2-smart-subpanel">
+        <strong><CheckCircle2 size={14} /> Stock Alerts</strong>
+        {stock.isLoading ? <LoadingBlock label="Checking saved product stock" /> : stock.isError ? <ErrorBlock text="Stock alerts could not be loaded." retry={() => void stock.refetch()} />
+          : stock.data?.length ? <ul>{stock.data.map((item) => <li key={item.productId}>{item.clientName ? `${item.clientName} · ` : ''}{item.productName} is marked out of stock.</li>)}</ul>
+            : <p className="p2-inline-empty">No products are confirmed out of stock. Untracked stock is not treated as available.</p>}
+        <strong><FileText size={14} /> Saved publishing queue</strong>
+        {savedQueue.isLoading ? <LoadingBlock label="Loading approved and scheduled posts" /> : savedQueue.isError ? <ErrorBlock text="Saved queue could not be loaded." retry={() => void savedQueue.refetch()} />
+          : <p className="p2-inline-empty">{savedQueue.data?.length ?? 0} approved or scheduled posts for this client. <Link href="/calendar">Open calendar <ArrowRight size={12} /></Link></p>}
+      </div>
+    </div>
+  </section>;
 }
 
 function ClientBadge({ name }: { name: string }) {

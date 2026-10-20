@@ -16,6 +16,11 @@ export interface ProductItem {
   description: string | null;
   /** @nullable */
   price: string | null;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  stockQuantity: number | null;
   /** @nullable */
   currency: string | null;
   /** @nullable */

@@ -46,10 +46,14 @@ import type {
   GetPlatformResultsParams,
   GoogleAuthCompleteBody,
   HealthStatus,
+  HookFeedbackInput,
+  HookFeedbackResult,
   ImageMotionInput,
   ImageMotionResponse,
   LifetimeAccessUpdate,
   ListMediaAssetsParams,
+  ListSavedQueueParams,
+  ListStockAlertsParams,
   LogoutResult,
   MediaAssetItem,
   OtpRequestResult,
@@ -68,13 +72,18 @@ import type {
   ReferralClaimInput,
   ReferralClaimResponse,
   ReferralSummary,
+  SavedQueue,
   SchedulePostBody,
   SessionResult,
+  SmartFollowupInput,
+  SmartFollowupPreview,
+  SmartGenerateResult,
   SocialAccountSummary,
   SocialConnectionStart,
   SocialPlatform,
   SocialTestPostInput,
   SocialTestPostResult,
+  StockAlerts,
   SupportChatInput,
   SupportChatResponse,
   UploadUrlRequest,
@@ -3784,6 +3793,438 @@ export const useGeneratePost = <TError = ErrorType<void>,
       > => {
       return useMutation(getGeneratePostMutationOptions(options));
     }
+
+export const getSmartGenerateUrl = () => {
+
+
+
+
+  return `/api/smart-generate`
+}
+
+/**
+ * @summary Save a draft using client-scoped hook suggestions and stock checks
+ */
+export const smartGenerate = async (generatePostInput: GeneratePostInput, options?: Parameters<typeof customFetch>[1]): Promise<SmartGenerateResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<SmartGenerateResult>(getSmartGenerateUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(generatePostInput)
+  }
+);}
+
+
+
+
+
+export const getSmartGenerateMutationKey = () => ['smartGenerate'] as const;
+
+export const getSmartGenerateMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof smartGenerate>>, TError,SmartGenerateMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof smartGenerate>>, TError,SmartGenerateMutationVariables, TContext> => {
+
+const mutationKey = getSmartGenerateMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof smartGenerate>>, SmartGenerateMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  smartGenerate(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SmartGenerateMutationResult = NonNullable<Awaited<ReturnType<typeof smartGenerate>>>
+    export type SmartGenerateMutationBody = BodyType<GeneratePostInput>
+    export type SmartGenerateMutationError = ErrorType<void>
+    export type SmartGenerateMutationVariables = {data: BodyType<GeneratePostInput>}
+
+    /**
+ * @summary Save a draft using client-scoped hook suggestions and stock checks
+ */
+export const useSmartGenerate = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof smartGenerate>>, TError,SmartGenerateMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof smartGenerate>>,
+        TError,
+        SmartGenerateMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSmartGenerateMutationOptions(options));
+    }
+
+export const getPreviewSmartFollowupUrl = () => {
+
+
+
+
+  return `/api/smart-followup`
+}
+
+/**
+ * @summary Preview a neutral customer follow-up suggestion without sending it
+ */
+export const previewSmartFollowup = async (smartFollowupInput: SmartFollowupInput, options?: Parameters<typeof customFetch>[1]): Promise<SmartFollowupPreview> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<SmartFollowupPreview>(getPreviewSmartFollowupUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(smartFollowupInput)
+  }
+);}
+
+
+
+
+
+export const getPreviewSmartFollowupMutationKey = () => ['previewSmartFollowup'] as const;
+
+export const getPreviewSmartFollowupMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof previewSmartFollowup>>, TError,PreviewSmartFollowupMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof previewSmartFollowup>>, TError,PreviewSmartFollowupMutationVariables, TContext> => {
+
+const mutationKey = getPreviewSmartFollowupMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof previewSmartFollowup>>, PreviewSmartFollowupMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  previewSmartFollowup(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PreviewSmartFollowupMutationResult = NonNullable<Awaited<ReturnType<typeof previewSmartFollowup>>>
+    export type PreviewSmartFollowupMutationBody = BodyType<SmartFollowupInput>
+    export type PreviewSmartFollowupMutationError = ErrorType<void>
+    export type PreviewSmartFollowupMutationVariables = {data: BodyType<SmartFollowupInput>}
+
+    /**
+ * @summary Preview a neutral customer follow-up suggestion without sending it
+ */
+export const usePreviewSmartFollowup = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof previewSmartFollowup>>, TError,PreviewSmartFollowupMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof previewSmartFollowup>>,
+        TError,
+        PreviewSmartFollowupMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPreviewSmartFollowupMutationOptions(options));
+    }
+
+export const getRecordHookFeedbackUrl = () => {
+
+
+
+
+  return `/api/hook-learn`
+}
+
+/**
+ * @summary Save owner feedback on a generated hook for future ranking
+ */
+export const recordHookFeedback = async (hookFeedbackInput: HookFeedbackInput, options?: Parameters<typeof customFetch>[1]): Promise<HookFeedbackResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<HookFeedbackResult>(getRecordHookFeedbackUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(hookFeedbackInput)
+  }
+);}
+
+
+
+
+
+export const getRecordHookFeedbackMutationKey = () => ['recordHookFeedback'] as const;
+
+export const getRecordHookFeedbackMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof recordHookFeedback>>, TError,RecordHookFeedbackMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof recordHookFeedback>>, TError,RecordHookFeedbackMutationVariables, TContext> => {
+
+const mutationKey = getRecordHookFeedbackMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof recordHookFeedback>>, RecordHookFeedbackMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  recordHookFeedback(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RecordHookFeedbackMutationResult = NonNullable<Awaited<ReturnType<typeof recordHookFeedback>>>
+    export type RecordHookFeedbackMutationBody = BodyType<HookFeedbackInput>
+    export type RecordHookFeedbackMutationError = ErrorType<void>
+    export type RecordHookFeedbackMutationVariables = {data: BodyType<HookFeedbackInput>}
+
+    /**
+ * @summary Save owner feedback on a generated hook for future ranking
+ */
+export const useRecordHookFeedback = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof recordHookFeedback>>, TError,RecordHookFeedbackMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof recordHookFeedback>>,
+        TError,
+        RecordHookFeedbackMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRecordHookFeedbackMutationOptions(options));
+    }
+
+export const getListStockAlertsUrl = (params?: ListStockAlertsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/stock-alerts?${stringifiedParams}` : `/api/stock-alerts`
+}
+
+/**
+ * @summary List the authenticated user's products confirmed out of stock
+ */
+export const listStockAlerts = async (params?: ListStockAlertsParams, options?: Parameters<typeof customFetch>[1]): Promise<StockAlerts> => {
+
+  return customFetch<StockAlerts>(getListStockAlertsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListStockAlertsQueryKey = (params?: ListStockAlertsParams,) => {
+    return [
+    `/api/stock-alerts`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListStockAlertsQueryOptions = <TData = Awaited<ReturnType<typeof listStockAlerts>>, TError = ErrorType<void>>(params?: ListStockAlertsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listStockAlerts>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListStockAlertsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listStockAlerts>>> = ({ signal }) => listStockAlerts(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listStockAlerts>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListStockAlertsQueryResult = NonNullable<Awaited<ReturnType<typeof listStockAlerts>>>
+export type ListStockAlertsQueryError = ErrorType<void>
+
+
+/**
+ * @summary List the authenticated user's products confirmed out of stock
+ */
+
+export function useListStockAlerts<TData = Awaited<ReturnType<typeof listStockAlerts>>, TError = ErrorType<void>>(
+ params?: ListStockAlertsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listStockAlerts>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListStockAlertsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getListSavedQueueUrl = (params?: ListSavedQueueParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/queue?${stringifiedParams}` : `/api/queue`
+}
+
+/**
+ * @summary List this user's approved and scheduled posts
+ */
+export const listSavedQueue = async (params?: ListSavedQueueParams, options?: Parameters<typeof customFetch>[1]): Promise<SavedQueue> => {
+
+  return customFetch<SavedQueue>(getListSavedQueueUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListSavedQueueQueryKey = (params?: ListSavedQueueParams,) => {
+    return [
+    `/api/queue`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListSavedQueueQueryOptions = <TData = Awaited<ReturnType<typeof listSavedQueue>>, TError = ErrorType<void>>(params?: ListSavedQueueParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listSavedQueue>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListSavedQueueQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listSavedQueue>>> = ({ signal }) => listSavedQueue(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listSavedQueue>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListSavedQueueQueryResult = NonNullable<Awaited<ReturnType<typeof listSavedQueue>>>
+export type ListSavedQueueQueryError = ErrorType<void>
+
+
+/**
+ * @summary List this user's approved and scheduled posts
+ */
+
+export function useListSavedQueue<TData = Awaited<ReturnType<typeof listSavedQueue>>, TError = ErrorType<void>>(
+ params?: ListSavedQueueParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listSavedQueue>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListSavedQueueQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getRequestMediaUploadUrlUrl = () => {
 

@@ -14,7 +14,7 @@ import {
 import { Check, Package, Pencil, RotateCcw, X } from "lucide-react";
 
 const request = { credentials: "include" as RequestCredentials };
-const emptyForm = { name: "", description: "", price: "", currency: "UGX", clientId: "" };
+const emptyForm = { name: "", description: "", price: "", stockQuantity: "", currency: "UGX", clientId: "" };
 
 function getErrorMessage(error: unknown): string {
   if (error instanceof Error && error.message.trim()) return error.message;
@@ -57,6 +57,7 @@ export function ProductCatalog() {
       name: form.name.trim(),
       description: form.description.trim() || null,
       price: form.price.trim() || null,
+      stockQuantity: form.stockQuantity.trim() ? Number(form.stockQuantity) : null,
       currency: form.price.trim() ? form.currency.trim().toUpperCase() || "UGX" : null,
       clientId: form.clientId || null,
     };
@@ -84,6 +85,7 @@ export function ProductCatalog() {
       name: product.name,
       description: product.description || "",
       price: product.price || "",
+      stockQuantity: product.stockQuantity == null ? "" : String(product.stockQuantity),
       currency: product.currency || "UGX",
       clientId: product.clientId || "",
     });
@@ -206,6 +208,22 @@ export function ProductCatalog() {
             />
           </div>
         </div>
+        <div className="setting-field">
+          <label htmlFor="product-stock">Stock quantity (optional)</label>
+          <input
+            id="product-stock"
+            className="input"
+            type="number"
+            min={0}
+            step={1}
+            inputMode="numeric"
+            value={form.stockQuantity}
+            onChange={(event) => setForm((current) => ({ ...current, stockQuantity: event.target.value }))}
+            placeholder="Blank means not tracked"
+            data-testid="input-product-stock"
+          />
+          <span className="setting-help">Enter a count you have confirmed. Zero marks the item out of stock; we never make up scarcity.</span>
+        </div>
         <div className="settings-actions">
           <button className="btn btn-primary" type="submit" disabled={busy || !form.name.trim()} data-testid="button-save-product">
             {busy ? "Saving…" : editing ? "Save product" : "Add product"} <Check size={14} />
@@ -236,6 +254,8 @@ export function ProductCatalog() {
                 <p className="setting-help" style={{ margin: "4px 0" }}>{product.description || "No description saved."}</p>
                 <span className="setting-help" style={{ margin: 0 }}>
                   {product.price ? `${product.currency || "Price"} ${product.price}` : "No price saved"}
+                  {" · "}
+                  {product.stockQuantity == null ? "Stock not tracked" : product.stockQuantity === 0 ? "Out of stock" : `${product.stockQuantity} in stock`}
                   {!product.isActive && " · Archived"}
                 </span>
               </div>

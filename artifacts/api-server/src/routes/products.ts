@@ -69,6 +69,7 @@ router.post("/products", async (req, res): Promise<void> => {
       name: parsed.data.name.trim(),
       description: parsed.data.description?.trim() || null,
       price: parsed.data.price ?? null,
+      stockQuantity: parsed.data.stockQuantity ?? null,
       currency: parsed.data.currency?.trim().toUpperCase() || null,
     })
     .returning();
@@ -128,6 +129,7 @@ router.patch("/products/:productId", async (req, res): Promise<void> => {
       ...(update.clientId !== undefined ? { clientId: update.clientId } : {}),
       ...(update.description !== undefined ? { description: update.description?.trim() || null } : {}),
       ...(update.price !== undefined ? { price: update.price } : {}),
+      ...(update.stockQuantity !== undefined ? { stockQuantity: update.stockQuantity } : {}),
       ...(update.currency !== undefined ? { currency: update.currency?.trim().toUpperCase() || null } : {}),
       ...(update.isActive !== undefined ? { isActive: update.isActive } : {}),
       updatedAt: new Date(),

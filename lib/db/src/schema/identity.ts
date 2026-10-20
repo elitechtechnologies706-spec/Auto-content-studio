@@ -173,6 +173,7 @@ export const productsTable = pgTable("products", {
   description: text("description"),
   price: numeric("price", { precision: 12, scale: 2 }),
   currency: text("currency"),
+  stockQuantity: integer("stock_quantity"),
   imageUrl: text("image_url"),
   isActive: boolean("is_active").notNull().default(true),
   createdAt: timestamp("created_at", { withTimezone: true })

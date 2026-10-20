@@ -272,6 +272,10 @@ export const UpdateProfileResponse = zod.object({
 /**
  * @summary List products saved by the authenticated workspace
  */
+export const listProductsResponseStockQuantityMin = 0;
+
+
+
 export const ListProductsResponseItem = zod.object({
   "id": zod.string().uuid(),
   "userId": zod.string().uuid(),
@@ -279,6 +283,7 @@ export const ListProductsResponseItem = zod.object({
   "name": zod.string(),
   "description": zod.string().nullable(),
   "price": zod.string().nullable(),
+  "stockQuantity": zod.number().int().min(listProductsResponseStockQuantityMin).nullable(),
   "currency": zod.string().nullable(),
   "imageUrl": zod.string().nullable(),
   "isActive": zod.boolean(),
@@ -296,6 +301,8 @@ export const createProductBodyNameMax = 120;
 export const createProductBodyDescriptionMax = 1000;
 
 export const createProductBodyPriceRegExp = new RegExp('^[0-9]+(\\.[0-9]{1,2})?$');
+export const createProductBodyStockQuantityMin = 0;
+
 export const createProductBodyCurrencyMin = 3;
 export const createProductBodyCurrencyMax = 8;
 
@@ -306,8 +313,13 @@ export const CreateProductBody = zod.object({
   "name": zod.string().min(1).max(createProductBodyNameMax),
   "description": zod.string().max(createProductBodyDescriptionMax).nullish(),
   "price": zod.string().regex(createProductBodyPriceRegExp).nullish(),
+  "stockQuantity": zod.number().int().min(createProductBodyStockQuantityMin).nullish(),
   "currency": zod.string().min(createProductBodyCurrencyMin).max(createProductBodyCurrencyMax).nullish()
 })
+
+export const createProductResponseStockQuantityMin = 0;
+
+
 
 export const CreateProductResponse = zod.object({
   "id": zod.string().uuid(),
@@ -316,6 +328,7 @@ export const CreateProductResponse = zod.object({
   "name": zod.string(),
   "description": zod.string().nullable(),
   "price": zod.string().nullable(),
+  "stockQuantity": zod.number().int().min(createProductResponseStockQuantityMin).nullable(),
   "currency": zod.string().nullable(),
   "imageUrl": zod.string().nullable(),
   "isActive": zod.boolean(),
@@ -336,6 +349,8 @@ export const updateProductBodyNameMax = 120;
 export const updateProductBodyDescriptionMax = 1000;
 
 export const updateProductBodyPriceRegExp = new RegExp('^[0-9]+(\\.[0-9]{1,2})?$');
+export const updateProductBodyStockQuantityMin = 0;
+
 export const updateProductBodyCurrencyMin = 3;
 export const updateProductBodyCurrencyMax = 8;
 
@@ -346,9 +361,14 @@ export const UpdateProductBody = zod.object({
   "name": zod.string().min(1).max(updateProductBodyNameMax).optional(),
   "description": zod.string().max(updateProductBodyDescriptionMax).nullish(),
   "price": zod.string().regex(updateProductBodyPriceRegExp).nullish(),
+  "stockQuantity": zod.number().int().min(updateProductBodyStockQuantityMin).nullish(),
   "currency": zod.string().min(updateProductBodyCurrencyMin).max(updateProductBodyCurrencyMax).nullish(),
   "isActive": zod.boolean().optional()
 })
+
+export const updateProductResponseStockQuantityMin = 0;
+
+
 
 export const UpdateProductResponse = zod.object({
   "id": zod.string().uuid(),
@@ -357,6 +377,7 @@ export const UpdateProductResponse = zod.object({
   "name": zod.string(),
   "description": zod.string().nullable(),
   "price": zod.string().nullable(),
+  "stockQuantity": zod.number().int().min(updateProductResponseStockQuantityMin).nullable(),
   "currency": zod.string().nullable(),
   "imageUrl": zod.string().nullable(),
   "isActive": zod.boolean(),
@@ -1100,6 +1121,150 @@ export const GeneratePostResponse = zod.object({
   "generationWarning": zod.string().nullish(),
   "createdAt": zod.coerce.date()
 })
+
+
+/**
+ * @summary Save a draft using client-scoped hook suggestions and stock checks
+ */
+export const smartGenerateBodyTopicMin = 3;
+export const smartGenerateBodyTopicMax = 200;
+
+export const smartGenerateBodyMediaUrlMax = 12000;
+
+export const smartGenerateBodyMediaTypeMax = 100;
+
+export const smartGenerateBodyOriginalMediaUrlMax = 12000;
+
+export const smartGenerateBodyThumbnailUrlMax = 12000;
+
+
+
+export const SmartGenerateBody = zod.object({
+  "language": zod.enum(['en', 'lg', 'sw']).optional(),
+  "topic": zod.string().min(smartGenerateBodyTopicMin).max(smartGenerateBodyTopicMax).optional(),
+  "campaignId": zod.string().uuid().nullish(),
+  "clientId": zod.string().uuid().nullish(),
+  "mediaUrl": zod.string().max(smartGenerateBodyMediaUrlMax).nullish(),
+  "mediaType": zod.string().max(smartGenerateBodyMediaTypeMax).nullish(),
+  "originalMediaUrl": zod.string().max(smartGenerateBodyOriginalMediaUrlMax).nullish(),
+  "thumbnailUrl": zod.string().max(smartGenerateBodyThumbnailUrlMax).nullish(),
+  "replaceDraftId": zod.string().uuid().nullish(),
+  "platforms": zod.array(zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x'])).optional()
+})
+
+export const smartGenerateResponseTwoSmartEngineHooksItemFeedbackCountMin = 0;
+
+export const smartGenerateResponseTwoSmartEngineHooksItemPositiveCountMin = 0;
+
+
+
+export const SmartGenerateResponse = zod.object({
+  "id": zod.string().uuid(),
+  "clientId": zod.string().uuid().nullish(),
+  "title": zod.string(),
+  "caption": zod.string().nullable(),
+  "hashtags": zod.array(zod.string()),
+  "platforms": zod.array(zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x'])),
+  "socialAccountIds": zod.array(zod.string().uuid()).nullable(),
+  "publishedPlatforms": zod.array(zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x'])),
+  "ctaText": zod.string().nullable(),
+  "mediaUrl": zod.string().nullable(),
+  "mediaType": zod.string().nullable(),
+  "thumbnailUrl": zod.string().nullable(),
+  "originalMediaUrl": zod.string().nullable(),
+  "aiAnalysis": zod.string().nullable(),
+  "websiteLink": zod.string().nullable(),
+  "qualityScore": zod.number().int().nullable(),
+  "status": zod.enum(['DRAFT', 'AWAITING_APPROVAL', 'APPROVED', 'SCHEDULED', 'PUBLISHED', 'REJECTED', 'FAILED']),
+  "qualityStatus": zod.enum(['READY', 'HUMAN_REVIEW', 'BLOCKED']),
+  "qualityReport": zod.record(zod.string(), zod.unknown()),
+  "whatsappCtaUrl": zod.string().nullable(),
+  "scheduledAt": zod.coerce.date().nullable(),
+  "generationWarning": zod.string().nullish(),
+  "createdAt": zod.coerce.date()
+}).and(zod.object({
+  "smartEngine": zod.object({
+  "hooks": zod.array(zod.object({
+  "id": zod.string(),
+  "text": zod.string(),
+  "feedbackCount": zod.number().int().min(smartGenerateResponseTwoSmartEngineHooksItemFeedbackCountMin),
+  "positiveCount": zod.number().int().min(smartGenerateResponseTwoSmartEngineHooksItemPositiveCountMin),
+  "observedRate": zod.number().nullable()
+})),
+  "selectedHookId": zod.string(),
+  "selectedLanguage": zod.enum(['en', 'lg', 'sw']),
+  "supportedLanguages": zod.array(zod.enum(['en', 'lg', 'sw'])),
+  "stockStatus": zod.enum(['not_tracked', 'in_stock', 'out_of_stock'])
+})
+}))
+
+
+/**
+ * @summary Preview a neutral customer follow-up suggestion without sending it
+ */
+export const previewSmartFollowupBodyMessageMax = 1000;
+
+
+
+export const PreviewSmartFollowupBody = zod.object({
+  "message": zod.string().max(previewSmartFollowupBodyMessageMax)
+})
+
+export const PreviewSmartFollowupResponse = zod.object({
+  "mode": zod.enum(['preview_only']),
+  "sendable": zod.literal(false),
+  "when": zod.string(),
+  "message": zod.string()
+})
+
+
+/**
+ * @summary Save owner feedback on a generated hook for future ranking
+ */
+export const RecordHookFeedbackBody = zod.object({
+  "contentPieceId": zod.string().uuid(),
+  "result": zod.enum(['effective', 'not_effective'])
+})
+
+export const RecordHookFeedbackResponse = zod.object({
+  "recorded": zod.boolean(),
+  "hookId": zod.string()
+})
+
+
+/**
+ * @summary List the authenticated user's products confirmed out of stock
+ */
+export const ListStockAlertsQueryParams = zod.object({
+  "clientId": zod.coerce.string().uuid().optional()
+})
+
+export const ListStockAlertsResponseItem = zod.object({
+  "productId": zod.string().uuid(),
+  "clientId": zod.string().uuid().nullable(),
+  "clientName": zod.string().nullable(),
+  "productName": zod.string(),
+  "stockQuantity": zod.literal(0)
+})
+export const ListStockAlertsResponse = zod.array(ListStockAlertsResponseItem)
+
+
+/**
+ * @summary List this user's approved and scheduled posts
+ */
+export const ListSavedQueueQueryParams = zod.object({
+  "clientId": zod.coerce.string().uuid().optional()
+})
+
+export const ListSavedQueueResponseItem = zod.object({
+  "id": zod.string().uuid(),
+  "clientId": zod.string().uuid().nullable(),
+  "title": zod.string(),
+  "status": zod.enum(['APPROVED', 'SCHEDULED']),
+  "scheduledAt": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date()
+})
+export const ListSavedQueueResponse = zod.array(ListSavedQueueResponseItem)
 
 
 /**

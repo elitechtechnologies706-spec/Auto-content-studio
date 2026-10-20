@@ -52,7 +52,7 @@ const tables = {
     "whatsappNumber", "phone", "location", "logoUrl", "brandColors", "updatedAt",
   ]),
   productsTable: makeTable("products", [
-    "id", "userId", "clientId", "name", "description", "price", "currency", "imageUrl", "isActive", "createdAt", "updatedAt",
+    "id", "userId", "clientId", "name", "description", "price", "currency", "imageUrl", "stockQuantity", "isActive", "createdAt", "updatedAt",
   ]),
   brandProfilesTable: makeTable("brand_profiles", [
     "id", "userId", "brandBrain", "tone", "industry", "audience",
@@ -90,6 +90,9 @@ const tables = {
     "errorMessage", "updatedAt",
   ]),
   socialAccountsTable: makeTable("social_accounts", ["id", "userId", "platform", "status", "accessToken", "metadata", "updatedAt"]),
+  optimizationLogsTable: makeTable("optimization_logs", [
+    "id", "userId", "contentPieceId", "action", "rationale", "beforeValue", "afterValue", "createdAt",
+  ]),
 };
 
 const rows = Object.fromEntries(Object.values(tables).map((table) => [table.__tableName, []]));
@@ -348,7 +351,7 @@ mock.module(new URL("../src/lib/platform-publisher.ts", import.meta.url).href, {
     },
   },
 });
-const [{ default: profileRouter }, { default: clientsRouter }, { default: contentRouter }, { default: storageRouter }, { default: socialAccountsRouter }, { default: productsRouter }] =
+const [{ default: profileRouter }, { default: clientsRouter }, { default: contentRouter }, { default: storageRouter }, { default: socialAccountsRouter }, { default: productsRouter }, { default: smartEngineRouter }] =
   await Promise.all([
     import("../src/routes/profile.ts"),
     import("../src/routes/clients.ts"),
@@ -356,6 +359,7 @@ const [{ default: profileRouter }, { default: clientsRouter }, { default: conten
     import("../src/routes/storage.ts"),
     import("../src/routes/social-accounts.ts"),
     import("../src/routes/products.ts"),
+    import("../src/routes/smart-engine.ts"),
   ]);
 const { nextKampalaSlot, processDuePublishJobs } = await import("../src/lib/content-scheduler.ts");
 const { selectPublishAccounts } = await import("../src/lib/social-account-selection.ts");
@@ -367,7 +371,7 @@ app.use((req, _res, next) => {
   req.log = { error() {}, warn() {} };
   next();
 });
-app.use("/api", profileRouter, clientsRouter, contentRouter, storageRouter, socialAccountsRouter, productsRouter);
+app.use("/api", profileRouter, clientsRouter, contentRouter, storageRouter, socialAccountsRouter, productsRouter, smartEngineRouter);
 
 const originalFetch = globalThis.fetch;
 globalThis.fetch = async (input, init) => {
@@ -801,6 +805,7 @@ test("product lists are scoped to the authenticated workspace", async () => {
       price: "25000.00",
       currency: "UGX",
       imageUrl: null,
+      stockQuantity: null,
       isActive: true,
       createdAt,
       updatedAt: createdAt,
@@ -814,6 +819,7 @@ test("product lists are scoped to the authenticated workspace", async () => {
       price: "50000.00",
       currency: "UGX",
       imageUrl: null,
+      stockQuantity: null,
       isActive: true,
       createdAt,
       updatedAt: createdAt,
@@ -839,6 +845,7 @@ test("a user receives 403 when editing another workspace's product", async () =>
     price: "50000.00",
     currency: "UGX",
     imageUrl: null,
+    stockQuantity: null,
     isActive: true,
     createdAt: now,
     updatedAt: now,
@@ -1414,4 +1421,150 @@ test("an interrupted publish attempt is finalized as failed and is not retried",
   assert.equal(rows.publish_jobs[0].status, "failed");
   assert.match(rows.publish_jobs[0].errorMessage, /not retried to avoid duplicate delivery/);
   assert.equal(rows.content_pieces[0].status, "FAILED");
+});
+
+test("stock alerts return only explicitly out-of-stock products from the signed-in account", async () => {
+  rows.products.push(
+    defaults(tables.productsTable, {
+      id: "abababab-aaaa-4aaa-8aaa-abababababab",
+      userId: ownerId,
+      clientId: null,
+      name: "Owner hoodie",
+      stockQuantity: 0,
+      isActive: true,
+      updatedAt: new Date(),
+    }),
+    defaults(tables.productsTable, {
+      id: "bcbcbcbc-bbbb-4bbb-8bbb-bcbcbcbcbcbc",
+      userId: otherId,
+      clientId: null,
+      name: "Other hoodie",
+      stockQuantity: 0,
+      isActive: true,
+      updatedAt: new Date(),
+    }),
+    defaults(tables.productsTable, {
+      id: "cdcdcdcd-cccc-4ccc-8ccc-cdcdcdcdcdcd",
+      userId: ownerId,
+      clientId: null,
+      name: "Untracked item",
+      stockQuantity: null,
+      isActive: true,
+      updatedAt: new Date(),
+    }),
+  );
+  const response = await request("/stock-alerts", "owner-token");
+  assert.equal(response.status, 200);
+  const alerts = await response.json();
+  assert.deepEqual(alerts.map((item) => item.productName), ["Owner hoodie"]);
+  assert.equal(alerts[0].stockQuantity, 0);
+});
+
+test("smart follow-up is a preview and never sends a message", async () => {
+  const response = await request("/smart-followup", "owner-token", {
+    method: "POST",
+    body: JSON.stringify({ message: "How much does this product cost?" }),
+  });
+  assert.equal(response.status, 200);
+  const preview = await response.json();
+  assert.equal(preview.mode, "preview_only");
+  assert.equal(preview.sendable, false);
+  assert.match(preview.message, /current price and product details/i);
+  assert.equal(rows.analytics.length, 0);
+});
+
+test("saved queue is isolated to the authenticated account", async () => {
+  rows.content_pieces.push(
+    defaults(tables.contentPiecesTable, {
+      id: "dededede-dddd-4ddd-8ddd-dededededede",
+      userId: ownerId,
+      clientId: null,
+      status: "SCHEDULED",
+      title: "Owner scheduled post",
+      scheduledAt: new Date("2026-10-19T06:00:00.000Z"),
+    }),
+    defaults(tables.contentPiecesTable, {
+      id: "efefefef-eeee-4eee-8eee-efefefefefef",
+      userId: otherId,
+      clientId: null,
+      status: "SCHEDULED",
+      title: "Other scheduled post",
+      scheduledAt: new Date("2026-10-19T06:00:00.000Z"),
+    }),
+  );
+  const response = await request("/queue", "owner-token");
+  assert.equal(response.status, 200);
+  const queue = await response.json();
+  assert.deepEqual(queue.map((post) => post.title), ["Owner scheduled post"]);
+});
+
+test("hook feedback rejects cross-account posts and updates one owner-scoped record", async () => {
+  const feedbackPostId = "f1f1f1f1-1111-4111-8111-f1f1f1f1f1f1";
+  rows.content_pieces.push(defaults(tables.contentPiecesTable, {
+    id: feedbackPostId,
+    userId: otherId,
+    clientId: null,
+    qualityReport: { smartHookPatternId: "question" },
+  }));
+  const foreign = await request("/hook-learn", "owner-token", {
+    method: "POST",
+    body: JSON.stringify({ contentPieceId: feedbackPostId, result: "effective" }),
+  });
+  assert.equal(foreign.status, 403);
+  assert.equal(rows.optimization_logs.length, 0);
+
+  rows.content_pieces[0].userId = ownerId;
+  const first = await request("/hook-learn", "owner-token", {
+    method: "POST",
+    body: JSON.stringify({ contentPieceId: feedbackPostId, result: "effective" }),
+  });
+  assert.equal(first.status, 200);
+  const second = await request("/hook-learn", "owner-token", {
+    method: "POST",
+    body: JSON.stringify({ contentPieceId: feedbackPostId, result: "not_effective" }),
+  });
+  assert.equal(second.status, 200);
+  assert.equal(rows.optimization_logs.length, 1);
+  assert.equal(rows.optimization_logs[0].userId, ownerId);
+  assert.equal(rows.optimization_logs[0].afterValue.result, "not_effective");
+});
+
+test("smart generation saves a draft and records safe hook metadata", async () => {
+  const response = await request("/smart-generate", "owner-token", {
+    method: "POST",
+    body: JSON.stringify({ topic: "New hoodie collection", language: "en" }),
+  });
+  assert.equal(response.status, 201);
+  const post = await response.json();
+  assert.equal(post.status, "DRAFT");
+  assert.equal(post.smartEngine.selectedLanguage, "en");
+  assert.equal(post.smartEngine.stockStatus, "not_tracked");
+  assert.ok(post.smartEngine.hooks.length > 0);
+  assert.equal(rows.content_pieces.length, 1);
+  assert.equal(rows.optimization_logs[0].action, "smart_hook_used");
+  assert.equal(rows.optimization_logs[0].userId, ownerId);
+  assert.doesNotMatch(post.caption, /only 5 left|last chance/i);
+});
+
+test("confirmed zero stock creates a human-review inquiry without claiming availability or price", async () => {
+  rows.products.push(defaults(tables.productsTable, {
+    id: "abababab-1212-4212-8212-ababababab12",
+    userId: ownerId,
+    clientId: null,
+    name: "Hoodie",
+    description: "Saved product record",
+    price: "35000.00",
+    currency: "UGX",
+    stockQuantity: 0,
+    isActive: true,
+  }));
+  const response = await request("/posts/generate", "owner-token", {
+    method: "POST",
+    body: JSON.stringify({ topic: "Hoodie" }),
+  });
+  assert.equal(response.status, 201);
+  const post = await response.json();
+  assert.equal(post.qualityStatus, "HUMAN_REVIEW");
+  assert.match(post.caption, /ask about availability/i);
+  assert.doesNotMatch(post.caption, /35000|order now|shop now/i);
 });

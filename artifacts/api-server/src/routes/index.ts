@@ -14,6 +14,7 @@ import commerceRouter from "./commerce";
 import videoRouter from "./video";
 import ownerFeaturesRouter from "./owner-features";
 import productsRouter from "./products";
+import smartEngineRouter from "./smart-engine";
 
 const router: IRouter = Router();
 
@@ -32,5 +33,6 @@ router.use(commerceRouter);
 router.use(videoRouter);
 router.use(ownerFeaturesRouter);
 router.use(productsRouter);
+router.use(smartEngineRouter);
 
 export default router;

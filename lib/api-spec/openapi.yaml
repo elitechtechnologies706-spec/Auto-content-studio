@@ -899,6 +899,116 @@ paths:
           description: The demo or subscription does not allow another post
         "401":
           description: Authentication required
+  /smart-generate:
+    post:
+      operationId: smartGenerate
+      tags: [content]
+      summary: Save a draft using client-scoped hook suggestions and stock checks
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GeneratePostInput"
+      responses:
+        "201":
+          description: Saved draft and smart engine metadata
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SmartGenerateResult"
+        "400":
+          description: Invalid post details
+        "401":
+          description: Authentication required
+        "402":
+          description: The demo or subscription does not allow another post
+  /smart-followup:
+    post:
+      operationId: previewSmartFollowup
+      tags: [content]
+      summary: Preview a neutral customer follow-up suggestion without sending it
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SmartFollowupInput"
+      responses:
+        "200":
+          description: Follow-up copy preview only
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SmartFollowupPreview"
+        "401":
+          description: Authentication required
+  /hook-learn:
+    post:
+      operationId: recordHookFeedback
+      tags: [content]
+      summary: Save owner feedback on a generated hook for future ranking
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HookFeedbackInput"
+      responses:
+        "200":
+          description: Feedback saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HookFeedbackResult"
+        "403":
+          description: Post belongs to another workspace
+        "404":
+          description: Post or hook not found
+        "401":
+          description: Authentication required
+  /stock-alerts:
+    get:
+      operationId: listStockAlerts
+      tags: [products]
+      summary: List the authenticated user's products confirmed out of stock
+      parameters:
+        - name: clientId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: User-scoped stock alerts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StockAlerts"
+        "401":
+          description: Authentication required
+  /queue:
+    get:
+      operationId: listSavedQueue
+      tags: [content]
+      summary: List this user's approved and scheduled posts
+      parameters:
+        - name: clientId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Saved publishing queue
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SavedQueue"
+        "401":
+          description: Authentication required
   /storage/uploads/request-url:
     post:
       operationId: requestMediaUploadUrl
@@ -2313,6 +2423,9 @@ components:
           type: ["string", "null"]
         price:
           type: ["string", "null"]
+        stockQuantity:
+          type: ["integer", "null"]
+          minimum: 0
         currency:
           type: ["string", "null"]
         imageUrl:
@@ -2325,7 +2438,7 @@ components:
         updatedAt:
           type: string
           format: date-time
-      required: [id, userId, clientId, name, description, price, currency, imageUrl, isActive, createdAt, updatedAt]
+      required: [id, userId, clientId, name, description, price, stockQuantity, currency, imageUrl, isActive, createdAt, updatedAt]
     ProductInput:
       type: object
       properties:
@@ -2342,6 +2455,9 @@ components:
         price:
           type: ["string", "null"]
           pattern: "^[0-9]+(\\.[0-9]{1,2})?$"
+        stockQuantity:
+          type: ["integer", "null"]
+          minimum: 0
         currency:
           type: ["string", "null"]
           minLength: 3
@@ -2363,6 +2479,9 @@ components:
         price:
           type: ["string", "null"]
           pattern: "^[0-9]+(\\.[0-9]{1,2})?$"
+        stockQuantity:
+          type: ["integer", "null"]
+          minimum: 0
         currency:
           type: ["string", "null"]
           minLength: 3
@@ -2381,4 +2500,134 @@ components:
         archived:
           type: boolean
       required: [archived]
+    SmartHook:
+      type: object
+      properties:
+        id:
+          type: string
+        text:
+          type: string
+        feedbackCount:
+          type: integer
+          minimum: 0
+        positiveCount:
+          type: integer
+          minimum: 0
+        observedRate:
+          type: ["number", "null"]
+      required: [id, text, feedbackCount, positiveCount, observedRate]
+    SmartEngineMetadata:
+      type: object
+      properties:
+        hooks:
+          type: array
+          items:
+            $ref: "#/components/schemas/SmartHook"
+        selectedHookId:
+          type: string
+        selectedLanguage:
+          type: string
+          enum: [en, lg, sw]
+        supportedLanguages:
+          type: array
+          items:
+            type: string
+            enum: [en, lg, sw]
+        stockStatus:
+          type: string
+          enum: [not_tracked, in_stock, out_of_stock]
+      required: [hooks, selectedHookId, selectedLanguage, supportedLanguages, stockStatus]
+    SmartGenerateResult:
+      allOf:
+        - $ref: "#/components/schemas/PostItem"
+        - type: object
+          properties:
+            smartEngine:
+              $ref: "#/components/schemas/SmartEngineMetadata"
+          required: [smartEngine]
+    SmartFollowupInput:
+      type: object
+      properties:
+        message:
+          type: string
+          maxLength: 1000
+      required: [message]
+    SmartFollowupPreview:
+      type: object
+      properties:
+        mode:
+          type: string
+          enum: [preview_only]
+        sendable:
+          type: boolean
+          enum: [false]
+        when:
+          type: string
+        message:
+          type: string
+      required: [mode, sendable, when, message]
+    HookFeedbackInput:
+      type: object
+      properties:
+        contentPieceId:
+          type: string
+          format: uuid
+        result:
+          type: string
+          enum: [effective, not_effective]
+      required: [contentPieceId, result]
+    HookFeedbackResult:
+      type: object
+      properties:
+        recorded:
+          type: boolean
+        hookId:
+          type: string
+      required: [recorded, hookId]
+    StockAlert:
+      type: object
+      properties:
+        productId:
+          type: string
+          format: uuid
+        clientId:
+          type: ["string", "null"]
+          format: uuid
+        clientName:
+          type: ["string", "null"]
+        productName:
+          type: string
+        stockQuantity:
+          type: integer
+          enum: [0]
+      required: [productId, clientId, clientName, productName, stockQuantity]
+    StockAlerts:
+      type: array
+      items:
+        $ref: "#/components/schemas/StockAlert"
+    QueuedPost:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        clientId:
+          type: ["string", "null"]
+          format: uuid
+        title:
+          type: string
+        status:
+          type: string
+          enum: [APPROVED, SCHEDULED]
+        scheduledAt:
+          type: ["string", "null"]
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+      required: [id, clientId, title, status, scheduledAt, createdAt]
+    SavedQueue:
+      type: array
+      items:
+        $ref: "#/components/schemas/QueuedPost"
 

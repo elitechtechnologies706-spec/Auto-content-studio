@@ -1,5 +1,5 @@
 import { and, count, eq, gte, gt, inArray, lt, sql } from "drizzle-orm";
-import { Router, type IRouter } from "express";
+import { Router, type IRouter, type Request, type Response } from "express";
 import { z } from "zod";
 import {
   GeneratePostBody,
@@ -19,6 +19,7 @@ import {
   contentPiecesTable,
   db,
   mediaAssetsTable,
+  optimizationLogsTable,
   publishJobsTable,
   subscriptionsTable,
   usersTable,
@@ -41,6 +42,7 @@ import { selectPostPlatforms } from "../lib/platforms";
 import { validateSocialAccountIds } from "../lib/social-account-selection";
 import { requireAuthenticatedUser } from "../lib/supabase-auth";
 import { getContentAccess, TRIAL_DURATION_MS } from "../lib/subscription-access";
+import { getProductStockStatus, getSmartHooks } from "./smart-engine";
 import {
   cloudinaryMediaRoute,
   createCloudinaryDeliveryUrl,
@@ -86,9 +88,10 @@ function paywallMessage(reason: string | null): string {
   }
 }
 
-router.post("/posts/generate", async (req, res): Promise<void> => {
+const generatePostHandler = async (req: Request, res: Response): Promise<void> => {
   const authUser = await requireAuthenticatedUser(req, res);
   if (!authUser) return;
+  const smartMode = req.route?.path === "/smart-generate";
 
   const input = GeneratePostBody.safeParse(req.body);
   if (!input.success) {
@@ -505,6 +508,21 @@ router.post("/posts/generate", async (req, res): Promise<void> => {
     const topic = requestedTopic ||
       mediaAnalysis?.replace(/\s+/g, " ").trim().slice(0, 180) ||
       `Uploaded ${mediaType?.startsWith("video/") ? "video" : "image"}`;
+    let smartHooks: Awaited<ReturnType<typeof getSmartHooks>> = [];
+    if (smartMode) {
+      try {
+        smartHooks = await getSmartHooks({
+          userId: authUser.id,
+          clientId,
+          topic,
+          businessName: clientDetails?.name || user.businessName || "your business",
+          location: user.location || brand?.locationDetails || "",
+        });
+      } catch (error) {
+        req.log.warn({ err: error, userId: authUser.id, clientId }, "Smart hook history unavailable; continuing with the verified content flow.");
+      }
+    }
+    const selectedSmartHook = smartHooks[0] ?? null;
     const result = await generatePost({
       userId: authUser.id,
       clientId,
@@ -538,6 +556,8 @@ router.post("/posts/generate", async (req, res): Promise<void> => {
       website2: user.website2,
       topic,
       language: input.data.language ?? "en",
+      preferredHook: selectedSmartHook?.text ?? null,
+      hookPatternId: selectedSmartHook?.id ?? null,
       platforms: selectPostPlatforms(input.data.platforms, user.platforms),
       mediaUrl,
       originalMediaUrl,
@@ -555,12 +575,47 @@ router.post("/posts/generate", async (req, res): Promise<void> => {
         "Post generation completed with a fallback or media warning",
       );
     }
-    res.status(201).json(
-      GeneratePostResponse.parse({
-        ...toPostResponse(result.post),
-        generationWarning: result.generationWarning,
-      }),
-    );
+    const response = GeneratePostResponse.parse({
+      ...toPostResponse(result.post),
+      generationWarning: result.generationWarning,
+    });
+    if (smartMode) {
+      if (selectedSmartHook) {
+        try {
+          await db.insert(optimizationLogsTable).values({
+            userId: authUser.id,
+            contentPieceId: result.post.id,
+            action: "smart_hook_used",
+            rationale: "Selected from safe hook patterns; ranking uses owner-marked feedback only.",
+            beforeValue: null,
+            afterValue: {
+              patternId: selectedSmartHook.id,
+              clientId,
+              hookText: selectedSmartHook.text,
+            },
+          });
+        } catch (error) {
+          req.log.warn({ err: error, userId: authUser.id, postId: result.post.id }, "Hook-use history could not be saved.");
+        }
+      }
+      const stockStatus = await getProductStockStatus({ userId: authUser.id, clientId, topic })
+        .catch((error) => {
+          req.log.warn({ err: error, userId: authUser.id, clientId }, "Stock status could not be loaded.");
+          return "not_tracked" as const;
+        });
+      res.status(201).json({
+        ...response,
+        smartEngine: {
+          hooks: smartHooks,
+          selectedHookId: selectedSmartHook?.id ?? "none",
+          selectedLanguage: input.data.language ?? "en",
+          supportedLanguages: ["en", "lg", "sw"],
+          stockStatus,
+        },
+      });
+      return;
+    }
+    res.status(201).json(response);
   } catch (error) {
     if (reservedDemoSlot) {
       await db
@@ -577,7 +632,10 @@ router.post("/posts/generate", async (req, res): Promise<void> => {
     req.log.error({ err: error, userId: authUser.id }, "Post draft could not be saved");
     res.status(500).json({ error: "The draft could not be saved. Please try again." });
   }
-});
+};
+
+router.post("/posts/generate", generatePostHandler);
+router.post("/smart-generate", generatePostHandler);
 
 router.patch("/posts/:id", async (req, res): Promise<void> => {
   const authUser = await requireAuthenticatedUser(req, res);

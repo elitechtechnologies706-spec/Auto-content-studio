@@ -905,6 +905,11 @@ export interface ProductItem {
   description: string | null;
   /** @nullable */
   price: string | null;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  stockQuantity: number | null;
   /** @nullable */
   currency: string | null;
   /** @nullable */
@@ -933,6 +938,11 @@ export interface ProductInput {
      */
   price?: string | null;
   /**
+     * @minimum 0
+     * @nullable
+     */
+  stockQuantity?: number | null;
+  /**
      * @minLength 3
      * @maxLength 8
      * @nullable
@@ -959,6 +969,11 @@ export interface ProductUpdate {
      */
   price?: string | null;
   /**
+     * @minimum 0
+     * @nullable
+     */
+  stockQuantity?: number | null;
+  /**
      * @minLength 3
      * @maxLength 8
      * @nullable
@@ -975,6 +990,133 @@ export interface ProductArchiveResult {
   archived: boolean;
 }
 
+export interface SmartHook {
+  id: string;
+  text: string;
+  /** @minimum 0 */
+  feedbackCount: number;
+  /** @minimum 0 */
+  positiveCount: number;
+  /** @nullable */
+  observedRate: number | null;
+}
+
+export type SmartEngineMetadataSelectedLanguage = typeof SmartEngineMetadataSelectedLanguage[keyof typeof SmartEngineMetadataSelectedLanguage];
+
+
+export const SmartEngineMetadataSelectedLanguage = {
+  en: 'en',
+  lg: 'lg',
+  sw: 'sw',
+} as const;
+
+export type SmartEngineMetadataSupportedLanguagesItem = typeof SmartEngineMetadataSupportedLanguagesItem[keyof typeof SmartEngineMetadataSupportedLanguagesItem];
+
+
+export const SmartEngineMetadataSupportedLanguagesItem = {
+  en: 'en',
+  lg: 'lg',
+  sw: 'sw',
+} as const;
+
+export type SmartEngineMetadataStockStatus = typeof SmartEngineMetadataStockStatus[keyof typeof SmartEngineMetadataStockStatus];
+
+
+export const SmartEngineMetadataStockStatus = {
+  not_tracked: 'not_tracked',
+  in_stock: 'in_stock',
+  out_of_stock: 'out_of_stock',
+} as const;
+
+export interface SmartEngineMetadata {
+  hooks: SmartHook[];
+  selectedHookId: string;
+  selectedLanguage: SmartEngineMetadataSelectedLanguage;
+  supportedLanguages: SmartEngineMetadataSupportedLanguagesItem[];
+  stockStatus: SmartEngineMetadataStockStatus;
+}
+
+export type SmartGenerateResult = PostItem & {
+  smartEngine: SmartEngineMetadata;
+};
+
+export interface SmartFollowupInput {
+  /** @maxLength 1000 */
+  message: string;
+}
+
+export type SmartFollowupPreviewMode = typeof SmartFollowupPreviewMode[keyof typeof SmartFollowupPreviewMode];
+
+
+export const SmartFollowupPreviewMode = {
+  preview_only: 'preview_only',
+} as const;
+
+export interface SmartFollowupPreview {
+  mode: SmartFollowupPreviewMode;
+  sendable: false;
+  when: string;
+  message: string;
+}
+
+export type HookFeedbackInputResult = typeof HookFeedbackInputResult[keyof typeof HookFeedbackInputResult];
+
+
+export const HookFeedbackInputResult = {
+  effective: 'effective',
+  not_effective: 'not_effective',
+} as const;
+
+export interface HookFeedbackInput {
+  contentPieceId: string;
+  result: HookFeedbackInputResult;
+}
+
+export interface HookFeedbackResult {
+  recorded: boolean;
+  hookId: string;
+}
+
+export type StockAlertStockQuantity = typeof StockAlertStockQuantity[keyof typeof StockAlertStockQuantity];
+
+
+export const StockAlertStockQuantity = {
+  NUMBER_0: 0,
+} as const;
+
+export interface StockAlert {
+  productId: string;
+  /** @nullable */
+  clientId: string | null;
+  /** @nullable */
+  clientName: string | null;
+  productName: string;
+  stockQuantity: StockAlertStockQuantity;
+}
+
+export type StockAlerts = StockAlert[];
+
+export type QueuedPostStatus = typeof QueuedPostStatus[keyof typeof QueuedPostStatus];
+
+
+export const QueuedPostStatus = {
+  APPROVED: 'APPROVED',
+  SCHEDULED: 'SCHEDULED',
+} as const;
+
+export interface QueuedPost {
+  id: string;
+  /** @nullable */
+  clientId: string | null;
+  title: string;
+  status: QueuedPostStatus;
+  /** @nullable */
+  scheduledAt: string | null;
+  createdAt: string;
+}
+
+export type SavedQueue = QueuedPost[];
+
 export type GetDashboardSummaryParams = {
 clientId?: string;
 };
@@ -984,6 +1126,14 @@ clientId?: string;
 };
 
 export type GetPlatformResultsParams = {
+clientId?: string;
+};
+
+export type ListStockAlertsParams = {
+clientId?: string;
+};
+
+export type ListSavedQueueParams = {
 clientId?: string;
 };
 

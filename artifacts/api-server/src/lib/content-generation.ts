@@ -638,6 +638,8 @@ export async function generatePost(input: {
   website2?: string | null;
   topic: string;
   language?: "en" | "lg" | "sw";
+  preferredHook?: string | null;
+  hookPatternId?: string | null;
   mediaUrl?: string | null;
   originalMediaUrl?: string | null;
   mediaType?: string | null;
@@ -656,13 +658,14 @@ export async function generatePost(input: {
 }> {
   const safeTopic = removeWhatsAppContactDetails(input.topic) || "Uploaded media";
   const safeMediaAnalysis = removeWhatsAppContactDetails(input.mediaAnalysis ?? null);
-  let savedProducts: Array<{ name: string; description: string | null; price: string | null; currency: string | null }> = [];
+  let savedProducts: Array<{ name: string; description: string | null; price: string | null; currency: string | null; stockQuantity: number | null }> = [];
   try {
     savedProducts = await db.select({
       name: productsTable.name,
       description: productsTable.description,
       price: productsTable.price,
       currency: productsTable.currency,
+      stockQuantity: productsTable.stockQuantity,
     }).from(productsTable).where(and(
       eq(productsTable.userId, input.userId),
       input.clientId
@@ -678,6 +681,7 @@ export async function generatePost(input: {
     topicLower.includes(product.name.toLocaleLowerCase()) ||
     product.name.toLocaleLowerCase().includes(topicLower),
   );
+  const isOutOfStock = matchedProduct?.stockQuantity === 0;
   const hasBrandBrain = Boolean(
     input.brandBrain &&
       Object.values(input.brandBrain).some((value) =>
@@ -697,6 +701,9 @@ export async function generatePost(input: {
 
   let generated: GeneratedPost | null = null;
   const generationWarnings: string[] = [];
+  if (isOutOfStock) {
+    generationWarnings.push("The matched product is marked out of stock; review availability before publishing.");
+  }
   if (input.visionFailed) {
     generationWarnings.push(input.aiAnalysis || "AI Vision could not analyze the uploaded media.");
   }
@@ -720,6 +727,12 @@ export async function generatePost(input: {
           : "",
         "Tie any benefit and action to verified business facts, the topic, or visible media. For educational posts, connect the useful tip to a natural inquiry path.",
         "Never invent prices, discounts, stock, availability, results, guarantees, testimonials, products, or urgency.",
+        isOutOfStock
+          ? "The matched product is confirmed out of stock. Do not claim it is available, do not switch to a different product, and make this a neutral availability inquiry for HUMAN_REVIEW."
+          : "",
+        input.preferredHook
+          ? `Start the caption with this approved, non-scarcity hook exactly: ${input.preferredHook}`
+          : "",
         "If the topic clearly matches a saved product, use that exact product name and saved price when useful. Never use a price from any other product or invent one.",
         input.mediaAnalysis
           ? "Use the visible media description as the source for the caption and hashtags; hashtags must describe what is actually visible, not merely repeat the topic."
@@ -746,6 +759,7 @@ export async function generatePost(input: {
           name: product.name,
           description: product.description,
           ...(product.price ? { price: product.price, currency: product.currency } : {}),
+          ...(product.stockQuantity != null ? { stockQuantity: product.stockQuantity } : {}),
         })),
         categoryHint: input.categoryHint ?? null,
         campaign: input.campaignId
@@ -819,16 +833,16 @@ export async function generatePost(input: {
   }
   const fallbackSubject = (safeMediaAnalysis || safeTopic).replace(/\s+/g, " ").trim().slice(0, 160);
   const fallbackCaption = input.language === "lg"
-    ? `${businessName} mu ${location} - ${fallbackSubject}. Tutukirire tukuyambe okufuna ekikugwanira.`
-    : `${businessName} in ${location} - ${fallbackSubject}. Contact us to explore the right option for you.`;
-  const baseCaption = ensureSalesAction(generated?.caption?.trim() || fallbackCaption);
+    ? `${input.preferredHook ? `${input.preferredHook} ` : ""}${businessName} mu ${location} - ${fallbackSubject}. ${isOutOfStock ? "Tutukirire okwebuuza oba kiriwo." : "Tutukirire tukuyambe okufuna ekikugwanira."}`
+    : `${input.preferredHook ? `${input.preferredHook} ` : ""}${businessName} in ${location} - ${fallbackSubject}. ${isOutOfStock ? "Contact us to ask about availability." : "Contact us to explore the right option for you."}`;
+  const rawCaption = generated?.caption?.trim() || fallbackCaption;
+  const baseCaption = isOutOfStock ? rawCaption : ensureSalesAction(rawCaption);
   const captionParts = [baseCaption];
   if (websites.length) captionParts.push(`Website: ${websites.join(" · ")}`);
-  const caption = ensureSalesAction(
-    removeWhatsAppContactDetails(captionParts.join("\n\n")) || baseCaption,
-  );
+  const cleanedCaption = removeWhatsAppContactDetails(captionParts.join("\n\n")) || baseCaption;
+  const caption = isOutOfStock ? cleanedCaption : ensureSalesAction(cleanedCaption);
   const matchedPrice = matchedProduct?.price
-    ? `${matchedProduct.currency || "UGX"} ${matchedProduct.price}`
+    ? isOutOfStock ? null : `${matchedProduct.currency || "UGX"} ${matchedProduct.price}`
     : null;
   const ctaUrl = whatsappUrl(input.whatsappNumber, caption, {
     businessName,
@@ -845,6 +859,8 @@ export async function generatePost(input: {
       ? "HUMAN_REVIEW"
       : generated.quality.status === "BLOCKED"
         ? "BLOCKED"
+        : isOutOfStock
+          ? "HUMAN_REVIEW"
         : !generated.caption?.trim() ||
             generated.quality.status === "HUMAN_REVIEW" ||
             generated.quality.grammar === "REVIEW" ||
@@ -862,6 +878,7 @@ export async function generatePost(input: {
         .slice(0, 1200)
     : null;
   const qualityNotes = [
+    ...(isOutOfStock ? ["Product stock is confirmed at zero. Review availability before publishing; no substitute was chosen."] : []),
     ...(generated?.quality.notes ?? [
       input.visionFailed
         ? generated
@@ -901,6 +918,9 @@ export async function generatePost(input: {
         score: qualityChecks.score,
         checks: qualityChecks.checks,
         notes: qualityNotes,
+        ...(input.hookPatternId && input.preferredHook
+          ? { smartHookPatternId: input.hookPatternId, smartHookText: input.preferredHook }
+          : {}),
       },
       whatsappCtaUrl: ctaUrl,
       status: "DRAFT" as const,

@@ -25,6 +25,11 @@ export interface ProductUpdate {
      */
   price?: string | null;
   /**
+     * @minimum 0
+     * @nullable
+     */
+  stockQuantity?: number | null;
+  /**
      * @minLength 3
      * @maxLength 8
      * @nullable
