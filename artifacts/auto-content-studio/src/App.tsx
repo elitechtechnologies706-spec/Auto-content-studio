@@ -364,19 +364,21 @@ function AuthPage({ mode }: { mode: 'signup' | 'login' }) {
 
   return (
     <main className="auth-wrap">
-      <aside className="auth-aside"><Link href="/" aria-label="Auto Content Studio home"><Brand /></Link><div className="auth-aside-copy"><span className="eyebrow"><i className="eyebrow-dot" /> A little consistency goes a long way</span><h1>{loginMode ? 'Good to have you back.' : 'Let’s make space for your story.'}</h1><p>One small step toward showing up for the people who want to find you.</p></div><div className="auth-aside-foot">Auto Content Studio · Made for businesses building something real</div></aside>
+      <header className="auth-topbar">
+        <Link href="/" aria-label="Auto Content Studio home"><Brand /></Link>
+        <ThemeControl className="auth-theme-toggle" />
+      </header>
       <section className="auth-main">
         <div className="auth-panel">
-          <div className="auth-theme-row"><ThemeControl className="auth-theme-toggle" /></div>
           {authError && <div className="form-error" role="alert">{authError}</div>}
+          {formError && <div className="form-error" role="alert" data-testid="status-auth-error">{formError}</div>}
+          <EmailPasswordForm mode={mode} rememberMe={rememberMe} onRememberMeChange={setRememberMe} />
+          <div className="auth-divider"><span>or use another method</span></div>
           <button className="btn btn-google btn-wide" type="button" onClick={onGoogleSignIn} disabled={googlePending} data-testid="button-google-signin"><FcGoogle size={19} /> {googlePending ? 'Connecting to Google…' : 'Continue with Google'}</button>
           {loginMode && <label className="remember-me-option auth-remember-me"><input type="checkbox" checked={rememberMe} onChange={(event) => setRememberMe(event.target.checked)} data-testid="checkbox-remember-me" /><span>Remember me for 7 days</span></label>}
-          <div className="auth-divider"><span>or use another method</span></div>
           <div className="auth-method-tabs" role="tablist" aria-label="Choose a sign-in method">
             <button className="auth-method-tab active" type="button" role="tab" aria-selected="true">Email + password</button>
           </div>
-          {formError && <div className="form-error" role="alert" data-testid="status-auth-error">{formError}</div>}
-          <EmailPasswordForm mode={mode} rememberMe={rememberMe} onRememberMeChange={setRememberMe} />
           <div className="auth-switch">{loginMode ? 'New to Auto Content Studio? ' : 'Already have an account? '}<Link className="text-link" href={loginMode ? '/signup' : '/login'}>{loginMode ? 'Create an account' : 'Log in'}</Link></div>
           <p className="auth-note">By continuing, you agree to use Auto Content Studio respectfully and keep your account details secure.</p>
         </div>

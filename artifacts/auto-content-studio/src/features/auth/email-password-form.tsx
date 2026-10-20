@@ -85,7 +85,7 @@ export function EmailPasswordForm({
 
   return (
     <>
-      <h2>{loginMode ? "Welcome back" : "Create your account"}</h2>
+      <h1>{loginMode ? "Welcome back" : "Create your account"}</h1>
       <p>
         {loginMode
           ? "Please sign in to continue. Use the email and password you created."
