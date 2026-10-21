@@ -83,13 +83,15 @@ function toMediaAssetItem(asset: typeof mediaAssetsTable.$inferSelect, userId: s
   }) satisfies MediaAssetItem;
 }
 
-router.post("/media-assets/cloudinary/signature", async (req, res): Promise<void> => {
-  const user = await requireAuthenticatedUser(req, res);
-  if (!user) return;
+const createCloudinarySignature = async (req: Parameters<Parameters<typeof router.post>[1]>[0], res: Parameters<Parameters<typeof router.post>[1]>[1]): Promise<void> => {
   if (!getCloudinaryConfig()) {
-    res.status(503).json({ error: "Cloudinary media uploads are not configured on the server." });
+    res.status(503).json({
+      error: "Cloudinary keys missing in Netlify. Add CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET.",
+    });
     return;
   }
+  const user = await requireAuthenticatedUser(req, res);
+  if (!user) return;
   const body = z.object({
     clientId: z.string().uuid(),
     mediaType: z.string().min(1).max(100),
@@ -126,7 +128,10 @@ router.post("/media-assets/cloudinary/signature", async (req, res): Promise<void
     req.log.error({ err: error, userId: user.id, clientId: client.id }, "Could not sign Cloudinary upload");
     res.status(500).json({ error: "Could not prepare the Cloudinary upload." });
   }
-});
+};
+
+router.post("/media-assets/cloudinary/signature", createCloudinarySignature);
+router.post("/upload-signature", createCloudinarySignature);
 
 router.post("/media-assets/cloudinary/complete", async (req, res): Promise<void> => {
   const user = await requireAuthenticatedUser(req, res);

@@ -1200,7 +1200,7 @@ function CreatePostContent() {
     try {
       const clientId = post?.clientId || clientScope.selectedClientId;
       if (!clientId) throw new Error('Choose a client workspace before uploading media.');
-      const signatureResponse = await fetch('/api/media-assets/cloudinary/signature', {
+      const signatureResponse = await fetch('/api/upload-signature', {
         method: 'POST',
         credentials: 'include',
         headers: { 'content-type': 'application/json' },

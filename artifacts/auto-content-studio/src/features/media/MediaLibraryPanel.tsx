@@ -116,7 +116,7 @@ export function MediaLibraryPanel({
           failures.push(`${file.name}: larger than 100 MB after image optimization`);
           continue;
         }
-        const signatureResponse = await fetch("/api/media-assets/cloudinary/signature", {
+        const signatureResponse = await fetch("/api/upload-signature", {
           method: "POST",
           credentials: "include",
           headers: { "content-type": "application/json" },
