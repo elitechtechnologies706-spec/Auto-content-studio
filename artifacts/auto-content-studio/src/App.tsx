@@ -373,7 +373,7 @@ function AuthPage({ mode }: { mode: 'signup' | 'login' }) {
           {loginMode && <section className="workspace-card" aria-labelledby="workspace-private-title">
             <img src="/logo.png" alt="Auto Content Studio" className="logo" />
             <h2 id="workspace-private-title">Your workspace is<br />private</h2>
-            <p>Sign in with Google, email, or phone to see your business dashboard.</p>
+            <p>Sign in with Google or email and password to see your business dashboard.</p>
             <button className="btn-workspace" type="button" onClick={() => document.getElementById('login')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}>Log in to continue <ArrowRight size={15} /></button>
           </section>}
           <div id={loginMode ? 'login' : undefined} className="auth-panel">
