@@ -232,6 +232,209 @@ paths:
           description: Authentication required
         "503":
           description: Gemini and Groq are not configured
+  /ideas:
+    get:
+      operationId: listIdeas
+      tags: [content-tools]
+      summary: List the authenticated user's saved content ideas
+      responses:
+        "200":
+          description: User-owned idea library
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ideas]
+                properties:
+                  ideas:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ContentIdea"
+        "401":
+          description: Authentication required
+    post:
+      operationId: generateIdeas
+      tags: [content-tools]
+      summary: Generate and save thirty local-market content ideas with free AI providers
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/IdeaGenerateInput"
+      responses:
+        "201":
+          description: Thirty ideas saved to the user's idea library
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ideas]
+                properties:
+                  ideas:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ContentIdea"
+        "400":
+          description: Niche or country is invalid
+        "401":
+          description: Authentication required
+        "503":
+          description: Gemini and Groq are not configured
+  /ideas/{id}/use:
+    post:
+      operationId: useIdea
+      tags: [content-tools]
+      summary: Mark an owned idea as used and return its Create Post details
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Idea marked used
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContentIdea"
+        "401":
+          description: Authentication required
+        "404":
+          description: Idea not found
+  /posts/{id}/viral-score:
+    post:
+      operationId: scorePostVirality
+      tags: [content-tools]
+      summary: Score a saved post's hook, retention, call to action, and local-market fit
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: AI-estimated score and factors saved on the post
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ViralScore"
+        "401":
+          description: Authentication required
+        "404":
+          description: Post not found
+        "503":
+          description: Gemini and Groq are not configured
+  /posts/{id}/viral-rewrite:
+    post:
+      operationId: rewritePostForVirality
+      tags: [content-tools]
+      summary: Rewrite an owned draft toward an 85 score while keeping its brand voice
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Rewritten draft and its freshly estimated score
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ViralRewriteResult"
+        "401":
+          description: Authentication required
+        "404":
+          description: Post not found
+        "409":
+          description: Only drafts can be rewritten
+        "503":
+          description: Gemini and Groq are not configured
+  /posts/{id}/audience-test:
+    post:
+      operationId: runAudienceTest
+      tags: [content-tools]
+      summary: Run an explicitly simulated 100-viewer feedback test for an owned draft
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: AI audience simulation saved for this post
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AudienceTestResult"
+        "401":
+          description: Authentication required
+        "404":
+          description: Post not found
+        "503":
+          description: Gemini and Groq are not configured
+  /posts/{id}/repurpose:
+    post:
+      operationId: repurposePost
+      tags: [content-tools]
+      summary: Generate twelve platform-specific content variants from an owned post
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Twelve saved variants ready to create reviewable drafts
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [variants]
+                properties:
+                  variants:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/RepurposeVariant"
+        "401":
+          description: Authentication required
+        "404":
+          description: Post not found
+        "503":
+          description: Gemini and Groq are not configured
+  /content-variants/{variantId}/draft:
+    post:
+      operationId: createRepurposedDraft
+      tags: [content-tools]
+      summary: Create a private draft from an owned repurposed variant
+      parameters:
+        - name: variantId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "201":
+          description: Draft created for human review
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PostItem"
+        "401":
+          description: Authentication required
+        "404":
+          description: Variant not found
   /auth/session:
     get:
       operationId: getAuthSession
@@ -1720,6 +1923,156 @@ components:
           type: string
           format: date-time
       required: [id, originalPrompt, enhancedPrompt, style, createdAt]
+    IdeaGenerateInput:
+      type: object
+      additionalProperties: false
+      properties:
+        niche:
+          type: string
+          minLength: 2
+          maxLength: 120
+        country:
+          type: string
+          minLength: 2
+          maxLength: 100
+      required: [niche, country]
+    ContentIdea:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        niche:
+          type: string
+        country:
+          type: string
+        topic:
+          type: string
+        hook:
+          type: string
+        captionIdea:
+          type: string
+        flowPrompt:
+          type: string
+        viralScoreEstimate:
+          type: integer
+          minimum: 0
+          maximum: 100
+        status:
+          type: string
+          enum: [NEW, USED, DISMISSED]
+        usedAt:
+          type: ["string", "null"]
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+      required: [id, niche, country, topic, hook, captionIdea, flowPrompt, viralScoreEstimate, status, usedAt, createdAt]
+    ViralScore:
+      type: object
+      additionalProperties: false
+      properties:
+        postId:
+          type: string
+          format: uuid
+        score:
+          type: integer
+          minimum: 0
+          maximum: 100
+        hookScore:
+          type: integer
+          minimum: 0
+          maximum: 100
+        retentionScore:
+          type: integer
+          minimum: 0
+          maximum: 100
+        ctaScore:
+          type: integer
+          minimum: 0
+          maximum: 100
+        trendMatchScore:
+          type: integer
+          minimum: 0
+          maximum: 100
+        verdict:
+          type: string
+          enum: [WEAK, PROMISING, STRONG]
+        notes:
+          type: array
+          items:
+            type: string
+        estimateNote:
+          type: string
+      required: [postId, score, hookScore, retentionScore, ctaScore, trendMatchScore, verdict, notes, estimateNote]
+    ViralRewriteResult:
+      type: object
+      properties:
+        post:
+          $ref: "#/components/schemas/PostItem"
+        score:
+          $ref: "#/components/schemas/ViralScore"
+        targetScore:
+          type: integer
+        achievedTarget:
+          type: boolean
+      required: [post, score, targetScore, achievedTarget]
+    AudienceTestResult:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        postId:
+          type: string
+          format: uuid
+        simulated:
+          type: boolean
+          enum: [true]
+        simulatedViewers:
+          type: integer
+          enum: [100]
+        score:
+          type: integer
+          minimum: 0
+          maximum: 100
+        topComments:
+          type: array
+          minItems: 3
+          maxItems: 3
+          items:
+            type: string
+        winningHook:
+          type: string
+        recommendation:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+      required: [id, postId, simulated, simulatedViewers, score, topComments, winningHook, recommendation, createdAt]
+    RepurposeVariant:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        format:
+          type: string
+        platform:
+          type: string
+        caption:
+          type: string
+        hashtags:
+          type: array
+          items:
+            type: string
+        imageUrl:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+          format: date-time
+      required: [id, format, platform, caption, hashtags, imageUrl, createdAt]
     SessionResult:
       type: object
       properties:
@@ -1854,6 +2207,9 @@ components:
           type: string
           minLength: 3
           maxLength: 200
+        ideaDirection:
+          type: string
+          maxLength: 800
         campaignId:
           type: ["string", "null"]
           format: uuid
@@ -2212,6 +2568,11 @@ components:
           type: ["string", "null"]
         qualityScore:
           type: ["integer", "null"]
+        viralScore:
+          type: ["integer", "null"]
+        viralScoreFactors:
+          type: object
+          additionalProperties: true
         status:
           type: string
           enum: [DRAFT, AWAITING_APPROVAL, APPROVED, SCHEDULED, PUBLISHED, REJECTED, FAILED]
@@ -2231,7 +2592,7 @@ components:
         createdAt:
           type: string
           format: date-time
-      required: [id, title, caption, hashtags, platforms, socialAccountIds, publishedPlatforms, ctaText, mediaUrl, mediaType, thumbnailUrl, originalMediaUrl, aiAnalysis, websiteLink, qualityScore, status, qualityStatus, qualityReport, whatsappCtaUrl, scheduledAt, createdAt]
+      required: [id, title, caption, hashtags, platforms, socialAccountIds, publishedPlatforms, ctaText, mediaUrl, mediaType, thumbnailUrl, originalMediaUrl, aiAnalysis, websiteLink, qualityScore, viralScore, viralScoreFactors, status, qualityStatus, qualityReport, whatsappCtaUrl, scheduledAt, createdAt]
     DashboardContent:
       type: object
       properties:

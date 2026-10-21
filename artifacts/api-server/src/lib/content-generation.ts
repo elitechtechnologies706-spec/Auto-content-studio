@@ -89,7 +89,7 @@ const generatedPostSchema = z.object({
   caption: z.string().min(1).max(3000).nullable().optional(),
   hashtags: z.preprocess(
     (value) => Array.isArray(value) ? value : [],
-    z.array(z.string().min(1).max(50)).min(8).max(12),
+    z.array(z.string().min(1).max(50)).min(5).max(10),
   ),
   cta: z.string().min(1).max(250).nullable().optional(),
   quality: z.object({
@@ -637,6 +637,7 @@ export async function generatePost(input: {
   website1?: string | null;
   website2?: string | null;
   topic: string;
+  ideaDirection?: string;
   language?: "en" | "lg" | "sw";
   preferredHook?: string | null;
   hookPatternId?: string | null;
@@ -733,6 +734,9 @@ export async function generatePost(input: {
         input.preferredHook
           ? `Start the caption with this approved, non-scarcity hook exactly: ${input.preferredHook}`
           : "",
+        input.ideaDirection
+          ? "Use the selected saved idea as creative direction, but rewrite it in the current brand voice and verify every factual detail against the supplied business profile."
+          : "",
         "If the topic clearly matches a saved product, use that exact product name and saved price when useful. Never use a price from any other product or invent one.",
         input.mediaAnalysis
           ? "Use the visible media description as the source for the caption and hashtags; hashtags must describe what is actually visible, not merely repeat the topic."
@@ -744,7 +748,7 @@ export async function generatePost(input: {
         "Include the saved location when it is relevant. Do not invent people, actions, locations, offers, prices, products, or business facts.",
         "Do not include phone numbers, WhatsApp links, or WhatsApp contact wording in the caption. The app adds a separate Chat on WhatsApp button.",
         "Never transcribe phone numbers or contact details that happen to be visible in the media.",
-        "Return 8 to 12 separate relevant hashtags based on the visible media and set the CTA to Chat on WhatsApp.",
+        "Return 5 to 10 separate relevant hashtags based on the visible media and set the CTA to Chat on WhatsApp.",
         "Review grammar and fit with the saved brand voice.",
         "Set quality status to BLOCKED only for a clear policy or factual-risk issue; use HUMAN_REVIEW if grammar or brand fit is uncertain; otherwise READY.",
         "In quality, grammar and brandTone must each be exactly PASS or REVIEW. notes must be an array of short strings.",
@@ -755,6 +759,7 @@ export async function generatePost(input: {
         profile: profileFacts,
         mediaDescription: safeMediaAnalysis,
         topic: safeTopic,
+        ideaDirection: input.ideaDirection ?? null,
         verifiedProducts: savedProducts.map((product) => ({
           name: product.name,
           description: product.description,

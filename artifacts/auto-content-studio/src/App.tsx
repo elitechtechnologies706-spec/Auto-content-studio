@@ -9,7 +9,7 @@ import {
 import {
   getGetDashboardActivityQueryKey, getGetDashboardContentQueryKey, getGetDashboardSummaryQueryKey,
   getGetPlatformResultsQueryKey, getGetProfileQueryKey, getGetBillingSummaryQueryKey, getHealthCheckQueryKey,
-  getListCampaignsQueryKey,
+  getListCampaignsQueryKey, useScorePostVirality, useRewritePostForVirality, useRunAudienceTest,
   useDeleteSocialAccount, useGetPlatformResults, useStartSocialAccountConnection,
   usePublishSocialTestPost, useGetDashboardActivity,
   useGeneratePost, useGetDashboardContent, useGetDashboardSummary,
@@ -29,6 +29,7 @@ import { clearBrowserSessionStorage, requireSupabase, setRememberMePreference } 
 import { PrivateMediaImage, PrivateVideoPreview } from '@/components/private-media';
 import { optimizeImageForUpload } from '@/lib/media-optimization';
 import { ErrorBoundary } from '@/components/error-boundary';
+import { FlowPromptsPage, IdeasPage, RepurposePage } from '@/features/content-tools/ContentTools';
 const AdminHub = lazy(() => import('@/features/admin/AdminHub').then((module) => ({ default: module.AdminHub })));
 const BillingPage = lazy(() => import('@/features/billing/BillingPage').then((module) => ({ default: module.BillingPage })));
 const PaidAdsDashboard = lazy(() => import('@/features/ads/PaidAdsDashboard').then((module) => ({ default: module.PaidAdsDashboard })));
@@ -49,7 +50,7 @@ import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import NotFound from '@/pages/not-found';
 import { ClientSwitcher, Phase2NavigationLinks, useClientScope, useWorkspaceNavigation } from '@/features/phase2/Phase2Shell';
-import type { ActivityItem, DashboardContent as DashboardContentData, MediaAssetItem, PlatformPublishResult, PostItem, SocialAccountSummary, UserProfileUpdate } from '@workspace/api-client-react';
+import type { ActivityItem, AudienceTestResult, DashboardContent as DashboardContentData, MediaAssetItem, PlatformPublishResult, PostItem, SocialAccountSummary, UserProfileUpdate, ViralScore } from '@workspace/api-client-react';
 
 const Phase2Dashboard = lazy(() => import('@/features/phase2/Phase2Surfaces').then((module) => ({ default: module.Phase2Dashboard })));
 const Phase2Calendar = lazy(() => import('@/features/phase2/Phase2Surfaces').then((module) => ({ default: module.Phase2Calendar })));
@@ -843,7 +844,7 @@ function ContentWorkspacePanels({ content }: { content: { data: DashboardContent
             {isEditing ? <>
               <label className="setting-help" htmlFor={`edit-caption-${post.id}`}>Caption</label>
               <textarea id={`edit-caption-${post.id}`} className="field" aria-label={`Edit caption for ${post.title}`} value={editCaption} onChange={(event) => setEditCaption(event.target.value)} rows={5} style={{ height: 'auto', minHeight: 105, padding: 12, margin: '5px 0', fontSize: 11, lineHeight: 1.5 }} />
-              <label className="setting-help" htmlFor={`edit-hashtags-${post.id}`}>Hashtags · 8–12</label>
+              <label className="setting-help" htmlFor={`edit-hashtags-${post.id}`}>Hashtags · 5–10</label>
               <textarea id={`edit-hashtags-${post.id}`} className="field" value={editHashtags} onChange={(event) => setEditHashtags(event.target.value)} rows={2} style={{ height: 'auto', minHeight: 54, padding: 12, margin: '5px 0', fontSize: 11 }} />
               <label className="setting-help" htmlFor={`edit-cta-${post.id}`}>Call to action</label>
               <input id={`edit-cta-${post.id}`} className="field" value={editCtaText} onChange={(event) => setEditCtaText(event.target.value)} maxLength={250} />
@@ -1154,6 +1155,9 @@ function CreatePostContent() {
   const generate = useGeneratePost({ request: cookieRequest });
   const updatePost = useUpdatePost({ request: cookieRequest });
   const updateStatus = useUpdatePostStatus({ request: cookieRequest });
+  const scoreVirality = useScorePostVirality({ request: cookieRequest });
+  const rewriteVirality = useRewritePostForVirality({ request: cookieRequest });
+  const runAudienceTest = useRunAudienceTest({ request: cookieRequest });
   const profile = useGetProfile({ query: { queryKey: getGetProfileQueryKey(), retry: false }, request: cookieRequest });
   const accessSummary = useGetDashboardSummary(undefined, { query: { queryKey: getGetDashboardSummaryQueryKey(), retry: false }, request: cookieRequest });
   const socialAccounts = useListSocialAccounts({ query: { queryKey: getListSocialAccountsQueryKey(), refetchOnMount: 'always', retry: false }, request: cookieRequest });
@@ -1161,6 +1165,7 @@ function CreatePostContent() {
   const queryClient = useQueryClient();
   const fileInput = useRef<HTMLInputElement>(null);
   const [topic, setTopic] = useState('');
+  const [ideaDirection, setIdeaDirection] = useState('');
   const [contentLanguage, setContentLanguage] = useState<'en' | 'lg' | 'sw'>('en');
   const [selectedCampaignId, setSelectedCampaignId] = useState('');
   const [post, setPost] = useState<PostItem | null>(null);
@@ -1192,7 +1197,35 @@ function CreatePostContent() {
   });
   const [directActionPending, setDirectActionPending] = useState(false);
   const [directActionMessage, setDirectActionMessage] = useState('');
+  const [viralScoreResult, setViralScoreResult] = useState<ViralScore | null>(null);
+  const [audienceResult, setAudienceResult] = useState<AudienceTestResult | null>(null);
+  const [viralNotice, setViralNotice] = useState('');
   const initializedProfileId = useRef<string | null>(null);
+  const ideaPrefillApplied = useRef(false);
+
+  useEffect(() => {
+    if (ideaPrefillApplied.current) return;
+    ideaPrefillApplied.current = true;
+    try {
+      const rawIdea = window.sessionStorage.getItem('acs:content-idea');
+      if (!rawIdea) return;
+      window.sessionStorage.removeItem('acs:content-idea');
+      const idea = JSON.parse(rawIdea) as {
+        topic?: unknown;
+        captionIdea?: unknown;
+        hook?: unknown;
+        flowPrompt?: unknown;
+      };
+      if (typeof idea.topic === 'string') setTopic(idea.topic.slice(0, 200));
+      setIdeaDirection([
+        typeof idea.hook === 'string' ? `Hook: ${idea.hook}` : '',
+        typeof idea.captionIdea === 'string' ? `Caption direction: ${idea.captionIdea}` : '',
+        typeof idea.flowPrompt === 'string' ? `Visual direction: ${idea.flowPrompt}` : '',
+      ].filter(Boolean).join('\n').slice(0, 800));
+    } catch {
+      setError('The selected idea could not be loaded. You can still enter a topic manually.');
+    }
+  }, []);
 
   useEffect(() => {
     if (profile.data && initializedProfileId.current !== profile.data.id) {
@@ -1205,6 +1238,83 @@ function CreatePostContent() {
     void queryClient.invalidateQueries({ queryKey: getGetDashboardContentQueryKey() });
     void queryClient.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey() });
     void queryClient.invalidateQueries({ queryKey: getGetDashboardActivityQueryKey() });
+  };
+
+  const scoreCurrentPost = () => {
+    if (!post) return;
+    setViralNotice('');
+    savePreviewBeforeContentTool((saved) => scoreVirality.mutate({ id: saved.id }, {
+      onSuccess: (result) => {
+        setViralScoreResult(result);
+        setPost((current) => current ? {
+          ...current,
+          viralScore: result.score,
+          viralScoreFactors: {
+            hookScore: result.hookScore,
+            retentionScore: result.retentionScore,
+            ctaScore: result.ctaScore,
+            trendMatchScore: result.trendMatchScore,
+            notes: result.notes,
+            estimateNote: result.estimateNote,
+          },
+        } : current);
+        void queryClient.invalidateQueries({ queryKey: getGetDashboardContentQueryKey() });
+      },
+      onError: (reason) => setViralNotice(errorMessage(reason, 'The score estimate is unavailable right now.')),
+    }));
+  };
+  const rewriteForVirality = () => {
+    if (!post) return;
+    setViralNotice('');
+    savePreviewBeforeContentTool((saved) => rewriteVirality.mutate({ id: saved.id }, {
+      onSuccess: (result) => {
+        setPost(result.post);
+        setCaptionDraft(result.post.caption || '');
+        setHashtagsDraft(result.post.hashtags.join(' '));
+        setCtaDraft(result.post.ctaText || '');
+        setViralScoreResult(result.score);
+        setViralNotice(`Actual score: ${result.score.score}/100 estimate. ${result.achievedTarget ? 'The 85 target was reached.' : 'The 85 target was not reached; there is no guarantee of performance.'}`);
+        invalidate();
+      },
+      onError: (reason) => setViralNotice(errorMessage(reason, 'The caption could not be rewritten.')),
+    }));
+  };
+  const testAudience = () => {
+    if (!post) return;
+    setViralNotice('');
+    savePreviewBeforeContentTool((saved) => runAudienceTest.mutate({ id: saved.id }, {
+      onSuccess: (result) => {
+        setAudienceResult(result);
+        void queryClient.invalidateQueries({ queryKey: getGetDashboardContentQueryKey() });
+      },
+      onError: (reason) => setViralNotice(errorMessage(reason, 'The hypothetical audience simulation could not be completed.')),
+    }));
+  };
+  const savePreviewBeforeContentTool = (afterSave: (saved: PostItem) => void) => {
+    if (!post) return;
+    const hashtags = hashtagsDraft.split(/[,\n\s]+/).map((tag) => tag.trim()).filter(Boolean);
+    if (!captionDraft.trim() || hashtags.length < 5 || hashtags.length > 10) {
+      setViralNotice('Save a caption and between 5 and 10 hashtags before running this tool.');
+      return;
+    }
+    updatePost.mutate({
+      id: post.id,
+      data: {
+        caption: captionDraft.trim(),
+        hashtags,
+        ...(ctaDraft.trim().length >= 2 ? { ctaText: ctaDraft.trim() } : {}),
+        platforms: selectedPlatforms,
+      },
+    }, {
+      onSuccess: (saved) => {
+        setPost(saved);
+        setViralScoreResult(null);
+        setAudienceResult(null);
+        afterSave(saved);
+        invalidate();
+      },
+      onError: (reason) => setViralNotice(errorMessage(reason, 'Save the preview edits before running this content tool.')),
+    });
   };
 
   const storeMedia = async (file: Blob, fileName: string, contentType: string, edited = false) => {
@@ -1348,9 +1458,12 @@ function CreatePostContent() {
       setError('Save a valid WhatsApp number in Settings before generating a video.');
       return;
     }
-    generate.mutate({ data: { language: contentLanguage, ...(requestedTopic.length >= 3 ? { topic: requestedTopic } : {}), campaignId: selectedCampaignId || null, clientId: clientScope.selectedClientId || null, mediaUrl, originalMediaUrl, mediaType, thumbnailUrl, platforms: selectedPlatforms, replaceDraftId: replaceDraftId ?? null } }, {
+    generate.mutate({ data: { language: contentLanguage, ...(requestedTopic.length >= 3 ? { topic: requestedTopic } : {}), ...(ideaDirection ? { ideaDirection } : {}), campaignId: selectedCampaignId || null, clientId: clientScope.selectedClientId || null, mediaUrl, originalMediaUrl, mediaType, thumbnailUrl, platforms: selectedPlatforms, replaceDraftId: replaceDraftId ?? null } }, {
       onSuccess: (result) => {
         setPost(result);
+        setViralScoreResult(null);
+        setAudienceResult(null);
+        setViralNotice('');
         setMediaUrl(result.mediaUrl || mediaUrl);
         setMediaType(result.mediaType || mediaType);
         setOriginalMediaUrl(result.originalMediaUrl || originalMediaUrl);
@@ -1377,10 +1490,17 @@ function CreatePostContent() {
     const hashtags = hashtagsDraft.split(/[,\n\s]+/).map((tag) => tag.trim()).filter(Boolean);
     updatePost.mutate({
       id: post.id,
-      data: { caption: captionDraft.trim(), hashtags, ctaText: ctaDraft.trim(), platforms: selectedPlatforms },
+      data: {
+        caption: captionDraft.trim(),
+        hashtags,
+        ...(ctaDraft.trim().length >= 2 ? { ctaText: ctaDraft.trim() } : {}),
+        platforms: selectedPlatforms,
+      },
     }, {
       onSuccess: (updated) => {
         setPost(updated);
+        setViralScoreResult(null);
+        setAudienceResult(null);
         setCaptionDraft(updated.caption || '');
         setHashtagsDraft(updated.hashtags.join(' '));
         setCtaDraft(updated.ctaText || '');
@@ -1583,7 +1703,7 @@ function CreatePostContent() {
         {error && <div className="form-error" role="alert">{error}</div>}
         <div className="settings-fields">
           <div className="setting-field full"><label htmlFor="content-language">Caption and voiceover language</label><select className="field" id="content-language" value={contentLanguage} onChange={(event) => setContentLanguage(event.target.value as 'en' | 'lg' | 'sw')}><option value="en">English</option><option value="lg">Luganda</option><option value="sw">Swahili</option></select><span className="setting-help">English, Luganda and Swahili voices are available. Luganda uses the English voice fallback when no native Luganda voice is available.</span></div>
-          <div className="setting-field full"><label htmlFor="post-topic">Post topic · optional with media</label><textarea className="field" id="post-topic" value={topic} onChange={(event) => setTopic(event.target.value)} placeholder="Leave blank to generate from an uploaded photo or video" rows={4} maxLength={200} style={{ height: 'auto', minHeight: 105, padding: 13, lineHeight: 1.5 }} data-testid="input-post-topic" /><span className="setting-help">{topic.length}/200 characters · Upload media to generate without a written description.</span></div>
+          <div className="setting-field full"><label htmlFor="post-topic">Post topic · optional with media</label><textarea className="field" id="post-topic" value={topic} onChange={(event) => { setTopic(event.target.value); setViralScoreResult(null); setAudienceResult(null); }} placeholder="Leave blank to generate from an uploaded photo or video" rows={4} maxLength={200} style={{ height: 'auto', minHeight: 105, padding: 13, lineHeight: 1.5 }} data-testid="input-post-topic" /><span className="setting-help">{topic.length}/200 characters · Upload media to generate without a written description.</span>{ideaDirection && <div className="setting-help" role="note" data-testid="text-selected-idea">Selected idea direction is included in generation. <button type="button" className="text-link" onClick={() => setIdeaDirection('')} data-testid="button-clear-selected-idea">Remove idea direction</button></div>}</div>
           <div className="setting-field full">
             <label htmlFor="post-campaign">Campaign · optional</label>
             <select className="field" id="post-campaign" value={selectedCampaignId} onChange={(event) => setSelectedCampaignId(event.target.value)} data-testid="select-post-campaign">
@@ -1648,12 +1768,37 @@ function CreatePostContent() {
                {ctaDraft && !post.whatsappCtaUrl && <span className="text-link">{ctaDraft}</span>}
             </div>
           </div>
+           <section className="create-viral-tools" aria-label="Content performance estimates">
+             <div className="create-viral-heading"><div><strong>Content signals</strong><span>Estimates only · not reach predictions</span></div><Sparkles size={16} /></div>
+             <div className="create-viral-actions">
+               <button className="btn btn-secondary" type="button" onClick={scoreCurrentPost} disabled={scoreVirality.isPending || !canReview} data-testid="button-score-virality">{scoreVirality.isPending ? 'Scoring…' : 'Score post'}</button>
+               <button className="btn btn-secondary" type="button" onClick={rewriteForVirality} disabled={rewriteVirality.isPending || !canReview} data-testid="button-auto-rewrite">{rewriteVirality.isPending ? 'Rewriting…' : 'Auto-rewrite · aim 85'}</button>
+               <button className="btn btn-secondary" type="button" onClick={testAudience} disabled={runAudienceTest.isPending || !canReview} data-testid="button-audience-simulation">{runAudienceTest.isPending ? 'Simulating…' : 'Simulate audience feedback'}</button>
+             </div>
+             {viralScoreResult && <div className="create-score-result" data-testid="status-viral-score">
+               <div className="create-score-main"><strong>{viralScoreResult.score}</strong><span>/100 estimate<br />{viralScoreResult.verdict.toLowerCase()}</span></div>
+               <div className="create-score-factors">{[
+                 ['Hook', viralScoreResult.hookScore], ['Retention', viralScoreResult.retentionScore],
+                 ['CTA', viralScoreResult.ctaScore], ['Trend match', viralScoreResult.trendMatchScore],
+               ].map(([label, value]) => <div key={label}><span>{label}</span><b>{value}</b></div>)}</div>
+               <p>{viralScoreResult.estimateNote}</p>
+               {viralScoreResult.notes.map((note) => <small key={note}>{note}</small>)}
+             </div>}
+             {viralNotice && <p className="create-viral-notice" role="status" data-testid="status-viral-tool-message">{viralNotice}</p>}
+             {audienceResult && <div className="create-audience-result" data-testid="status-audience-simulation">
+               <strong>Hypothetical feedback · simulated panel of {audienceResult.simulatedViewers}</strong>
+               <p>This is a simulation, not real research or customer feedback.</p>
+               <div className="create-winning-hook"><span>Winning hook · {audienceResult.score}/100 estimate</span><b>{audienceResult.winningHook}</b></div>
+               <ul>{audienceResult.topComments.map((comment, index) => <li key={`${index}-${comment}`}>{comment}</li>)}</ul>
+               <p><b>Suggestion:</b> {audienceResult.recommendation}</p>
+             </div>}
+           </section>
           {post.status === 'SCHEDULED' && post.scheduledAt && <p className="setting-help" role="status">Scheduled for {new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Kampala' }).format(new Date(post.scheduledAt))} EAT.</p>}
           <div className="settings-fields" style={{ marginTop: 12 }}>
             <div className="setting-field full"><label>Platforms for this post</label><PlatformPicker selected={selectedPlatforms} onToggle={toggleSelectedPlatform} /><span className="setting-help">If none are selected, all platforms saved in your profile will be used.</span></div>
-            <div className="setting-field full"><label htmlFor="preview-caption">Caption</label><textarea className="field" id="preview-caption" value={captionDraft} onChange={(event) => setCaptionDraft(event.target.value)} rows={5} maxLength={2200} style={{ height: 'auto', minHeight: 105, padding: 12, lineHeight: 1.5 }} /></div>
-            <div className="setting-field full"><label htmlFor="preview-hashtags">Hashtags · 8–12</label><textarea className="field" id="preview-hashtags" value={hashtagsDraft} onChange={(event) => setHashtagsDraft(event.target.value)} rows={2} style={{ height: 'auto', minHeight: 56, padding: 12, lineHeight: 1.5 }} /></div>
-            <div className="setting-field full"><label htmlFor="preview-cta">Call to action</label><input className="field" id="preview-cta" value={ctaDraft} onChange={(event) => setCtaDraft(event.target.value)} maxLength={250} /></div>
+            <div className="setting-field full"><label htmlFor="preview-caption">Caption</label><textarea className="field" id="preview-caption" value={captionDraft} onChange={(event) => { setCaptionDraft(event.target.value); setViralScoreResult(null); setAudienceResult(null); }} rows={5} maxLength={2200} style={{ height: 'auto', minHeight: 105, padding: 12, lineHeight: 1.5 }} /></div>
+            <div className="setting-field full"><label htmlFor="preview-hashtags">Hashtags · 5–10</label><textarea className="field" id="preview-hashtags" value={hashtagsDraft} onChange={(event) => { setHashtagsDraft(event.target.value); setViralScoreResult(null); setAudienceResult(null); }} rows={2} style={{ height: 'auto', minHeight: 56, padding: 12, lineHeight: 1.5 }} /></div>
+            <div className="setting-field full"><label htmlFor="preview-cta">Call to action</label><input className="field" id="preview-cta" value={ctaDraft} onChange={(event) => { setCtaDraft(event.target.value); setViralScoreResult(null); setAudienceResult(null); }} maxLength={250} /></div>
              {canReview && <div className="setting-field full"><label htmlFor="preview-schedule-date">Schedule date and time · Africa/Kampala (EAT)</label><input className="field" id="preview-schedule-date" type="datetime-local" value={scheduleDateTime} onChange={(event) => setScheduleDateTime(event.target.value)} /><span className="setting-help">Times are interpreted as Kampala time (UTC+3).</span></div>}
           </div>
            {post.aiAnalysis && !post.aiAnalysis.startsWith('Vision failed:') && <div className="setting-help" style={{ marginTop: 8 }}><strong>Media description:</strong> {post.aiAnalysis}</div>}
@@ -1729,6 +1874,9 @@ function AppRouter() {
     <Route path="/admin"><Workspace><AdminHub /></Workspace></Route>
     <Route path="/agent"><Workspace><AgentDashboard /></Workspace></Route>
     <Route path="/billing"><Workspace><BillingPage /></Workspace></Route>
+    <Route path="/ideas"><Workspace><IdeasPage /></Workspace></Route>
+    <Route path="/flow"><Workspace><FlowPromptsPage /></Workspace></Route>
+    <Route path="/repurpose/:postId"><Workspace><RepurposePage /></Workspace></Route>
     <Route path="/create" component={CreatePostContent} />
     <Route path="/video-studio" component={CreatePostContent} />
     <Route path="/settings" component={SettingsContent} />

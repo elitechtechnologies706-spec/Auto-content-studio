@@ -37,6 +37,8 @@ export function toPostResponse(post: ContentPiece, publishedPlatforms: string[] 
     aiAnalysis: removeWhatsAppContactDetails(post.aiAnalysis),
     websiteLink: post.websiteLink,
     qualityScore: post.qualityScore,
+    viralScore: post.viralScore,
+    viralScoreFactors: post.viralScoreFactors,
     status: post.status === "REVIEW" ? "AWAITING_APPROVAL" : post.status,
     qualityStatus: post.qualityStatus,
     qualityReport: post.qualityReport,

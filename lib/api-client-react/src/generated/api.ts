@@ -25,6 +25,7 @@ import type {
   AdminClient,
   AdminClientsResponse,
   AdminOverview,
+  AudienceTestResult,
   BillingHistoryResponse,
   BillingSummary,
   BoostScheduledPostInput,
@@ -35,6 +36,7 @@ import type {
   ClientWeekGenerationResult,
   CompleteUploadRequest,
   CompleteUploadResponse,
+  ContentIdea,
   DashboardContent,
   DashboardSummary,
   DemoCheckoutInput,
@@ -43,6 +45,7 @@ import type {
   EmailSignupResult,
   FlowPromptGenerateInput,
   GenerateFlowPrompts200,
+  GenerateIdeas201,
   GeneratePostInput,
   GetDashboardContentParams,
   GetDashboardSummaryParams,
@@ -53,10 +56,12 @@ import type {
   HealthStatus,
   HookFeedbackInput,
   HookFeedbackResult,
+  IdeaGenerateInput,
   ImageMotionInput,
   ImageMotionResponse,
   LifetimeAccessUpdate,
   ListFlowPrompts200,
+  ListIdeas200,
   ListMediaAssetsParams,
   ListSavedQueueParams,
   ListStockAlertsParams,
@@ -87,6 +92,7 @@ import type {
   ReferralClaimInput,
   ReferralClaimResponse,
   ReferralSummary,
+  RepurposePost200,
   SavedQueue,
   SchedulePostBody,
   SessionResult,
@@ -109,6 +115,8 @@ import type {
   VideoCutResponse,
   VideoProcessResponse,
   VideoVoiceoverInput,
+  ViralRewriteResult,
+  ViralScore,
   WhatsAppApprovalResponse
 } from './api.schemas';
 
@@ -1062,6 +1070,615 @@ export const useGenerateFlowPrompts = <TError = ErrorType<void>,
         TContext
       > => {
       return useMutation(getGenerateFlowPromptsMutationOptions(options));
+    }
+
+export const getListIdeasUrl = () => {
+
+
+
+
+  return `/api/ideas`
+}
+
+/**
+ * @summary List the authenticated user's saved content ideas
+ */
+export const listIdeas = async ( options?: Parameters<typeof customFetch>[1]): Promise<ListIdeas200> => {
+
+  return customFetch<ListIdeas200>(getListIdeasUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListIdeasQueryKey = () => {
+    return [
+    `/api/ideas`
+    ] as const;
+    }
+
+
+export const getListIdeasQueryOptions = <TData = Awaited<ReturnType<typeof listIdeas>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listIdeas>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListIdeasQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listIdeas>>> = ({ signal }) => listIdeas({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listIdeas>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListIdeasQueryResult = NonNullable<Awaited<ReturnType<typeof listIdeas>>>
+export type ListIdeasQueryError = ErrorType<void>
+
+
+/**
+ * @summary List the authenticated user's saved content ideas
+ */
+
+export function useListIdeas<TData = Awaited<ReturnType<typeof listIdeas>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listIdeas>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListIdeasQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGenerateIdeasUrl = () => {
+
+
+
+
+  return `/api/ideas`
+}
+
+/**
+ * @summary Generate and save thirty local-market content ideas with free AI providers
+ */
+export const generateIdeas = async (ideaGenerateInput: IdeaGenerateInput, options?: Parameters<typeof customFetch>[1]): Promise<GenerateIdeas201> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<GenerateIdeas201>(getGenerateIdeasUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(ideaGenerateInput)
+  }
+);}
+
+
+
+
+
+export const getGenerateIdeasMutationKey = () => ['generateIdeas'] as const;
+
+export const getGenerateIdeasMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof generateIdeas>>, TError,GenerateIdeasMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof generateIdeas>>, TError,GenerateIdeasMutationVariables, TContext> => {
+
+const mutationKey = getGenerateIdeasMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof generateIdeas>>, GenerateIdeasMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  generateIdeas(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type GenerateIdeasMutationResult = NonNullable<Awaited<ReturnType<typeof generateIdeas>>>
+    export type GenerateIdeasMutationBody = BodyType<IdeaGenerateInput>
+    export type GenerateIdeasMutationError = ErrorType<void>
+    export type GenerateIdeasMutationVariables = {data: BodyType<IdeaGenerateInput>}
+
+    /**
+ * @summary Generate and save thirty local-market content ideas with free AI providers
+ */
+export const useGenerateIdeas = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof generateIdeas>>, TError,GenerateIdeasMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof generateIdeas>>,
+        TError,
+        GenerateIdeasMutationVariables,
+        TContext
+      > => {
+      return useMutation(getGenerateIdeasMutationOptions(options));
+    }
+
+export const getUseIdeaUrl = (id: string,) => {
+
+
+
+
+  return `/api/ideas/${id}/use`
+}
+
+/**
+ * @summary Mark an owned idea as used and return its Create Post details
+ */
+export const useIdea = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<ContentIdea> => {
+
+  return customFetch<ContentIdea>(getUseIdeaUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getUseIdeaMutationKey = () => ['useIdea'] as const;
+
+export const getUseIdeaMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof useIdea>>, TError,UseIdeaMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof useIdea>>, TError,UseIdeaMutationVariables, TContext> => {
+
+const mutationKey = getUseIdeaMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof useIdea>>, UseIdeaMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  useIdea(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UseIdeaMutationResult = NonNullable<Awaited<ReturnType<typeof useIdea>>>
+
+    export type UseIdeaMutationError = ErrorType<void>
+    export type UseIdeaMutationVariables = {id: string}
+
+    /**
+ * @summary Mark an owned idea as used and return its Create Post details
+ */
+export const useUseIdea = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof useIdea>>, TError,UseIdeaMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof useIdea>>,
+        TError,
+        UseIdeaMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUseIdeaMutationOptions(options));
+    }
+
+export const getScorePostViralityUrl = (id: string,) => {
+
+
+
+
+  return `/api/posts/${id}/viral-score`
+}
+
+/**
+ * @summary Score a saved post's hook, retention, call to action, and local-market fit
+ */
+export const scorePostVirality = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<ViralScore> => {
+
+  return customFetch<ViralScore>(getScorePostViralityUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getScorePostViralityMutationKey = () => ['scorePostVirality'] as const;
+
+export const getScorePostViralityMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof scorePostVirality>>, TError,ScorePostViralityMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof scorePostVirality>>, TError,ScorePostViralityMutationVariables, TContext> => {
+
+const mutationKey = getScorePostViralityMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof scorePostVirality>>, ScorePostViralityMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  scorePostVirality(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ScorePostViralityMutationResult = NonNullable<Awaited<ReturnType<typeof scorePostVirality>>>
+
+    export type ScorePostViralityMutationError = ErrorType<void>
+    export type ScorePostViralityMutationVariables = {id: string}
+
+    /**
+ * @summary Score a saved post's hook, retention, call to action, and local-market fit
+ */
+export const useScorePostVirality = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof scorePostVirality>>, TError,ScorePostViralityMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof scorePostVirality>>,
+        TError,
+        ScorePostViralityMutationVariables,
+        TContext
+      > => {
+      return useMutation(getScorePostViralityMutationOptions(options));
+    }
+
+export const getRewritePostForViralityUrl = (id: string,) => {
+
+
+
+
+  return `/api/posts/${id}/viral-rewrite`
+}
+
+/**
+ * @summary Rewrite an owned draft toward an 85 score while keeping its brand voice
+ */
+export const rewritePostForVirality = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<ViralRewriteResult> => {
+
+  return customFetch<ViralRewriteResult>(getRewritePostForViralityUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getRewritePostForViralityMutationKey = () => ['rewritePostForVirality'] as const;
+
+export const getRewritePostForViralityMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof rewritePostForVirality>>, TError,RewritePostForViralityMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof rewritePostForVirality>>, TError,RewritePostForViralityMutationVariables, TContext> => {
+
+const mutationKey = getRewritePostForViralityMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof rewritePostForVirality>>, RewritePostForViralityMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  rewritePostForVirality(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RewritePostForViralityMutationResult = NonNullable<Awaited<ReturnType<typeof rewritePostForVirality>>>
+
+    export type RewritePostForViralityMutationError = ErrorType<void>
+    export type RewritePostForViralityMutationVariables = {id: string}
+
+    /**
+ * @summary Rewrite an owned draft toward an 85 score while keeping its brand voice
+ */
+export const useRewritePostForVirality = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof rewritePostForVirality>>, TError,RewritePostForViralityMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof rewritePostForVirality>>,
+        TError,
+        RewritePostForViralityMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRewritePostForViralityMutationOptions(options));
+    }
+
+export const getRunAudienceTestUrl = (id: string,) => {
+
+
+
+
+  return `/api/posts/${id}/audience-test`
+}
+
+/**
+ * @summary Run an explicitly simulated 100-viewer feedback test for an owned draft
+ */
+export const runAudienceTest = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<AudienceTestResult> => {
+
+  return customFetch<AudienceTestResult>(getRunAudienceTestUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getRunAudienceTestMutationKey = () => ['runAudienceTest'] as const;
+
+export const getRunAudienceTestMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof runAudienceTest>>, TError,RunAudienceTestMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof runAudienceTest>>, TError,RunAudienceTestMutationVariables, TContext> => {
+
+const mutationKey = getRunAudienceTestMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof runAudienceTest>>, RunAudienceTestMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  runAudienceTest(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RunAudienceTestMutationResult = NonNullable<Awaited<ReturnType<typeof runAudienceTest>>>
+
+    export type RunAudienceTestMutationError = ErrorType<void>
+    export type RunAudienceTestMutationVariables = {id: string}
+
+    /**
+ * @summary Run an explicitly simulated 100-viewer feedback test for an owned draft
+ */
+export const useRunAudienceTest = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof runAudienceTest>>, TError,RunAudienceTestMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof runAudienceTest>>,
+        TError,
+        RunAudienceTestMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRunAudienceTestMutationOptions(options));
+    }
+
+export const getRepurposePostUrl = (id: string,) => {
+
+
+
+
+  return `/api/posts/${id}/repurpose`
+}
+
+/**
+ * @summary Generate twelve platform-specific content variants from an owned post
+ */
+export const repurposePost = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<RepurposePost200> => {
+
+  return customFetch<RepurposePost200>(getRepurposePostUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getRepurposePostMutationKey = () => ['repurposePost'] as const;
+
+export const getRepurposePostMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof repurposePost>>, TError,RepurposePostMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof repurposePost>>, TError,RepurposePostMutationVariables, TContext> => {
+
+const mutationKey = getRepurposePostMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof repurposePost>>, RepurposePostMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  repurposePost(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RepurposePostMutationResult = NonNullable<Awaited<ReturnType<typeof repurposePost>>>
+
+    export type RepurposePostMutationError = ErrorType<void>
+    export type RepurposePostMutationVariables = {id: string}
+
+    /**
+ * @summary Generate twelve platform-specific content variants from an owned post
+ */
+export const useRepurposePost = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof repurposePost>>, TError,RepurposePostMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof repurposePost>>,
+        TError,
+        RepurposePostMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRepurposePostMutationOptions(options));
+    }
+
+export const getCreateRepurposedDraftUrl = (variantId: string,) => {
+
+
+
+
+  return `/api/content-variants/${variantId}/draft`
+}
+
+/**
+ * @summary Create a private draft from an owned repurposed variant
+ */
+export const createRepurposedDraft = async (variantId: string, options?: Parameters<typeof customFetch>[1]): Promise<PostItem> => {
+
+  return customFetch<PostItem>(getCreateRepurposedDraftUrl(variantId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getCreateRepurposedDraftMutationKey = () => ['createRepurposedDraft'] as const;
+
+export const getCreateRepurposedDraftMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createRepurposedDraft>>, TError,CreateRepurposedDraftMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createRepurposedDraft>>, TError,CreateRepurposedDraftMutationVariables, TContext> => {
+
+const mutationKey = getCreateRepurposedDraftMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createRepurposedDraft>>, CreateRepurposedDraftMutationVariables> = (props) => {
+          const {variantId} = props ?? {};
+
+          return  createRepurposedDraft(variantId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateRepurposedDraftMutationResult = NonNullable<Awaited<ReturnType<typeof createRepurposedDraft>>>
+
+    export type CreateRepurposedDraftMutationError = ErrorType<void>
+    export type CreateRepurposedDraftMutationVariables = {variantId: string}
+
+    /**
+ * @summary Create a private draft from an owned repurposed variant
+ */
+export const useCreateRepurposedDraft = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createRepurposedDraft>>, TError,CreateRepurposedDraftMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createRepurposedDraft>>,
+        TError,
+        CreateRepurposedDraftMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateRepurposedDraftMutationOptions(options));
     }
 
 export const getGetAuthSessionUrl = () => {

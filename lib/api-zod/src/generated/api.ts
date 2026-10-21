@@ -237,6 +237,285 @@ export const GenerateFlowPromptsResponse = zod.object({
 
 
 /**
+ * @summary List the authenticated user's saved content ideas
+ */
+export const listIdeasResponseIdeasItemViralScoreEstimateMin = 0;
+export const listIdeasResponseIdeasItemViralScoreEstimateMax = 100;
+
+
+
+export const ListIdeasResponse = zod.object({
+  "ideas": zod.array(zod.object({
+  "id": zod.string().uuid(),
+  "niche": zod.string(),
+  "country": zod.string(),
+  "topic": zod.string(),
+  "hook": zod.string(),
+  "captionIdea": zod.string(),
+  "flowPrompt": zod.string(),
+  "viralScoreEstimate": zod.number().int().min(listIdeasResponseIdeasItemViralScoreEstimateMin).max(listIdeasResponseIdeasItemViralScoreEstimateMax),
+  "status": zod.enum(['NEW', 'USED', 'DISMISSED']),
+  "usedAt": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date()
+}))
+})
+
+
+/**
+ * @summary Generate and save thirty local-market content ideas with free AI providers
+ */
+export const generateIdeasBodyNicheMin = 2;
+export const generateIdeasBodyNicheMax = 120;
+
+export const generateIdeasBodyCountryMin = 2;
+export const generateIdeasBodyCountryMax = 100;
+
+
+
+export const GenerateIdeasBody = zod.object({
+  "niche": zod.string().min(generateIdeasBodyNicheMin).max(generateIdeasBodyNicheMax),
+  "country": zod.string().min(generateIdeasBodyCountryMin).max(generateIdeasBodyCountryMax)
+})
+
+export const generateIdeasResponseIdeasItemViralScoreEstimateMin = 0;
+export const generateIdeasResponseIdeasItemViralScoreEstimateMax = 100;
+
+
+
+export const GenerateIdeasResponse = zod.object({
+  "ideas": zod.array(zod.object({
+  "id": zod.string().uuid(),
+  "niche": zod.string(),
+  "country": zod.string(),
+  "topic": zod.string(),
+  "hook": zod.string(),
+  "captionIdea": zod.string(),
+  "flowPrompt": zod.string(),
+  "viralScoreEstimate": zod.number().int().min(generateIdeasResponseIdeasItemViralScoreEstimateMin).max(generateIdeasResponseIdeasItemViralScoreEstimateMax),
+  "status": zod.enum(['NEW', 'USED', 'DISMISSED']),
+  "usedAt": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date()
+}))
+})
+
+
+/**
+ * @summary Mark an owned idea as used and return its Create Post details
+ */
+export const UseIdeaParams = zod.object({
+  "id": zod.coerce.string().uuid()
+})
+
+export const useIdeaResponseViralScoreEstimateMin = 0;
+export const useIdeaResponseViralScoreEstimateMax = 100;
+
+
+
+export const UseIdeaResponse = zod.object({
+  "id": zod.string().uuid(),
+  "niche": zod.string(),
+  "country": zod.string(),
+  "topic": zod.string(),
+  "hook": zod.string(),
+  "captionIdea": zod.string(),
+  "flowPrompt": zod.string(),
+  "viralScoreEstimate": zod.number().int().min(useIdeaResponseViralScoreEstimateMin).max(useIdeaResponseViralScoreEstimateMax),
+  "status": zod.enum(['NEW', 'USED', 'DISMISSED']),
+  "usedAt": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Score a saved post's hook, retention, call to action, and local-market fit
+ */
+export const ScorePostViralityParams = zod.object({
+  "id": zod.coerce.string().uuid()
+})
+
+export const scorePostViralityResponseScoreMin = 0;
+export const scorePostViralityResponseScoreMax = 100;
+
+export const scorePostViralityResponseHookScoreMin = 0;
+export const scorePostViralityResponseHookScoreMax = 100;
+
+export const scorePostViralityResponseRetentionScoreMin = 0;
+export const scorePostViralityResponseRetentionScoreMax = 100;
+
+export const scorePostViralityResponseCtaScoreMin = 0;
+export const scorePostViralityResponseCtaScoreMax = 100;
+
+export const scorePostViralityResponseTrendMatchScoreMin = 0;
+export const scorePostViralityResponseTrendMatchScoreMax = 100;
+
+
+
+export const ScorePostViralityResponse = zod.object({
+  "postId": zod.string().uuid(),
+  "score": zod.number().int().min(scorePostViralityResponseScoreMin).max(scorePostViralityResponseScoreMax),
+  "hookScore": zod.number().int().min(scorePostViralityResponseHookScoreMin).max(scorePostViralityResponseHookScoreMax),
+  "retentionScore": zod.number().int().min(scorePostViralityResponseRetentionScoreMin).max(scorePostViralityResponseRetentionScoreMax),
+  "ctaScore": zod.number().int().min(scorePostViralityResponseCtaScoreMin).max(scorePostViralityResponseCtaScoreMax),
+  "trendMatchScore": zod.number().int().min(scorePostViralityResponseTrendMatchScoreMin).max(scorePostViralityResponseTrendMatchScoreMax),
+  "verdict": zod.enum(['WEAK', 'PROMISING', 'STRONG']),
+  "notes": zod.array(zod.string()),
+  "estimateNote": zod.string()
+})
+
+
+/**
+ * @summary Rewrite an owned draft toward an 85 score while keeping its brand voice
+ */
+export const RewritePostForViralityParams = zod.object({
+  "id": zod.coerce.string().uuid()
+})
+
+export const rewritePostForViralityResponseScoreScoreMin = 0;
+export const rewritePostForViralityResponseScoreScoreMax = 100;
+
+export const rewritePostForViralityResponseScoreHookScoreMin = 0;
+export const rewritePostForViralityResponseScoreHookScoreMax = 100;
+
+export const rewritePostForViralityResponseScoreRetentionScoreMin = 0;
+export const rewritePostForViralityResponseScoreRetentionScoreMax = 100;
+
+export const rewritePostForViralityResponseScoreCtaScoreMin = 0;
+export const rewritePostForViralityResponseScoreCtaScoreMax = 100;
+
+export const rewritePostForViralityResponseScoreTrendMatchScoreMin = 0;
+export const rewritePostForViralityResponseScoreTrendMatchScoreMax = 100;
+
+
+
+export const RewritePostForViralityResponse = zod.object({
+  "post": zod.object({
+  "id": zod.string().uuid(),
+  "clientId": zod.string().uuid().nullish(),
+  "title": zod.string(),
+  "caption": zod.string().nullable(),
+  "hashtags": zod.array(zod.string()),
+  "platforms": zod.array(zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x'])),
+  "socialAccountIds": zod.array(zod.string().uuid()).nullable(),
+  "publishedPlatforms": zod.array(zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x'])),
+  "ctaText": zod.string().nullable(),
+  "mediaUrl": zod.string().nullable(),
+  "mediaType": zod.string().nullable(),
+  "thumbnailUrl": zod.string().nullable(),
+  "originalMediaUrl": zod.string().nullable(),
+  "aiAnalysis": zod.string().nullable(),
+  "websiteLink": zod.string().nullable(),
+  "qualityScore": zod.number().int().nullable(),
+  "viralScore": zod.number().int().nullable(),
+  "viralScoreFactors": zod.record(zod.string(), zod.unknown()),
+  "status": zod.enum(['DRAFT', 'AWAITING_APPROVAL', 'APPROVED', 'SCHEDULED', 'PUBLISHED', 'REJECTED', 'FAILED']),
+  "qualityStatus": zod.enum(['READY', 'HUMAN_REVIEW', 'BLOCKED']),
+  "qualityReport": zod.record(zod.string(), zod.unknown()),
+  "whatsappCtaUrl": zod.string().nullable(),
+  "scheduledAt": zod.coerce.date().nullable(),
+  "generationWarning": zod.string().nullish(),
+  "createdAt": zod.coerce.date()
+}),
+  "score": zod.object({
+  "postId": zod.string().uuid(),
+  "score": zod.number().int().min(rewritePostForViralityResponseScoreScoreMin).max(rewritePostForViralityResponseScoreScoreMax),
+  "hookScore": zod.number().int().min(rewritePostForViralityResponseScoreHookScoreMin).max(rewritePostForViralityResponseScoreHookScoreMax),
+  "retentionScore": zod.number().int().min(rewritePostForViralityResponseScoreRetentionScoreMin).max(rewritePostForViralityResponseScoreRetentionScoreMax),
+  "ctaScore": zod.number().int().min(rewritePostForViralityResponseScoreCtaScoreMin).max(rewritePostForViralityResponseScoreCtaScoreMax),
+  "trendMatchScore": zod.number().int().min(rewritePostForViralityResponseScoreTrendMatchScoreMin).max(rewritePostForViralityResponseScoreTrendMatchScoreMax),
+  "verdict": zod.enum(['WEAK', 'PROMISING', 'STRONG']),
+  "notes": zod.array(zod.string()),
+  "estimateNote": zod.string()
+}),
+  "targetScore": zod.number().int(),
+  "achievedTarget": zod.boolean()
+})
+
+
+/**
+ * @summary Run an explicitly simulated 100-viewer feedback test for an owned draft
+ */
+export const RunAudienceTestParams = zod.object({
+  "id": zod.coerce.string().uuid()
+})
+
+export const runAudienceTestResponseScoreMin = 0;
+export const runAudienceTestResponseScoreMax = 100;
+
+export const runAudienceTestResponseTopCommentsMin = 3;
+export const runAudienceTestResponseTopCommentsMax = 3;
+
+
+
+export const RunAudienceTestResponse = zod.object({
+  "id": zod.string().uuid(),
+  "postId": zod.string().uuid(),
+  "simulated": zod.literal(true),
+  "simulatedViewers": zod.literal(100),
+  "score": zod.number().int().min(runAudienceTestResponseScoreMin).max(runAudienceTestResponseScoreMax),
+  "topComments": zod.array(zod.string()).min(runAudienceTestResponseTopCommentsMin).max(runAudienceTestResponseTopCommentsMax),
+  "winningHook": zod.string(),
+  "recommendation": zod.string(),
+  "createdAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Generate twelve platform-specific content variants from an owned post
+ */
+export const RepurposePostParams = zod.object({
+  "id": zod.coerce.string().uuid()
+})
+
+export const RepurposePostResponse = zod.object({
+  "variants": zod.array(zod.object({
+  "id": zod.string().uuid(),
+  "format": zod.string(),
+  "platform": zod.string(),
+  "caption": zod.string(),
+  "hashtags": zod.array(zod.string()),
+  "imageUrl": zod.string().nullable(),
+  "createdAt": zod.coerce.date()
+}))
+})
+
+
+/**
+ * @summary Create a private draft from an owned repurposed variant
+ */
+export const CreateRepurposedDraftParams = zod.object({
+  "variantId": zod.coerce.string().uuid()
+})
+
+export const CreateRepurposedDraftResponse = zod.object({
+  "id": zod.string().uuid(),
+  "clientId": zod.string().uuid().nullish(),
+  "title": zod.string(),
+  "caption": zod.string().nullable(),
+  "hashtags": zod.array(zod.string()),
+  "platforms": zod.array(zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x'])),
+  "socialAccountIds": zod.array(zod.string().uuid()).nullable(),
+  "publishedPlatforms": zod.array(zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x'])),
+  "ctaText": zod.string().nullable(),
+  "mediaUrl": zod.string().nullable(),
+  "mediaType": zod.string().nullable(),
+  "thumbnailUrl": zod.string().nullable(),
+  "originalMediaUrl": zod.string().nullable(),
+  "aiAnalysis": zod.string().nullable(),
+  "websiteLink": zod.string().nullable(),
+  "qualityScore": zod.number().int().nullable(),
+  "viralScore": zod.number().int().nullable(),
+  "viralScoreFactors": zod.record(zod.string(), zod.unknown()),
+  "status": zod.enum(['DRAFT', 'AWAITING_APPROVAL', 'APPROVED', 'SCHEDULED', 'PUBLISHED', 'REJECTED', 'FAILED']),
+  "qualityStatus": zod.enum(['READY', 'HUMAN_REVIEW', 'BLOCKED']),
+  "qualityReport": zod.record(zod.string(), zod.unknown()),
+  "whatsappCtaUrl": zod.string().nullable(),
+  "scheduledAt": zod.coerce.date().nullable(),
+  "generationWarning": zod.string().nullish(),
+  "createdAt": zod.coerce.date()
+})
+
+
+/**
  * @summary Read the current cookie-backed session
  */
 export const GetAuthSessionResponse = zod.object({
@@ -576,6 +855,8 @@ export const GenerateClientWeekResponse = zod.object({
   "aiAnalysis": zod.string().nullable(),
   "websiteLink": zod.string().nullable(),
   "qualityScore": zod.number().int().nullable(),
+  "viralScore": zod.number().int().nullable(),
+  "viralScoreFactors": zod.record(zod.string(), zod.unknown()),
   "status": zod.enum(['DRAFT', 'AWAITING_APPROVAL', 'APPROVED', 'SCHEDULED', 'PUBLISHED', 'REJECTED', 'FAILED']),
   "qualityStatus": zod.enum(['READY', 'HUMAN_REVIEW', 'BLOCKED']),
   "qualityReport": zod.record(zod.string(), zod.unknown()),
@@ -631,6 +912,8 @@ export const ListClientPostsResponseItem = zod.object({
   "aiAnalysis": zod.string().nullable(),
   "websiteLink": zod.string().nullable(),
   "qualityScore": zod.number().int().nullable(),
+  "viralScore": zod.number().int().nullable(),
+  "viralScoreFactors": zod.record(zod.string(), zod.unknown()),
   "status": zod.enum(['DRAFT', 'AWAITING_APPROVAL', 'APPROVED', 'SCHEDULED', 'PUBLISHED', 'REJECTED', 'FAILED']),
   "qualityStatus": zod.enum(['READY', 'HUMAN_REVIEW', 'BLOCKED']),
   "qualityReport": zod.record(zod.string(), zod.unknown()),
@@ -1223,6 +1506,8 @@ export const GetDashboardContentResponse = zod.object({
   "aiAnalysis": zod.string().nullable(),
   "websiteLink": zod.string().nullable(),
   "qualityScore": zod.number().int().nullable(),
+  "viralScore": zod.number().int().nullable(),
+  "viralScoreFactors": zod.record(zod.string(), zod.unknown()),
   "status": zod.enum(['DRAFT', 'AWAITING_APPROVAL', 'APPROVED', 'SCHEDULED', 'PUBLISHED', 'REJECTED', 'FAILED']),
   "qualityStatus": zod.enum(['READY', 'HUMAN_REVIEW', 'BLOCKED']),
   "qualityReport": zod.record(zod.string(), zod.unknown()),
@@ -1318,6 +1603,8 @@ export const PublishSocialTestPostResponse = zod.object({
   "aiAnalysis": zod.string().nullable(),
   "websiteLink": zod.string().nullable(),
   "qualityScore": zod.number().int().nullable(),
+  "viralScore": zod.number().int().nullable(),
+  "viralScoreFactors": zod.record(zod.string(), zod.unknown()),
   "status": zod.enum(['DRAFT', 'AWAITING_APPROVAL', 'APPROVED', 'SCHEDULED', 'PUBLISHED', 'REJECTED', 'FAILED']),
   "qualityStatus": zod.enum(['READY', 'HUMAN_REVIEW', 'BLOCKED']),
   "qualityReport": zod.record(zod.string(), zod.unknown()),
@@ -1367,6 +1654,8 @@ export const GetPlatformResultsResponse = zod.array(GetPlatformResultsResponseIt
 export const generatePostBodyTopicMin = 3;
 export const generatePostBodyTopicMax = 200;
 
+export const generatePostBodyIdeaDirectionMax = 800;
+
 export const generatePostBodyMediaUrlMax = 12000;
 
 export const generatePostBodyMediaTypeMax = 100;
@@ -1380,6 +1669,7 @@ export const generatePostBodyThumbnailUrlMax = 12000;
 export const GeneratePostBody = zod.object({
   "language": zod.enum(['en', 'lg', 'sw']).optional(),
   "topic": zod.string().min(generatePostBodyTopicMin).max(generatePostBodyTopicMax).optional(),
+  "ideaDirection": zod.string().max(generatePostBodyIdeaDirectionMax).optional(),
   "campaignId": zod.string().uuid().nullish(),
   "clientId": zod.string().uuid().nullish(),
   "mediaUrl": zod.string().max(generatePostBodyMediaUrlMax).nullish(),
@@ -1407,6 +1697,8 @@ export const GeneratePostResponse = zod.object({
   "aiAnalysis": zod.string().nullable(),
   "websiteLink": zod.string().nullable(),
   "qualityScore": zod.number().int().nullable(),
+  "viralScore": zod.number().int().nullable(),
+  "viralScoreFactors": zod.record(zod.string(), zod.unknown()),
   "status": zod.enum(['DRAFT', 'AWAITING_APPROVAL', 'APPROVED', 'SCHEDULED', 'PUBLISHED', 'REJECTED', 'FAILED']),
   "qualityStatus": zod.enum(['READY', 'HUMAN_REVIEW', 'BLOCKED']),
   "qualityReport": zod.record(zod.string(), zod.unknown()),
@@ -1423,6 +1715,8 @@ export const GeneratePostResponse = zod.object({
 export const smartGenerateBodyTopicMin = 3;
 export const smartGenerateBodyTopicMax = 200;
 
+export const smartGenerateBodyIdeaDirectionMax = 800;
+
 export const smartGenerateBodyMediaUrlMax = 12000;
 
 export const smartGenerateBodyMediaTypeMax = 100;
@@ -1436,6 +1730,7 @@ export const smartGenerateBodyThumbnailUrlMax = 12000;
 export const SmartGenerateBody = zod.object({
   "language": zod.enum(['en', 'lg', 'sw']).optional(),
   "topic": zod.string().min(smartGenerateBodyTopicMin).max(smartGenerateBodyTopicMax).optional(),
+  "ideaDirection": zod.string().max(smartGenerateBodyIdeaDirectionMax).optional(),
   "campaignId": zod.string().uuid().nullish(),
   "clientId": zod.string().uuid().nullish(),
   "mediaUrl": zod.string().max(smartGenerateBodyMediaUrlMax).nullish(),
@@ -1469,6 +1764,8 @@ export const SmartGenerateResponse = zod.object({
   "aiAnalysis": zod.string().nullable(),
   "websiteLink": zod.string().nullable(),
   "qualityScore": zod.number().int().nullable(),
+  "viralScore": zod.number().int().nullable(),
+  "viralScoreFactors": zod.record(zod.string(), zod.unknown()),
   "status": zod.enum(['DRAFT', 'AWAITING_APPROVAL', 'APPROVED', 'SCHEDULED', 'PUBLISHED', 'REJECTED', 'FAILED']),
   "qualityStatus": zod.enum(['READY', 'HUMAN_REVIEW', 'BLOCKED']),
   "qualityReport": zod.record(zod.string(), zod.unknown()),
@@ -1696,6 +1993,8 @@ export const UpdatePostResponse = zod.object({
   "aiAnalysis": zod.string().nullable(),
   "websiteLink": zod.string().nullable(),
   "qualityScore": zod.number().int().nullable(),
+  "viralScore": zod.number().int().nullable(),
+  "viralScoreFactors": zod.record(zod.string(), zod.unknown()),
   "status": zod.enum(['DRAFT', 'AWAITING_APPROVAL', 'APPROVED', 'SCHEDULED', 'PUBLISHED', 'REJECTED', 'FAILED']),
   "qualityStatus": zod.enum(['READY', 'HUMAN_REVIEW', 'BLOCKED']),
   "qualityReport": zod.record(zod.string(), zod.unknown()),
@@ -1742,6 +2041,8 @@ export const UpdatePostStatusResponse = zod.object({
   "aiAnalysis": zod.string().nullable(),
   "websiteLink": zod.string().nullable(),
   "qualityScore": zod.number().int().nullable(),
+  "viralScore": zod.number().int().nullable(),
+  "viralScoreFactors": zod.record(zod.string(), zod.unknown()),
   "status": zod.enum(['DRAFT', 'AWAITING_APPROVAL', 'APPROVED', 'SCHEDULED', 'PUBLISHED', 'REJECTED', 'FAILED']),
   "qualityStatus": zod.enum(['READY', 'HUMAN_REVIEW', 'BLOCKED']),
   "qualityReport": zod.record(zod.string(), zod.unknown()),
@@ -1782,6 +2083,8 @@ export const SchedulePostAtResponse = zod.object({
   "aiAnalysis": zod.string().nullable(),
   "websiteLink": zod.string().nullable(),
   "qualityScore": zod.number().int().nullable(),
+  "viralScore": zod.number().int().nullable(),
+  "viralScoreFactors": zod.record(zod.string(), zod.unknown()),
   "status": zod.enum(['DRAFT', 'AWAITING_APPROVAL', 'APPROVED', 'SCHEDULED', 'PUBLISHED', 'REJECTED', 'FAILED']),
   "qualityStatus": zod.enum(['READY', 'HUMAN_REVIEW', 'BLOCKED']),
   "qualityReport": zod.record(zod.string(), zod.unknown()),
@@ -1828,6 +2131,8 @@ export const PublishPostNowResponse = zod.object({
   "aiAnalysis": zod.string().nullable(),
   "websiteLink": zod.string().nullable(),
   "qualityScore": zod.number().int().nullable(),
+  "viralScore": zod.number().int().nullable(),
+  "viralScoreFactors": zod.record(zod.string(), zod.unknown()),
   "status": zod.enum(['DRAFT', 'AWAITING_APPROVAL', 'APPROVED', 'SCHEDULED', 'PUBLISHED', 'REJECTED', 'FAILED']),
   "qualityStatus": zod.enum(['READY', 'HUMAN_REVIEW', 'BLOCKED']),
   "qualityReport": zod.record(zod.string(), zod.unknown()),

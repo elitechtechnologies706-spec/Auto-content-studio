@@ -97,6 +97,11 @@ export const contentPiecesTable = pgTable("content_pieces", {
     .$type<Record<string, unknown>>()
     .notNull()
     .default({}),
+  viralScore: integer("viral_score"),
+  viralScoreFactors: jsonb("viral_score_factors")
+    .$type<Record<string, unknown>>()
+    .notNull()
+    .default({}),
   contentPlanId: uuid("content_plan_id").references(() => contentPlansTable.id, {
     onDelete: "set null",
   }),
@@ -136,6 +141,9 @@ export const contentVariantsTable = pgTable("content_variants", {
     .references(() => contentPiecesTable.id, { onDelete: "cascade" }),
   variantNumber: integer("variant_number").notNull(),
   caption: text("caption").notNull(),
+  format: text("format"),
+  platform: text("platform"),
+  hashtags: jsonb("hashtags").$type<string[]>().notNull().default([]),
   imageUrl: text("image_url"),
   cropTemplate: text("crop_template"),
   qualityStatus: qualityStatusEnum("quality_status").notNull().default("HUMAN_REVIEW"),

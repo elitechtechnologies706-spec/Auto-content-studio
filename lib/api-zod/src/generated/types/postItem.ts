@@ -8,6 +8,7 @@
 import type { PostItemQualityReport } from './postItemQualityReport';
 import type { PostItemQualityStatus } from './postItemQualityStatus';
 import type { PostItemStatus } from './postItemStatus';
+import type { PostItemViralScoreFactors } from './postItemViralScoreFactors';
 import type { SocialPlatform } from './socialPlatform';
 
 export interface PostItem {
@@ -38,6 +39,9 @@ export interface PostItem {
   websiteLink: string | null;
   /** @nullable */
   qualityScore: number | null;
+  /** @nullable */
+  viralScore: number | null;
+  viralScoreFactors: PostItemViralScoreFactors;
   status: PostItemStatus;
   qualityStatus: PostItemQualityStatus;
   qualityReport: PostItemQualityReport;

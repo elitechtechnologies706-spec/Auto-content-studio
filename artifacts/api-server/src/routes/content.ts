@@ -555,6 +555,7 @@ const generatePostHandler = async (req: Request, res: Response): Promise<void> =
       website1: user.website1,
       website2: user.website2,
       topic,
+      ideaDirection: input.data.ideaDirection,
       language: input.data.language ?? "en",
       preferredHook: selectedSmartHook?.text ?? null,
       hookPatternId: selectedSmartHook?.id ?? null,

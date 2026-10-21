@@ -16,6 +16,7 @@ import ownerFeaturesRouter from "./owner-features";
 import productsRouter from "./products";
 import smartEngineRouter from "./smart-engine";
 import paidAdsRouter from "./paid-ads";
+import contentToolsRouter from "./content-tools";
 
 const router: IRouter = Router();
 
@@ -36,5 +37,6 @@ router.use(ownerFeaturesRouter);
 router.use(productsRouter);
 router.use(smartEngineRouter);
 router.use(paidAdsRouter);
+router.use(contentToolsRouter);
 
 export default router;

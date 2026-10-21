@@ -160,6 +160,88 @@ export interface FlowPrompt {
   createdAt: string;
 }
 
+export interface IdeaGenerateInput {
+  /**
+     * @minLength 2
+     * @maxLength 120
+     */
+  niche: string;
+  /**
+     * @minLength 2
+     * @maxLength 100
+     */
+  country: string;
+}
+
+export type ContentIdeaStatus = typeof ContentIdeaStatus[keyof typeof ContentIdeaStatus];
+
+
+export const ContentIdeaStatus = {
+  NEW: 'NEW',
+  USED: 'USED',
+  DISMISSED: 'DISMISSED',
+} as const;
+
+export interface ContentIdea {
+  id: string;
+  niche: string;
+  country: string;
+  topic: string;
+  hook: string;
+  captionIdea: string;
+  flowPrompt: string;
+  /**
+     * @minimum 0
+     * @maximum 100
+     */
+  viralScoreEstimate: number;
+  status: ContentIdeaStatus;
+  /** @nullable */
+  usedAt: string | null;
+  createdAt: string;
+}
+
+export type ViralScoreVerdict = typeof ViralScoreVerdict[keyof typeof ViralScoreVerdict];
+
+
+export const ViralScoreVerdict = {
+  WEAK: 'WEAK',
+  PROMISING: 'PROMISING',
+  STRONG: 'STRONG',
+} as const;
+
+export interface ViralScore {
+  postId: string;
+  /**
+     * @minimum 0
+     * @maximum 100
+     */
+  score: number;
+  /**
+     * @minimum 0
+     * @maximum 100
+     */
+  hookScore: number;
+  /**
+     * @minimum 0
+     * @maximum 100
+     */
+  retentionScore: number;
+  /**
+     * @minimum 0
+     * @maximum 100
+     */
+  ctaScore: number;
+  /**
+     * @minimum 0
+     * @maximum 100
+     */
+  trendMatchScore: number;
+  verdict: ViralScoreVerdict;
+  notes: string[];
+  estimateNote: string;
+}
+
 export type SocialPlatform = typeof SocialPlatform[keyof typeof SocialPlatform];
 
 
@@ -170,6 +252,120 @@ export const SocialPlatform = {
   linkedin: 'linkedin',
   x: 'x',
 } as const;
+
+export type PostItemStatus = typeof PostItemStatus[keyof typeof PostItemStatus];
+
+
+export const PostItemStatus = {
+  DRAFT: 'DRAFT',
+  AWAITING_APPROVAL: 'AWAITING_APPROVAL',
+  APPROVED: 'APPROVED',
+  SCHEDULED: 'SCHEDULED',
+  PUBLISHED: 'PUBLISHED',
+  REJECTED: 'REJECTED',
+  FAILED: 'FAILED',
+} as const;
+
+export type PostItemQualityStatus = typeof PostItemQualityStatus[keyof typeof PostItemQualityStatus];
+
+
+export const PostItemQualityStatus = {
+  READY: 'READY',
+  HUMAN_REVIEW: 'HUMAN_REVIEW',
+  BLOCKED: 'BLOCKED',
+} as const;
+
+export type PostItemViralScoreFactors = { [key: string]: unknown };
+
+export type PostItemQualityReport = { [key: string]: unknown };
+
+export interface PostItem {
+  id: string;
+  /** @nullable */
+  clientId?: string | null;
+  title: string;
+  /** @nullable */
+  caption: string | null;
+  hashtags: string[];
+  platforms: SocialPlatform[];
+  /** @nullable */
+  socialAccountIds: string[] | null;
+  publishedPlatforms: SocialPlatform[];
+  /** @nullable */
+  ctaText: string | null;
+  /** @nullable */
+  mediaUrl: string | null;
+  /** @nullable */
+  mediaType: string | null;
+  /** @nullable */
+  thumbnailUrl: string | null;
+  /** @nullable */
+  originalMediaUrl: string | null;
+  /** @nullable */
+  aiAnalysis: string | null;
+  /** @nullable */
+  websiteLink: string | null;
+  /** @nullable */
+  qualityScore: number | null;
+  /** @nullable */
+  viralScore: number | null;
+  viralScoreFactors: PostItemViralScoreFactors;
+  status: PostItemStatus;
+  qualityStatus: PostItemQualityStatus;
+  qualityReport: PostItemQualityReport;
+  /** @nullable */
+  whatsappCtaUrl: string | null;
+  /** @nullable */
+  scheduledAt: string | null;
+  /** @nullable */
+  generationWarning?: string | null;
+  createdAt: string;
+}
+
+export interface ViralRewriteResult {
+  post: PostItem;
+  score: ViralScore;
+  targetScore: number;
+  achievedTarget: boolean;
+}
+
+export type AudienceTestResultSimulatedViewers = typeof AudienceTestResultSimulatedViewers[keyof typeof AudienceTestResultSimulatedViewers];
+
+
+export const AudienceTestResultSimulatedViewers = {
+  NUMBER_100: 100,
+} as const;
+
+export interface AudienceTestResult {
+  id: string;
+  postId: string;
+  simulated: true;
+  simulatedViewers: AudienceTestResultSimulatedViewers;
+  /**
+     * @minimum 0
+     * @maximum 100
+     */
+  score: number;
+  /**
+     * @minItems 3
+     * @maxItems 3
+     */
+  topComments: string[];
+  winningHook: string;
+  recommendation: string;
+  createdAt: string;
+}
+
+export interface RepurposeVariant {
+  id: string;
+  format: string;
+  platform: string;
+  caption: string;
+  hashtags: string[];
+  /** @nullable */
+  imageUrl: string | null;
+  createdAt: string;
+}
 
 export interface UserProfile {
   id: string;
@@ -270,6 +466,8 @@ export interface GeneratePostInput {
      * @maxLength 200
      */
   topic?: string;
+  /** @maxLength 800 */
+  ideaDirection?: string;
   /** @nullable */
   campaignId?: string | null;
   /** @nullable */
@@ -499,70 +697,6 @@ export interface ClientCreateInput {
      * @items.maxLength 120
      */
   services: string[];
-}
-
-export type PostItemStatus = typeof PostItemStatus[keyof typeof PostItemStatus];
-
-
-export const PostItemStatus = {
-  DRAFT: 'DRAFT',
-  AWAITING_APPROVAL: 'AWAITING_APPROVAL',
-  APPROVED: 'APPROVED',
-  SCHEDULED: 'SCHEDULED',
-  PUBLISHED: 'PUBLISHED',
-  REJECTED: 'REJECTED',
-  FAILED: 'FAILED',
-} as const;
-
-export type PostItemQualityStatus = typeof PostItemQualityStatus[keyof typeof PostItemQualityStatus];
-
-
-export const PostItemQualityStatus = {
-  READY: 'READY',
-  HUMAN_REVIEW: 'HUMAN_REVIEW',
-  BLOCKED: 'BLOCKED',
-} as const;
-
-export type PostItemQualityReport = { [key: string]: unknown };
-
-export interface PostItem {
-  id: string;
-  /** @nullable */
-  clientId?: string | null;
-  title: string;
-  /** @nullable */
-  caption: string | null;
-  hashtags: string[];
-  platforms: SocialPlatform[];
-  /** @nullable */
-  socialAccountIds: string[] | null;
-  publishedPlatforms: SocialPlatform[];
-  /** @nullable */
-  ctaText: string | null;
-  /** @nullable */
-  mediaUrl: string | null;
-  /** @nullable */
-  mediaType: string | null;
-  /** @nullable */
-  thumbnailUrl: string | null;
-  /** @nullable */
-  originalMediaUrl: string | null;
-  /** @nullable */
-  aiAnalysis: string | null;
-  /** @nullable */
-  websiteLink: string | null;
-  /** @nullable */
-  qualityScore: number | null;
-  status: PostItemStatus;
-  qualityStatus: PostItemQualityStatus;
-  qualityReport: PostItemQualityReport;
-  /** @nullable */
-  whatsappCtaUrl: string | null;
-  /** @nullable */
-  scheduledAt: string | null;
-  /** @nullable */
-  generationWarning?: string | null;
-  createdAt: string;
 }
 
 export interface ClientWeekGenerationResult {
@@ -1394,6 +1528,18 @@ export type ListFlowPrompts200 = {
 
 export type GenerateFlowPrompts200 = {
   prompts: FlowPrompt[];
+};
+
+export type ListIdeas200 = {
+  ideas: ContentIdea[];
+};
+
+export type GenerateIdeas201 = {
+  ideas: ContentIdea[];
+};
+
+export type RepurposePost200 = {
+  variants: RepurposeVariant[];
 };
 
 export type GetDashboardSummaryParams = {

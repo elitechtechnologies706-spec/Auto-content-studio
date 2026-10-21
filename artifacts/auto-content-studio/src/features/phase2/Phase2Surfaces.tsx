@@ -262,7 +262,10 @@ function PostTile({ post, client, actions }: { post: PostItem; client?: Client; 
     <h3>{post.title}</h3><p className="p2-caption">{post.caption || 'No caption added yet.'}</p>
     {!!post.hashtags.length && <p className="p2-hashtags">{post.hashtags.join(' ')}</p>}
     <div className="p2-post-meta"><span>{post.platforms.join(' · ') || 'No platform selected'}</span><span>{post.scheduledAt ? formatDate(post.scheduledAt, true) : formatDate(post.createdAt)}</span></div>
-    {actions && <div className="p2-post-actions">{actions}</div>}
+    <div className="p2-post-actions">
+      <Link className="p2-button secondary" href={`/repurpose/${encodeURIComponent(post.id)}`} data-testid={`link-repurpose-post-${post.id}`}><Sparkles size={13} /> Repurpose</Link>
+      {actions}
+    </div>
   </article>;
 }
 

@@ -15,6 +15,8 @@ export interface GeneratePostInput {
      * @maxLength 200
      */
   topic?: string;
+  /** @maxLength 800 */
+  ideaDirection?: string;
   /** @nullable */
   campaignId?: string | null;
   /** @nullable */

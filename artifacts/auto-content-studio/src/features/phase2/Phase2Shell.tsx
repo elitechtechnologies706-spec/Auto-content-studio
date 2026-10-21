@@ -4,7 +4,7 @@ import type { LucideIcon } from 'lucide-react';
 import { Link, useLocation } from 'wouter';
 import {
   BadgeDollarSign, BarChart3, CalendarDays, CheckCircle2, CreditCard, FileText, ListChecks,
-  Instagram, LayoutDashboard, Megaphone, Plus, Settings2, Shield, Sparkles, Video,
+  Instagram, LayoutDashboard, Megaphone, Plus, Settings2, Shield, Sparkles, Video, Lightbulb,
 } from 'lucide-react';
 import {
   getListClientsQueryKey, useInitializeClients, useListClients,
@@ -22,6 +22,8 @@ export const workspaceNavItems = [
   { path: '/approvals', label: 'Approvals', icon: CheckCircle2 },
   { path: '/analytics', label: 'Analytics', icon: BarChart3 },
   { path: '/create', label: 'Studio', icon: Plus },
+  { path: '/ideas', label: 'Ideas', icon: Lightbulb },
+  { path: '/flow', label: 'Flow prompts', icon: Video },
   { path: '/video-studio', label: 'Video Studio', icon: Video },
   { path: '/integrations', label: 'Integrations', icon: Instagram },
   { path: '/campaigns', label: 'Campaigns', icon: Megaphone },
