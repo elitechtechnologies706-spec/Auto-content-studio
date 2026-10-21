@@ -1,0 +1,74 @@
+FINAL MEGA BUILD - AutoContentStudio - ALL PROBLEMS SOLVED - FREE ONLY - $0 STACK
+
+STACK: Supabase + Netlify + Gemini + Groq + Cloudinary + Google Flow + OneSignal + Resend + WhatsApp Cloud API
+RULE: DO NOT rebuild what exists. Only add missing. FREE ONLY. No Stripe live, no OpenAI, no paid API. Mobile responsive.
+
+=== PROBLEM 1: I HAVE NO IDEAS ===
+- Add /ideas page: Input niche (Fitness, Finance, Beauty, etc.) + Country
+- Gemini generates 30 ideas: Hook + Caption idea + Flow prompt + Viral Score estimate
+- Button [Use Idea] -> auto-fills Create Post form
+- Save to ideas table
+
+=== PROBLEM 2: MY CONTENT DOESN'T GO VIRAL ===
+- Add Viral Score to Create Post: Gemini scores 0-100 (Hook, Retention, CTA, Trend Match)
+- Show badge: 90+ = VIRAL POTENTIAL, 70-89 = GOOD, <50 = REWRITE
+- Button [Auto-Rewrite to 85+] -> Gemini rewrites using Twin
+- Add AI Audience Test Lab: Before publish, button [Test with AI Audience] -> Gemini simulates 100 viewers, shows top 3 comments, which hook won, which version to post
+
+=== PROBLEM 3: I DON'T HAVE TIME TO EDIT ===
+- Flow Loop: Input 3 words -> Gemini expands to Veo 3 Flow prompt -> Show prompt + [Copy to Flow] + [Generate with Google Flow email]
+- After video uploaded to Cloudinary, auto-add: Subtitles, Watermark (if Free), Trending sound suggestion
+- Add [Turn Image into Ad] -> Gemini Vision analyzes image -> generates Headline, Description, CTA, Best Platform
+
+=== PROBLEM 4: I NEED TO BE EVERYWHERE ===
+- Time Machine: Button [Repurpose to 12] on any post -> Generates: TikTok, Reel, Short, X, LinkedIn, Email, WhatsApp Status, Blog outline, Thumbnail text, Ad headline, Flow sequel, Telegram post
+- Show 12 cards, each with [Schedule] 1-click
+
+=== PROBLEM 5: I HAVE 0 FOLLOWERS ===
+- Predictive Trend Engine: Netlify function trend-radar.js every 6h using Groq: Find trends predicted to blow up in 48h in user's niche+country
+- Dashboard widget: "Trend will explode in 48h: [Sound] + [Hook] - Post Now to be first"
+- Smart Schedule: Don't use generic time. Use creator_memory best_time from past posts.
+
+=== PROBLEM 6: I DON'T KNOW WHEN TO POST ===
+- Scheduler: Show best_time from Twin memory
+- Add Bulk Upload: CSV upload -> create 30 scheduled posts at once
+- Add Drafts + Activity Log: Every action logged, Drafts page, Trash
+
+=== PROBLEM 7: I CAN'T AFFORD AN AGENCY ===
+- PLUS Ads Dashboard /ads: Tabs Google, Meta, TikTok
+- Google Ads: Form Goal, Budget/day, Location -> Gemini generates ad + preview + [Copy to Google Ads]
+- Meta Ads: Uses existing FB/IG token -> Gemini generates Primary Text, Headline, CTA + [Boost Post] from scheduled post
+- TikTok Ads: Generates Hook + Caption + Preview phone mockup
+- Image-to-Ad Engine: As in Problem 3
+- All ads saved to paid_campaigns table with manual Clicks/Spend fields
+
+=== PROBLEM 8: I MAKE CONTENT BUT NO MONEY ===
+- Wallet + Link-in-Bio: Update /u/[username] to full bio page: Avatar, Bio, Links, Latest 6 posts, Products
+- Table products: user_id, title, price, description, image
+- Button [Sell This Post] on viral post -> Creates $7 product -> Lists on bio page
+- Payment for v1: WhatsApp/Telegram manual -> Show "Contact to Buy via WhatsApp" button
+
+=== PROBLEM 9: I DON'T KNOW WHAT TO SELL ===
+- One-Prompt Empire /empire: Input "My brand idea: fitness in Uganda"
+- Gemini generates in one flow: Brand name + Logo text + 30 Flow prompts + 30 captions in Twin voice + 30-day schedule + Shop products (e.g., PDF plan) + 3 ad campaigns
+- Show empire dashboard: [Approve All] -> schedules all + creates shop
+
+=== PROBLEM 10: I BURN OUT / FORGET TO POST ===
+- Creator Twin + Memory: Table creator_memory: voice_style, top_hooks, best_time, best_niche, top_post_id, language, country
+- On every post, Gemini updates Twin from last 20 captions. All AI uses Twin voice.
+- Agent Team /agents: 5 agents Writer, Director, Editor, Marketer, Analyst - each chat with Gemini in Twin voice
+- Autopilot: Toggle in dashboard. Netlify function autopilot.js 2am: If ON, check trends, generate 3 drafts using Twin, save as drafts, email via Resend: "Your AI Team made 3 videos overnight - Approve"
+- Drafts show with [Approve]
+
+=== PLUS: GROWTH + MONETIZATION + ADMIN ===
+- Pricing: Free (3 accounts, 10 posts, watermark ON), Pro $9 (unlimited, watermark OFF), PLUS $19 (unlimited + Ads + AI Team + Autopilot)
+- All paid buttons -> Waitlist form -> Save to waitlist table with plan
+- Credits: Free 50/mo, PLUS unlimited. Show bar: "You used 7/10 posts"
+- Affiliate: Table referrals: referrer_id, new_user_id, commission. Dashboard shows "Share link, earn 20%"
+- Admin /admin: Total users, total posts, total flow prompts, PLUS waitlist count, trends
+- SEO: /blog with 3 posts, sitemap.xml, robots.txt, /privacy, /terms, /how-we-use-data, /data-deletion with Delete My Data button
+- Global Engine: Translate button to Farsi, Arabic, Turkish, Spanish, French, Swahili. Auto-platform suggestion based on country.
+- Notifications: OneSignal push "Your post is live", WhatsApp reminder 30min before post
+
+=== FINAL RULE ===
+Free only. Gemini first, Groq fallback. No paid Stripe yet. Use waitlist pattern. Every feature must show which problem it solves in UI.
