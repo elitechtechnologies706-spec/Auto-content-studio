@@ -13,3 +13,4 @@
 - [Owner sales features](owner-sales-features.md) — use the supplied full logo in product UI, icon in documents, and keep agent/reminder flows honest about Demo Mode.
 - [Netlify runtime target](netlify-runtime-target.md) — host Auto Content Studio APIs and scheduled tasks on Netlify instead of proxying API traffic to Replit.
 - [Patch hunk positioning](apply-patch-hunks.md) — treat V4A context markers as search anchors; keep edits compact and hunks ordered.
+- [Content tools priority](content-tools-priority.md) — prioritize idea generation and content improvement before automation, store, or empire features.

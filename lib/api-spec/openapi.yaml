@@ -2571,7 +2571,7 @@ components:
         viralScore:
           type: ["integer", "null"]
         viralScoreFactors:
-          type: object
+          type: ["object", "null"]
           additionalProperties: true
         status:
           type: string

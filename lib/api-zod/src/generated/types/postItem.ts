@@ -41,6 +41,7 @@ export interface PostItem {
   qualityScore: number | null;
   /** @nullable */
   viralScore: number | null;
+  /** @nullable */
   viralScoreFactors: PostItemViralScoreFactors;
   status: PostItemStatus;
   qualityStatus: PostItemQualityStatus;

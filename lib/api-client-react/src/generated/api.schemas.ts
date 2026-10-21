@@ -275,7 +275,10 @@ export const PostItemQualityStatus = {
   BLOCKED: 'BLOCKED',
 } as const;
 
-export type PostItemViralScoreFactors = { [key: string]: unknown };
+/**
+ * @nullable
+ */
+export type PostItemViralScoreFactors = { [key: string]: unknown } | null;
 
 export type PostItemQualityReport = { [key: string]: unknown };
 
@@ -309,6 +312,7 @@ export interface PostItem {
   qualityScore: number | null;
   /** @nullable */
   viralScore: number | null;
+  /** @nullable */
   viralScoreFactors: PostItemViralScoreFactors;
   status: PostItemStatus;
   qualityStatus: PostItemQualityStatus;
