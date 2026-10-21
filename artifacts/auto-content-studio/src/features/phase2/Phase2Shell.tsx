@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { LucideIcon } from 'lucide-react';
 import { Link, useLocation } from 'wouter';
 import {
-  BadgeDollarSign, BarChart3, CalendarDays, CheckCircle2, CreditCard, FileText,
+  BadgeDollarSign, BarChart3, CalendarDays, CheckCircle2, CreditCard, FileText, ListChecks,
   Instagram, LayoutDashboard, Megaphone, Plus, Settings2, Shield, Sparkles, Video,
 } from 'lucide-react';
 import {
@@ -14,10 +14,11 @@ import { useAuthSession } from '@/lib/auth-session';
 
 const cookieRequest = { credentials: 'include' as RequestCredentials };
 const initializedUsers = new Set<string>();
-const navItems = [
+export const workspaceNavItems = [
   { path: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { path: '/calendar', label: 'Calendar', icon: CalendarDays },
   { path: '/posts', label: 'Posts', icon: FileText },
+  { path: '/queue', label: 'Queue', icon: ListChecks },
   { path: '/approvals', label: 'Approvals', icon: CheckCircle2 },
   { path: '/analytics', label: 'Analytics', icon: BarChart3 },
   { path: '/create', label: 'Studio', icon: Plus },
@@ -28,6 +29,24 @@ const navItems = [
   { path: '/agent', label: 'Agent', icon: BadgeDollarSign },
   { path: '/settings', label: 'Settings', icon: Settings2 },
 ];
+
+export function useWorkspaceNavigation(isAdmin = false) {
+  const session = useAuthSession();
+  const agentAccess = useQuery({
+    queryKey: ['owner-features'],
+    enabled: !!session.data?.user,
+    queryFn: async () => {
+      const response = await fetch('/api/owner-features', { credentials: 'include' });
+      if (!response.ok) throw new Error('Agent access could not be loaded.');
+      return response.json() as Promise<{ agent: { code: string; active: boolean } | null }>;
+    },
+    retry: false,
+  });
+  return [
+    ...workspaceNavItems.filter((item) => item.path !== '/agent' || isAdmin || agentAccess.data?.agent?.active),
+    ...(isAdmin ? [{ path: '/admin', label: 'Admin', icon: Shield }] : []),
+  ];
+}
 
 export function useClientScope(initializeIfEmpty = false) {
   const session = useAuthSession();
@@ -153,6 +172,12 @@ export function ClientSwitcher() {
     }
   };
 
+  useEffect(() => {
+    const requestGenerateWeek = () => { void generateWeek(); };
+    window.addEventListener('acs:generate-week-requested', requestGenerateWeek);
+    return () => window.removeEventListener('acs:generate-week-requested', requestGenerateWeek);
+  }, [generateWeek]);
+
   return <div className="p2-client-switcher">
     <span className="p2-overline">Client workspace</span>
     {list.isLoading ? <span className="p2-select-loading">Loading clients…</span> : list.isError
@@ -180,21 +205,7 @@ export function ClientSwitcher() {
 
 export function Phase2NavigationLinks({ mobileOnly = false, isAdmin = false }: { mobileOnly?: boolean; isAdmin?: boolean }) {
   const [location] = useLocation();
-  const session = useAuthSession();
-  const agentAccess = useQuery({
-    queryKey: ['owner-features'],
-    enabled: !!session.data?.user,
-    queryFn: async () => {
-      const response = await fetch('/api/owner-features', { credentials: 'include' });
-      if (!response.ok) throw new Error('Agent access could not be loaded.');
-      return response.json() as Promise<{ agent: { code: string; active: boolean } | null }>;
-    },
-    retry: false,
-  });
-  const items = [
-    ...navItems.filter((item) => item.path !== '/agent' || isAdmin || agentAccess.data?.agent?.active),
-    ...(isAdmin ? [{ path: '/admin', label: 'Admin', icon: Shield }] : []),
-  ];
+  const items = useWorkspaceNavigation(isAdmin);
   return <>
     {!mobileOnly && <nav className="p2-desktop-nav" aria-label="Workspace navigation">
       {items.map(({ path, label, icon: Icon }) =>

@@ -45,7 +45,7 @@ import fullLogo from '@/assets/logo-full-transparent.webp';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import NotFound from '@/pages/not-found';
-import { ClientSwitcher, Phase2NavigationLinks, useClientScope } from '@/features/phase2/Phase2Shell';
+import { ClientSwitcher, Phase2NavigationLinks, useClientScope, useWorkspaceNavigation } from '@/features/phase2/Phase2Shell';
 import type { ActivityItem, DashboardContent as DashboardContentData, MediaAssetItem, PlatformPublishResult, PostItem, SocialAccountSummary, UserProfileUpdate } from '@workspace/api-client-react';
 
 const Phase2Dashboard = lazy(() => import('@/features/phase2/Phase2Surfaces').then((module) => ({ default: module.Phase2Dashboard })));
@@ -369,7 +369,14 @@ function AuthPage({ mode }: { mode: 'signup' | 'login' }) {
         <ThemeControl className="auth-theme-toggle" />
       </header>
       <section className="auth-main">
-        <div className="auth-panel">
+        <div className="auth-content-stack">
+          {loginMode && <section className="workspace-card" aria-labelledby="workspace-private-title">
+            <img src="/logo.png" alt="Auto Content Studio" className="logo" />
+            <h2 id="workspace-private-title">Your workspace is<br />private</h2>
+            <p>Sign in with Google, email, or phone to see your business dashboard.</p>
+            <button className="btn-workspace" type="button" onClick={() => document.getElementById('login')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}>Log in to continue <ArrowRight size={15} /></button>
+          </section>}
+          <div id={loginMode ? 'login' : undefined} className="auth-panel">
           {authError && <div className="form-error" role="alert">{authError}</div>}
           {formError && <div className="form-error" role="alert" data-testid="status-auth-error">{formError}</div>}
           <EmailPasswordForm mode={mode} rememberMe={rememberMe} onRememberMeChange={setRememberMe} />
@@ -381,6 +388,7 @@ function AuthPage({ mode }: { mode: 'signup' | 'login' }) {
           </div>
           <div className="auth-switch">{loginMode ? 'New to Auto Content Studio? ' : 'Already have an account? '}<Link className="text-link" href={loginMode ? '/signup' : '/login'}>{loginMode ? 'Create an account' : 'Log in'}</Link></div>
           <p className="auth-note">By continuing, you agree to use Auto Content Studio respectfully and keep your account details secure.</p>
+          </div>
         </div>
       </section>
     </main>
@@ -437,6 +445,13 @@ function AppNavigation({ profile }: { profile?: { businessName?: string | null; 
     queryClient.clear();
     setLocation('/admin');
   };
+  const focusClientSwitcher = () => {
+    document.querySelector<HTMLSelectElement>('.workspace-topbar .p2-client-switcher select')?.focus();
+  };
+  const requestClientAction = (name: 'acs:add-client-requested' | 'acs:generate-week-requested') => {
+    window.dispatchEvent(new Event(name));
+  };
+  const openSupport = () => document.querySelector<HTMLButtonElement>('.support-launcher')?.click();
   const signOut = async () => {
     setLogoutError('');
     setLogoutPending(true);
@@ -471,6 +486,16 @@ function AppNavigation({ profile }: { profile?: { businessName?: string | null; 
     <aside className="side-nav">
       <Link className="sidebar-system-logo" href="/dashboard"><Brand /></Link>
       <Phase2NavigationLinks isAdmin={profile?.isAdmin} />
+      <section className="sidebar-quick-actions" aria-label="Workspace quick actions">
+        <span className="nav-section-label">Quick actions</span>
+        <Link className="sidebar-action sidebar-action-primary" href="/create" data-testid="sidebar-action-create"><Plus size={15} /> Create post</Link>
+        <button className="sidebar-action sidebar-action-accent" type="button" onClick={() => requestClientAction('acs:generate-week-requested')} data-testid="sidebar-action-generate-week"><Sparkles size={15} /> Generate 7 posts</button>
+        <button className="sidebar-action" type="button" onClick={() => requestClientAction('acs:add-client-requested')} data-testid="sidebar-action-add-client"><Plus size={15} /> Add client</button>
+        <button className="sidebar-action" type="button" onClick={focusClientSwitcher} data-testid="sidebar-action-clients"><Store size={15} /> Clients</button>
+        <Link className="sidebar-action" href="/integrations" data-testid="sidebar-action-social-accounts"><Store size={15} /> Social accounts</Link>
+        <Link className="sidebar-action" href="/dashboard#workspace-activity" data-testid="sidebar-action-workspace-activity"><Activity size={15} /> Workspace activity</Link>
+        <button className="sidebar-action" type="button" onClick={openSupport} data-testid="sidebar-action-support"><CircleHelp size={15} /> Support</button>
+      </section>
       <div className="nav-bottom">
         <div className="nav-section-label">Account</div>
         <Link className="side-link profile-entry" href="/settings"><span className="profile-avatar">{initial}</span><span className="profile-copy"><strong>{profile?.businessName || 'Your business'}</strong><small>{profile?.email || profile?.phone || 'Business profile'}</small></span></Link>
@@ -549,20 +574,24 @@ function MobileWorkspaceBar({ initial, profile, planLabel, onSignOut, logoutPend
 }) {
   const [location] = useLocation();
   const [profileOpen, setProfileOpen] = useState(false);
+  const [clientsOpen, setClientsOpen] = useState(false);
+  const navigation = useWorkspaceNavigation(Boolean(profile?.isAdmin));
+  const serviceItems = navigation.filter(({ path }) => !['/dashboard', '/calendar', '/posts', '/create'].includes(path));
   const [installEvent, setInstallEvent] = useState<(Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> }) | null>(null);
   const { theme, setTheme } = useWorkspaceTheme();
-  const links = [
-    { label: 'Home', path: '/dashboard', icon: LayoutDashboard },
-    { label: 'Content', path: '/posts', icon: FileText },
-    { label: 'Generate', path: '/create', icon: Plus },
-    { label: 'Schedule', path: '/calendar', icon: CalendarDays },
-  ];
   useEffect(() => {
-    if (!profileOpen) return;
-    const close = (event: KeyboardEvent) => { if (event.key === 'Escape') setProfileOpen(false); };
+    if (!profileOpen && !clientsOpen) return;
+    const close = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') { setProfileOpen(false); setClientsOpen(false); }
+    };
     window.addEventListener('keydown', close);
     return () => window.removeEventListener('keydown', close);
-  }, [profileOpen]);
+  }, [clientsOpen, profileOpen]);
+  useEffect(() => {
+    const closeClientSheet = () => setClientsOpen(false);
+    window.addEventListener('acs:client-changed', closeClientSheet);
+    return () => window.removeEventListener('acs:client-changed', closeClientSheet);
+  }, []);
   useEffect(() => {
     const onInstallPrompt = (event: Event) => {
       event.preventDefault();
@@ -584,9 +613,19 @@ function MobileWorkspaceBar({ initial, profile, planLabel, onSignOut, logoutPend
   };
   return <>
     <nav className="mobile-bottom-bar" aria-label="Primary mobile navigation" data-testid="mobile-bottom-bar">
-      {links.map(({ label, path, icon: Icon }) => <Link key={path} href={path} className={`mobile-bar-link${location === path ? ' active' : ''}${path === '/create' ? ' mobile-generate' : ''}`} aria-current={location === path ? 'page' : undefined} data-testid={`mobile-nav-${label.toLowerCase()}`}><Icon size={path === '/create' ? 21 : 18} /><span>{label}</span></Link>)}
-      <button type="button" className={`mobile-bar-link${profileOpen ? ' active' : ''}`} onClick={() => setProfileOpen(true)} aria-haspopup="dialog" aria-expanded={profileOpen} data-testid="mobile-nav-profile"><span className="mobile-profile-avatar">{initial}<UserRound size={10} /></span><span>Profile</span></button>
+      <Link href="/dashboard" className={`mobile-bar-link${location === '/dashboard' ? ' active' : ''}`} aria-current={location === '/dashboard' ? 'page' : undefined} data-testid="mobile-nav-home"><LayoutDashboard size={18} /><span>Home</span></Link>
+      <Link href="/posts" className={`mobile-bar-link${['/posts', '/queue', '/approvals'].includes(location) ? ' active' : ''}`} aria-current={['/posts', '/queue', '/approvals'].includes(location) ? 'page' : undefined} data-testid="mobile-nav-content"><FileText size={18} /><span>Content</span></Link>
+      <Link href="/create" className={`mobile-bar-link mobile-generate${['/create', '/video-studio'].includes(location) ? ' active' : ''}`} aria-current={location === '/create' ? 'page' : undefined} data-testid="mobile-nav-generate"><Plus size={21} /><span>Generate</span></Link>
+      <Link href="/calendar" className={`mobile-bar-link${location === '/calendar' ? ' active' : ''}`} aria-current={location === '/calendar' ? 'page' : undefined} data-testid="mobile-nav-schedule"><CalendarDays size={18} /><span>Schedule</span></Link>
+      <button type="button" className={`mobile-bar-link${clientsOpen ? ' active' : ''}`} onClick={() => { setProfileOpen(false); setClientsOpen(true); }} aria-haspopup="dialog" aria-expanded={clientsOpen} data-testid="mobile-nav-clients"><Store size={18} /><span>Clients</span></button>
+      <button type="button" className={`mobile-bar-link${profileOpen ? ' active' : ''}`} onClick={() => { setClientsOpen(false); setProfileOpen(true); }} aria-haspopup="dialog" aria-expanded={profileOpen} data-testid="mobile-nav-profile"><span className="mobile-profile-avatar">{initial}<UserRound size={10} /></span><span>Profile</span></button>
     </nav>
+    {clientsOpen && <div className="mobile-sheet-backdrop" onClick={() => setClientsOpen(false)}>
+      <section className="mobile-profile-sheet mobile-clients-sheet" role="dialog" aria-modal="true" aria-labelledby="mobile-clients-title" onClick={(event) => event.stopPropagation()} data-testid="mobile-clients-sheet">
+        <div className="sheet-handle" /><div className="sheet-title-row"><div><span className="sheet-kicker">CLIENT WORKSPACES</span><h2 id="mobile-clients-title">Choose a client</h2></div><button type="button" autoFocus aria-label="Close client workspaces" onClick={() => setClientsOpen(false)} data-testid="close-clients-sheet"><X size={18} /></button></div>
+        <ClientSwitcher />
+      </section>
+    </div>}
     {profileOpen && <div className="mobile-sheet-backdrop" onClick={() => setProfileOpen(false)}>
       <section className="mobile-profile-sheet" role="dialog" aria-modal="true" aria-labelledby="mobile-profile-title" onClick={(event) => event.stopPropagation()} data-testid="mobile-profile-sheet">
         <div className="sheet-handle" /><div className="sheet-title-row"><div><span className="sheet-kicker">YOUR WORKSPACE</span><h2 id="mobile-profile-title">Profile & tools</h2></div><button type="button" autoFocus aria-label="Close profile panel" onClick={() => setProfileOpen(false)} data-testid="close-profile-sheet"><X size={18} /></button></div>
@@ -594,9 +633,10 @@ function MobileWorkspaceBar({ initial, profile, planLabel, onSignOut, logoutPend
         <div className="profile-menu-grid">{([
           ['Business Profile', '/settings', Store], ['Account Settings', '/settings', Settings2], ['Billing', '/billing', CreditCard], ['Connected Accounts', '/integrations', Unlink], ['Support', '/agent', CircleHelp], ['Notifications', '/settings', Bell], ['Add Client', '/dashboard', Plus],
         ] as [string, string, LucideIcon][]).map(([label, path, Icon]) => <Link key={label} href={path} onClick={(event) => { if (label === 'Support') { event.preventDefault(); document.querySelector<HTMLButtonElement>('.support-launcher')?.click(); } if (label === 'Notifications') { event.preventDefault(); document.querySelector<HTMLButtonElement>('.icon-topbar-button')?.click(); } if (label === 'Add Client') { event.preventDefault(); window.dispatchEvent(new Event('acs:add-client-requested')); } setProfileOpen(false); }} data-testid={`mobile-profile-${label.toLowerCase().replaceAll(' ', '-')}`}><Icon size={17} /><span>{label}</span><ChevronRight size={14} /></Link>)}{profile?.isAdmin && <Link href="/admin" onClick={() => setProfileOpen(false)} data-testid="mobile-profile-admin"><ShieldCheck size={17} /><span>Admin hub</span><ChevronRight size={14} /></Link>}</div>
-        <nav className="mobile-secondary-links" aria-label="More workspace pages">{([
-          ['Queue', '/queue', CalendarDays], ['Approvals', '/approvals', CheckCircle2], ['Analytics', '/analytics', BarChart3], ['Campaigns', '/campaigns', Megaphone], ['Video Studio', '/video-studio', Video], ['Agent', '/agent', CircleHelp],
-        ] as [string, string, LucideIcon][]).map(([label, path, Icon]) => <Link key={path} href={path} onClick={() => setProfileOpen(false)} data-testid={`mobile-shortcut-${label.toLowerCase().replaceAll(' ', '-')}`}><Icon size={14} />{label}</Link>)}</nav>
+        <nav className="mobile-secondary-links" aria-label="All workspace services">
+          {serviceItems.map(({ label, path, icon: Icon }) => <Link key={path} href={path} onClick={() => setProfileOpen(false)} data-testid={`mobile-service-${label.toLowerCase().replaceAll(' ', '-')}`}><Icon size={14} />{path === '/integrations' ? 'Social accounts' : label}</Link>)}
+          <Link href="/dashboard#workspace-activity" onClick={() => setProfileOpen(false)} data-testid="mobile-service-workspace-activity"><Activity size={14} />Workspace activity</Link>
+        </nav>
         <button type="button" className="sheet-theme-button" onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')} data-testid="mobile-theme-toggle">{theme === 'light' ? <Moon size={16} /> : <Sun size={16} />} Theme · {theme}</button>
         {installEvent && <button type="button" className="sheet-theme-button" onClick={() => { void installApp(); }} data-testid="button-install-app"><Plus size={16} /> Install Auto Content Studio</button>}
         <button type="button" className="profile-signout" onClick={onSignOut} disabled={logoutPending} data-testid="mobile-profile-sign-out"><LogOut size={15} /> {logoutPending ? 'Signing out…' : 'Sign Out'}</button>

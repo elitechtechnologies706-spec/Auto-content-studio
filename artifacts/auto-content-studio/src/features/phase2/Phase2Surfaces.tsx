@@ -373,6 +373,11 @@ export function Phase2Dashboard() {
   const activity = useGetDashboardActivity({ query: { queryKey: getGetDashboardActivityQueryKey(), enabled: !!clientId }, request: cookieRequest });
   const results = useGetPlatformResults({ clientId }, { query: { queryKey: getGetPlatformResultsQueryKey({ clientId }), enabled: !!clientId }, request: cookieRequest });
   const accounts = useListSocialAccounts({ query: { queryKey: getListSocialAccountsQueryKey(), enabled: !!clientId }, request: cookieRequest });
+  useEffect(() => {
+    if (window.location.hash !== '#workspace-activity' || scope.list.isLoading || scope.list.isError) return;
+    const timer = window.setTimeout(() => document.getElementById('workspace-activity')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 0);
+    return () => window.clearTimeout(timer);
+  }, [scope.list.isError, scope.list.isLoading, clientId]);
   if (scope.list.isLoading || scope.list.isError || (scope.list.isSuccess && !scope.clients.length)) {
     return <PageFrame title="Dashboard" intro="The pulse of your content workspace"><WorkspaceDataState scope={scope} /></PageFrame>;
   }
@@ -407,7 +412,7 @@ export function Phase2Dashboard() {
             ? <div className="p2-account-list">{accounts.data.slice(0, 4).map((account) => <AccountLine key={account.id} account={account} />)}</div>
             : <EmptyBlock title="No accounts connected" detail="Connect a social account before sending approved posts." link="/integrations" />}
         </section>
-        <section className="p2-panel"><div className="p2-section-head"><div><span className="p2-overline">LATEST ACTIVITY</span><h2>Workspace activity</h2></div><Activity size={16} /></div>
+        <section className="p2-panel" id="workspace-activity" tabIndex={-1}><div className="p2-section-head"><div><span className="p2-overline">LATEST ACTIVITY</span><h2>Workspace activity</h2></div><Activity size={16} /></div>
           {activity.isLoading ? <LoadingBlock /> : activity.isError ? <ErrorBlock text="Activity could not be loaded." retry={() => void activity.refetch()} /> : activity.data?.length
             ? <div className="p2-activity-list">{activity.data.slice(0, 5).map((item) => <div className="p2-activity" key={item.id}><span /><div><strong>{item.message}</strong><small>{formatDate(item.createdAt, true)}</small></div></div>)}</div>
             : <div className="p2-inline-empty">No recent activity to show.</div>}
