@@ -115,6 +115,7 @@ export function AdminHub() {
         <article><span>Demo-mode checkout value this month</span><strong>${((overview.data?.simulatedSalesUsdCents ?? 0) / 100).toFixed(2)}</strong><small>Simulated only · $0 real cash collected</small></article>
         <article><span>Checkouts this month</span><strong>{overview.data?.paymentsThisMonth ?? 0}</strong><small>Recorded in Demo Mode</small></article>
         <article><span>Subscriptions expiring in 7 days</span><strong>{overview.data?.expiringWithin7Days ?? 0}</strong><small>Lifetime accounts excluded</small></article>
+        <article><span>PLUS waitlist</span><strong>{overview.data?.plusWaitlistCount ?? 0}</strong><small>Businesses waiting for paid ads</small></article>
       </div>
       <div className="admin-recent-payments">
         <h3><CreditCard size={14} /> Recent demo checkouts</h3>

@@ -15,6 +15,7 @@ import {
   useGeneratePost, useGetDashboardContent, useGetDashboardSummary,
   useGetBillingSummary, useGetProfile, useHealthCheck,
   getListSocialAccountsQueryKey, useListCampaigns, useListSocialAccounts, useUpdatePost, useUpdatePostStatus, useUpdateProfile,
+  getGetPlusAccessQueryKey, useGetPlusAccess,
   getAdminWorkspaceId, setAdminWorkspaceId,
 } from '@workspace/api-client-react';
 import { Link, Route, Switch, useLocation, Router as WouterRouter } from 'wouter';
@@ -30,6 +31,7 @@ import { optimizeImageForUpload } from '@/lib/media-optimization';
 import { ErrorBoundary } from '@/components/error-boundary';
 const AdminHub = lazy(() => import('@/features/admin/AdminHub').then((module) => ({ default: module.AdminHub })));
 const BillingPage = lazy(() => import('@/features/billing/BillingPage').then((module) => ({ default: module.BillingPage })));
+const PaidAdsDashboard = lazy(() => import('@/features/ads/PaidAdsDashboard').then((module) => ({ default: module.PaidAdsDashboard })));
 import { ReferralAttribution } from '@/features/billing/ReferralAttribution';
 const CampaignsPage = lazy(() => import('@/features/campaigns/CampaignsPage').then((module) => ({ default: module.CampaignsPage })));
 const MediaLibraryPanel = lazy(() => import('@/features/media/MediaLibraryPanel').then((module) => ({ default: module.MediaLibraryPanel })));
@@ -40,6 +42,7 @@ const SupportWidget = lazy(() => import('@/features/support/SupportWidget').then
 const AgentDashboard = lazy(() => import('@/features/owner/OwnerFeatures').then((module) => ({ default: module.AgentDashboard })));
 const BusinessPhotosPanel = lazy(() => import('@/features/owner/OwnerFeatures').then((module) => ({ default: module.BusinessPhotosPanel })));
 import { AgentAttribution } from '@/features/owner/AgentAttribution';
+import { DashboardWelcome, LandingRoute, OnboardingRoute, PasswordRecoveryRoute, PublicInfoRoute } from '@/features/public/PublicRoutes';
 const ProductCatalog = lazy(() => import('@/features/products/ProductCatalog').then((module) => ({ default: module.ProductCatalog })));
 import fullLogo from '@/assets/logo-full-transparent.webp';
 import { Toaster } from '@/components/ui/toaster';
@@ -333,6 +336,9 @@ function AuthPage({ mode }: { mode: 'signup' | 'login' }) {
   const [formError, setFormError] = useState('');
   const [googlePending, setGooglePending] = useState(false);
   const loginMode = mode === 'login';
+  const nextPath = new URLSearchParams(window.location.search).get('next') === 'onboarding' || !loginMode
+    ? '/onboarding'
+    : '/dashboard';
   const authErrorCode = new URLSearchParams(window.location.search).get('authError');
   const authError = authErrorCode === 'google_not_configured'
     ? 'Google sign-in is not enabled in Supabase yet. You can use email and password for now.'
@@ -343,8 +349,8 @@ function AuthPage({ mode }: { mode: 'signup' | 'login' }) {
         : '';
 
   useEffect(() => {
-    if (session.data?.user) setLocation('/dashboard');
-  }, [session.data, setLocation]);
+    if (session.data?.user) setLocation(nextPath);
+  }, [session.data, nextPath, setLocation]);
 
   const onGoogleSignIn = async () => {
     setFormError('');
@@ -353,7 +359,7 @@ function AuthPage({ mode }: { mode: 'signup' | 'login' }) {
       setRememberMePreference(loginMode && rememberMe);
       const { error } = await requireSupabase().auth.signInWithOAuth({
         provider: 'google',
-        options: { redirectTo: `${window.location.origin}/auth/google/callback` },
+        options: { redirectTo: `${window.location.origin}/auth/google/callback${loginMode ? '' : '?next=onboarding'}` },
       });
       if (error) throw error;
     } catch (error) {
@@ -406,13 +412,11 @@ function AuthRequired() {
 }
 
 function RootRedirect() {
-  const session = useAuthSession();
-  const [, setLocation] = useLocation();
-  useEffect(() => {
-    if (session.isLoading) return;
-    setLocation(session.data?.user ? '/dashboard' : '/login');
-  }, [session.data, session.isLoading, setLocation]);
-  return <LoadingScreen />;
+  return <LandingRoute />;
+}
+
+function DashboardRoute() {
+  return <Workspace><DashboardWelcome /><Phase2Dashboard /></Workspace>;
 }
 
 function AppNavigation({ profile }: { profile?: { businessName?: string | null; phone?: string | null; email?: string | null; isAdmin?: boolean; isLifetimeMember?: boolean } }) {
@@ -671,6 +675,7 @@ function DashboardContent() {
   const activity = useGetDashboardActivity({ query: { queryKey: getGetDashboardActivityQueryKey(), enabled: !!session.data?.user, retry: false }, request: cookieRequest });
   const content = useGetDashboardContent(undefined, { query: { queryKey: getGetDashboardContentQueryKey(), enabled: !!session.data?.user, retry: false, refetchInterval: 30000 }, request: cookieRequest });
   const profile = useGetProfile({ query: { queryKey: getGetProfileQueryKey(), enabled: !!session.data?.user, retry: false }, request: cookieRequest });
+  const plusAccess = useGetPlusAccess({ query: { queryKey: getGetPlusAccessQueryKey(), enabled: !!session.data?.user, retry: false }, request: cookieRequest });
   const [, setLocation] = useLocation();
   const first = profile.data?.businessName?.trim().split(/\s+/)[0];
   const cards: { label: string; number: number | undefined; detail: string; icon: LucideIcon }[] = [
@@ -683,6 +688,11 @@ function DashboardContent() {
   return <Workspace>
     <div className="page-heading"><div><h1>Your workspace</h1><p>A little progress, one post at a time.</p></div><div className="date-stamp"><CalendarDays size={13} />{new Date().toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</div></div>
     {profile.data?.isLifetimeMember && <div className="lifetime-member-badge" data-testid="badge-lifetime-member"><ShieldCheck size={13} /> Lifetime member</div>}
+    {plusAccess.data && !plusAccess.data.isPlus && <section className="plus-usage-banner" aria-label="Free plan usage" data-testid="banner-plus-usage">
+      <div><strong>Free plan usage</strong><span>{plusAccess.data.postsThisMonth} / 10 posts this month · {plusAccess.data.connectedAccounts} / 3 connected accounts</span></div>
+      <div className="plus-usage-meter" aria-hidden="true"><i style={{ width: `${Math.min(100, Math.max(0, plusAccess.data.postsThisMonth / 10 * 100))}%` }} /></div>
+      <Link href="/ads">Upgrade to PLUS to run ads</Link>
+    </section>}
     {summary.isError && <div className="error-state" role="alert"><span>{errorMessage(summary.error, 'We couldn’t load your dashboard summary.')}</span><button onClick={() => summary.refetch()} data-testid="button-retry-summary">Try again</button></div>}
     {profile.isError && <div className="error-state" role="alert" style={{ marginBottom: 14 }}><span>{errorMessage(profile.error, 'We couldn’t load your business profile.')}</span><button onClick={() => profile.refetch()} data-testid="button-retry-dashboard-profile">Try again</button></div>}
     <section className="welcome-panel"><div className="welcome-content"><span className="eyebrow"><i className="eyebrow-dot" /> A good day to show up</span><h2>{first ? `Good to see you, ${first}.` : 'Welcome to your workspace.'}</h2><p>Your business is the story. We’re here to help you share it.</p></div></section>
@@ -1173,6 +1183,15 @@ function CreatePostContent() {
   const [hashtagsDraft, setHashtagsDraft] = useState('');
   const [ctaDraft, setCtaDraft] = useState('');
   const [selectedPlatforms, setSelectedPlatforms] = useState<SocialPlatform[]>([]);
+  const [scheduleDateTime, setScheduleDateTime] = useState(() => {
+    const dateFromCalendar = new URLSearchParams(window.location.search).get('date');
+    const initialDay = dateFromCalendar && /^\d{4}-\d{2}-\d{2}$/.test(dateFromCalendar)
+      ? dateFromCalendar
+      : new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Kampala', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+    return `${initialDay}T09:00`;
+  });
+  const [directActionPending, setDirectActionPending] = useState(false);
+  const [directActionMessage, setDirectActionMessage] = useState('');
   const initializedProfileId = useRef<string | null>(null);
 
   useEffect(() => {
@@ -1416,6 +1435,74 @@ function CreatePostContent() {
       onError: (reason) => setError(errorMessage(reason, 'The post could not be scheduled.')),
     });
   };
+  const scheduleAtChosenTime = async () => {
+    if (!post) return;
+    setError('');
+    setDirectActionMessage('');
+    if (selectedPlatforms.length === 0) {
+      setError('Select at least one platform before scheduling.');
+      return;
+    }
+    if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(scheduleDateTime)) {
+      setError('Choose a valid Kampala date and time.');
+      return;
+    }
+    const scheduledAt = new Date(`${scheduleDateTime}:00+03:00`);
+    if (!Number.isFinite(scheduledAt.getTime()) || scheduledAt <= new Date()) {
+      setError('Choose a future Kampala date and time.');
+      return;
+    }
+    setDirectActionPending(true);
+    try {
+      const response = await fetch(`/api/posts/${encodeURIComponent(post.id)}/schedule`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ scheduledAt: scheduledAt.toISOString(), platforms: selectedPlatforms, socialAccountIds: selectedSocialAccountIds }),
+      });
+      const result = await response.json() as PostItem & { error?: string };
+      if (!response.ok) throw new Error(result.error || 'The post could not be scheduled.');
+      setPost(result);
+      setDirectActionMessage(`Scheduled for ${new Intl.DateTimeFormat('en-UG', { timeZone: 'Africa/Kampala', dateStyle: 'medium', timeStyle: 'short' }).format(new Date(result.scheduledAt || scheduledAt))} EAT.`);
+      invalidate();
+    } catch (cause) {
+      setError(errorMessage(cause, 'The post could not be scheduled.'));
+    } finally {
+      setDirectActionPending(false);
+    }
+  };
+  const publishPostNow = async () => {
+    if (!post) return;
+    if (selectedPlatforms.length === 0) {
+      setError('Select at least one platform before publishing.');
+      return;
+    }
+    if (!window.confirm('Publish this post to the selected platforms now?')) return;
+    setError('');
+    setDirectActionMessage('');
+    setDirectActionPending(true);
+    try {
+      if (post.status === 'DRAFT' || post.status === 'AWAITING_APPROVAL') {
+        await updateStatus.mutateAsync({
+          id: post.id,
+          data: { status: 'APPROVED', platforms: selectedPlatforms, socialAccountIds: selectedSocialAccountIds },
+        });
+      }
+      const response = await fetch(`/api/posts/${encodeURIComponent(post.id)}/publish-now`, {
+        method: 'POST',
+        credentials: 'include',
+      });
+      const result = await response.json() as PostItem & { error?: string };
+      if (!response.ok) throw new Error(result.error || 'The post could not be published.');
+      setPost(result);
+      setDirectActionMessage(result.status === 'PUBLISHED' ? 'Publishing completed.' : result.status === 'FAILED' ? 'Publishing failed. Check the post status and connected accounts.' : 'Publishing has started.');
+      invalidate();
+    } catch (cause) {
+      setError(errorMessage(cause, 'The post could not be published.'));
+    } finally {
+      setDirectActionPending(false);
+    }
+  };
   const toggleSelectedSocialAccount = (id: string) => {
     setSelectedSocialAccountIds((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
   };
@@ -1567,6 +1654,7 @@ function CreatePostContent() {
             <div className="setting-field full"><label htmlFor="preview-caption">Caption</label><textarea className="field" id="preview-caption" value={captionDraft} onChange={(event) => setCaptionDraft(event.target.value)} rows={5} maxLength={2200} style={{ height: 'auto', minHeight: 105, padding: 12, lineHeight: 1.5 }} /></div>
             <div className="setting-field full"><label htmlFor="preview-hashtags">Hashtags · 8–12</label><textarea className="field" id="preview-hashtags" value={hashtagsDraft} onChange={(event) => setHashtagsDraft(event.target.value)} rows={2} style={{ height: 'auto', minHeight: 56, padding: 12, lineHeight: 1.5 }} /></div>
             <div className="setting-field full"><label htmlFor="preview-cta">Call to action</label><input className="field" id="preview-cta" value={ctaDraft} onChange={(event) => setCtaDraft(event.target.value)} maxLength={250} /></div>
+             {canReview && <div className="setting-field full"><label htmlFor="preview-schedule-date">Schedule date and time · Africa/Kampala (EAT)</label><input className="field" id="preview-schedule-date" type="datetime-local" value={scheduleDateTime} onChange={(event) => setScheduleDateTime(event.target.value)} /><span className="setting-help">Times are interpreted as Kampala time (UTC+3).</span></div>}
           </div>
            {post.aiAnalysis && !post.aiAnalysis.startsWith('Vision failed:') && <div className="setting-help" style={{ marginTop: 8 }}><strong>Media description:</strong> {post.aiAnalysis}</div>}
            {Array.isArray(post.qualityReport.notes) && post.qualityReport.notes.length > 0 && <div className="setting-help">{post.qualityReport.notes.filter((note): note is string => typeof note === 'string').join(' · ')}</div>}
@@ -1575,8 +1663,11 @@ function CreatePostContent() {
           <div className="settings-actions" style={{ flexWrap: 'wrap' }}>
             <button className="btn btn-secondary" type="button" disabled={!canReview || updatePost.isPending || previewTags.length < 8 || previewTags.length > 12 || !captionDraft.trim() || !ctaDraft.trim()} onClick={savePreview} data-testid="button-save-preview">Save edits <Check size={13} /></button>
             <button className="btn btn-primary" type="button" disabled={!canReview || updateStatus.isPending || updatePost.isPending || profile.isLoading || socialAccounts.isLoading || post.qualityStatus === 'BLOCKED'} onClick={() => changePostStatus('APPROVED')} data-testid="button-approve-preview">Approve <Check size={13} /></button>
+             {canReview && <button className="btn btn-secondary" type="button" disabled={directActionPending || updatePost.isPending || post.qualityStatus === 'BLOCKED'} onClick={() => void scheduleAtChosenTime()} data-testid="button-schedule-preview">{directActionPending ? 'Saving…' : 'Schedule'}</button>}
+             {canReview && <button className="btn btn-secondary" type="button" disabled={directActionPending || post.qualityStatus === 'BLOCKED'} onClick={() => void publishPostNow()} data-testid="button-publish-now-preview">{directActionPending ? 'Publishing…' : 'Post Now'}</button>}
             <button className="btn btn-quiet" type="button" disabled={!canReview || updateStatus.isPending} onClick={() => changePostStatus('REJECTED')} data-testid="button-reject-preview">Reject</button>
           </div>
+           {directActionMessage && <p className="save-message" role="status">{directActionMessage}</p>}
           <Link className="text-link" href="/dashboard">Review on dashboard <ArrowRight size={13} /></Link>
         </article>}
       </aside>
@@ -1615,11 +1706,18 @@ function AppRouter() {
   const [location] = useLocation();
   return <><ReferralAttribution /><AgentAttribution /><ErrorBoundary resetKey={location}><Suspense fallback={<div className="route-loading" role="status" aria-live="polite">Loading…</div>}><Switch>
     <Route path="/" component={RootRedirect} />
-    <Route path="/welcome" component={Landing} />
+    <Route path="/welcome" component={RootRedirect} />
+    <Route path="/onboarding" component={OnboardingRoute} />
+    <Route path="/privacy"><PublicInfoRoute kind="privacy" /></Route>
+    <Route path="/terms"><PublicInfoRoute kind="terms" /></Route>
+    <Route path="/pricing"><PublicInfoRoute kind="pricing" /></Route>
+    <Route path="/blog"><PublicInfoRoute kind="blog" /></Route>
     <Route path="/signup"><AuthPage mode="signup" /></Route>
     <Route path="/login"><AuthPage mode="login" /></Route>
+    <Route path="/auth/forgot-password" component={PasswordRecoveryRoute} />
+    <Route path="/auth/reset-password" component={PasswordRecoveryRoute} />
     <Route path="/auth/google/callback"><GoogleOAuthCallback /></Route>
-    <Route path="/dashboard"><Workspace><Phase2Dashboard /></Workspace></Route>
+    <Route path="/dashboard" component={DashboardRoute} />
     <Route path="/calendar"><Workspace><Phase2Calendar /></Workspace></Route>
     <Route path="/posts"><Workspace><Phase2Posts /></Workspace></Route>
     <Route path="/queue"><Workspace><Phase2Posts mode="queue" /></Workspace></Route>
@@ -1627,6 +1725,7 @@ function AppRouter() {
     <Route path="/analytics"><Workspace><Phase2Analytics /></Workspace></Route>
     <Route path="/integrations"><Workspace><Phase2Integrations /></Workspace></Route>
     <Route path="/campaigns"><Workspace><CampaignsPage /></Workspace></Route>
+    <Route path="/ads"><Workspace><PaidAdsDashboard /></Workspace></Route>
     <Route path="/admin"><Workspace><AdminHub /></Workspace></Route>
     <Route path="/agent"><Workspace><AgentDashboard /></Workspace></Route>
     <Route path="/billing"><Workspace><BillingPage /></Workspace></Route>

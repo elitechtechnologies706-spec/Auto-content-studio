@@ -50,21 +50,21 @@ export function EmailPasswordForm({
           await client.auth.signInWithPassword(credentials);
         if (error) throw error;
         queryClient.setQueryData(AUTH_SESSION_QUERY_KEY, data.session);
-        setLocation("/dashboard");
+        setLocation(new URLSearchParams(window.location.search).get("next") === "onboarding" ? "/onboarding" : "/dashboard");
         return;
       }
 
       const { data, error } = await client.auth.signUp({
         ...credentials,
         options: {
-          emailRedirectTo: `${window.location.origin}/login`,
+          emailRedirectTo: `${window.location.origin}/login?next=onboarding`,
         },
       });
       if (error) throw error;
 
       if (data.session) {
         queryClient.setQueryData(AUTH_SESSION_QUERY_KEY, data.session);
-        setLocation("/dashboard");
+        setLocation("/onboarding");
         return;
       }
 
@@ -178,6 +178,11 @@ export function EmailPasswordForm({
               : "Create account"}
           <ArrowRight size={14} />
         </button>
+        {loginMode && (
+          <a className="forgot-password-link" href="/auth/forgot-password">
+            Forgot password?
+          </a>
+        )}
       </form>
     </>
   );

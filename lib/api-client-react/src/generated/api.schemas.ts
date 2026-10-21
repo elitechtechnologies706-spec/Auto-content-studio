@@ -112,6 +112,54 @@ export interface GoogleAuthCompleteBody {
   code: string;
 }
 
+export interface GoogleFlowStartInput {
+  /** @maxLength 254 */
+  email: string;
+}
+
+export interface GoogleFlowStartResult {
+  authorizationUrl: string;
+}
+
+export type FlowPromptGenerateInputStyle = typeof FlowPromptGenerateInputStyle[keyof typeof FlowPromptGenerateInputStyle];
+
+
+export const FlowPromptGenerateInputStyle = {
+  cinematic: 'cinematic',
+  anime: 'anime',
+  realistic: 'realistic',
+  comedy: 'comedy',
+  product_ad: 'product_ad',
+} as const;
+
+export interface FlowPromptGenerateInput {
+  /**
+     * @minLength 4
+     * @maxLength 1000
+     */
+  originalPrompt: string;
+  style: FlowPromptGenerateInputStyle;
+}
+
+export type FlowPromptStyle = typeof FlowPromptStyle[keyof typeof FlowPromptStyle];
+
+
+export const FlowPromptStyle = {
+  cinematic: 'cinematic',
+  anime: 'anime',
+  realistic: 'realistic',
+  comedy: 'comedy',
+  product_ad: 'product_ad',
+} as const;
+
+export interface FlowPrompt {
+  id: string;
+  originalPrompt: string;
+  enhancedPrompt: string;
+  style: FlowPromptStyle;
+  createdAt: string;
+}
+
 export type SocialPlatform = typeof SocialPlatform[keyof typeof SocialPlatform];
 
 
@@ -135,6 +183,9 @@ export interface UserProfile {
   whatsappNumber?: string | null;
   /** @nullable */
   businessName?: string | null;
+  /** @nullable */
+  googleFlowEmail: string | null;
+  googleFlowConnected: boolean;
   /** @nullable */
   brandVoice: string | null;
   /** @nullable */
@@ -177,6 +228,23 @@ export interface UserProfileUpdate {
   platforms?: SocialPlatform[];
   defaultSocialAccountIds?: string[];
   timezone?: string;
+}
+
+export interface OnboardingProfileInput {
+  /**
+     * @minLength 2
+     * @maxLength 120
+     */
+  businessName: string;
+  /**
+     * @minLength 2
+     * @maxLength 120
+     */
+  niche: string;
+}
+
+export interface OnboardingProfileResult {
+  saved: boolean;
 }
 
 export interface ProfileSaveResult {
@@ -773,7 +841,210 @@ export interface AdminOverview {
   paymentsThisMonth: number;
   expiringWithin7Days: number;
   billingSchemaReady: boolean;
+  plusWaitlistCount: number;
   recentPayments: AdminRecentPayment[];
+}
+
+export interface PlusAccess {
+  isPlus: boolean;
+  stripeConnected: boolean;
+  /** @nullable */
+  waitlistStatus: string | null;
+  postsThisMonth: number;
+  /** @nullable */
+  monthlyPostLimit: number | null;
+  connectedAccounts: number;
+  /** @nullable */
+  accountLimit: number | null;
+  watermarkEnabled: boolean;
+  /** @nullable */
+  googleFlowEmail: string | null;
+}
+
+export type PlusWaitlistResultPlan = typeof PlusWaitlistResultPlan[keyof typeof PlusWaitlistResultPlan];
+
+
+export const PlusWaitlistResultPlan = {
+  plus: 'plus',
+} as const;
+
+export type PlusWaitlistResultStatus = typeof PlusWaitlistResultStatus[keyof typeof PlusWaitlistResultStatus];
+
+
+export const PlusWaitlistResultStatus = {
+  waiting: 'waiting',
+} as const;
+
+export interface PlusWaitlistResult {
+  joined: boolean;
+  plan: PlusWaitlistResultPlan;
+  status: PlusWaitlistResultStatus;
+}
+
+export type PaidCampaignPlatform = typeof PaidCampaignPlatform[keyof typeof PaidCampaignPlatform];
+
+
+export const PaidCampaignPlatform = {
+  google: 'google',
+  meta: 'meta',
+  tiktok: 'tiktok',
+} as const;
+
+export type PaidCampaignCreative = { [key: string]: unknown };
+
+export type PaidCampaignStatus = typeof PaidCampaignStatus[keyof typeof PaidCampaignStatus];
+
+
+export const PaidCampaignStatus = {
+  draft: 'draft',
+  active: 'active',
+  paused: 'paused',
+} as const;
+
+export interface PaidCampaign {
+  id: string;
+  campaignName: string;
+  platform: PaidCampaignPlatform;
+  objective: string;
+  dailyBudgetCents: number;
+  location: string;
+  targetAudience: string;
+  creative: PaidCampaignCreative;
+  status: PaidCampaignStatus;
+  clicks: number;
+  spendCents: number;
+  /** @nullable */
+  mediaAssetId: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type PaidCampaignInputPlatform = typeof PaidCampaignInputPlatform[keyof typeof PaidCampaignInputPlatform];
+
+
+export const PaidCampaignInputPlatform = {
+  google: 'google',
+  meta: 'meta',
+  tiktok: 'tiktok',
+} as const;
+
+export type PaidCampaignInputCreative = { [key: string]: unknown };
+
+export interface PaidCampaignInput {
+  /**
+     * @minLength 2
+     * @maxLength 120
+     */
+  campaignName: string;
+  platform: PaidCampaignInputPlatform;
+  /**
+     * @minLength 2
+     * @maxLength 60
+     */
+  objective: string;
+  /**
+     * @minimum 100
+     * @maximum 100000000
+     */
+  dailyBudgetCents: number;
+  /** @maxLength 120 */
+  location: string;
+  /** @maxLength 500 */
+  targetAudience: string;
+  creative: PaidCampaignInputCreative;
+  /** @nullable */
+  mediaAssetId?: string | null;
+}
+
+export type PaidCreativeInputPlatform = typeof PaidCreativeInputPlatform[keyof typeof PaidCreativeInputPlatform];
+
+
+export const PaidCreativeInputPlatform = {
+  google: 'google',
+  meta: 'meta',
+  tiktok: 'tiktok',
+} as const;
+
+export type PaidCreativeInputMode = typeof PaidCreativeInputMode[keyof typeof PaidCreativeInputMode];
+
+
+export const PaidCreativeInputMode = {
+  creative: 'creative',
+  image_to_ad: 'image_to_ad',
+} as const;
+
+export interface PaidCreativeInput {
+  platform: PaidCreativeInputPlatform;
+  /**
+     * @minLength 2
+     * @maxLength 60
+     */
+  objective: string;
+  /**
+     * @minimum 100
+     * @maximum 100000000
+     */
+  dailyBudgetCents: number;
+  /** @maxLength 120 */
+  location: string;
+  /** @maxLength 500 */
+  targetAudience: string;
+  /** @nullable */
+  mediaAssetId?: string | null;
+  mode: PaidCreativeInputMode;
+}
+
+export type PaidCreativeResultCreative = { [key: string]: unknown };
+
+export interface PaidCreativeResult {
+  configured: boolean;
+  creative: PaidCreativeResultCreative;
+  /** @nullable */
+  imageAnalysis: string | null;
+  /** @nullable */
+  estimatedReach: number | null;
+  /** @nullable */
+  estimateNote: string | null;
+}
+
+export type BoostScheduledPostInputPlatform = typeof BoostScheduledPostInputPlatform[keyof typeof BoostScheduledPostInputPlatform];
+
+
+export const BoostScheduledPostInputPlatform = {
+  meta: 'meta',
+} as const;
+
+export interface BoostScheduledPostInput {
+  postId: string;
+  platform: BoostScheduledPostInputPlatform;
+  /**
+     * @minimum 100
+     * @maximum 100000000
+     */
+  dailyBudgetCents: number;
+}
+
+export type PaidCampaignUpdateStatus = typeof PaidCampaignUpdateStatus[keyof typeof PaidCampaignUpdateStatus];
+
+
+export const PaidCampaignUpdateStatus = {
+  draft: 'draft',
+  active: 'active',
+  paused: 'paused',
+} as const;
+
+export interface PaidCampaignUpdate {
+  status?: PaidCampaignUpdateStatus;
+  /**
+     * @minimum 0
+     * @maximum 1000000000
+     */
+  clicks?: number;
+  /**
+     * @minimum 0
+     * @maximum 100000000000
+     */
+  spendCents?: number;
 }
 
 export interface AdminActivityItem {
@@ -1116,6 +1387,14 @@ export interface QueuedPost {
 }
 
 export type SavedQueue = QueuedPost[];
+
+export type ListFlowPrompts200 = {
+  prompts: FlowPrompt[];
+};
+
+export type GenerateFlowPrompts200 = {
+  prompts: FlowPrompt[];
+};
 
 export type GetDashboardSummaryParams = {
 clientId?: string;

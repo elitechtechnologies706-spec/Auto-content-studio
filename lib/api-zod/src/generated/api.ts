@@ -57,6 +57,8 @@ export const VerifyPhoneOtpResponse = zod.object({
   "email": zod.string().nullable(),
   "whatsappNumber": zod.string().nullish(),
   "businessName": zod.string().nullish(),
+  "googleFlowEmail": zod.string().nullable(),
+  "googleFlowConnected": zod.boolean(),
   "brandVoice": zod.string().nullable(),
   "location": zod.string().nullish(),
   "website1": zod.string().nullable(),
@@ -116,6 +118,8 @@ export const SignInWithEmailResponse = zod.object({
   "email": zod.string().nullable(),
   "whatsappNumber": zod.string().nullish(),
   "businessName": zod.string().nullish(),
+  "googleFlowEmail": zod.string().nullable(),
+  "googleFlowConnected": zod.boolean(),
   "brandVoice": zod.string().nullable(),
   "location": zod.string().nullish(),
   "website1": zod.string().nullable(),
@@ -156,6 +160,8 @@ export const CompleteGoogleSignInResponse = zod.object({
   "email": zod.string().nullable(),
   "whatsappNumber": zod.string().nullish(),
   "businessName": zod.string().nullish(),
+  "googleFlowEmail": zod.string().nullable(),
+  "googleFlowConnected": zod.boolean(),
   "brandVoice": zod.string().nullable(),
   "location": zod.string().nullish(),
   "website1": zod.string().nullable(),
@@ -171,6 +177,66 @@ export const CompleteGoogleSignInResponse = zod.object({
 
 
 /**
+ * @summary Begin a separate Google identity connection for Google Flow
+ */
+export const startGoogleFlowConnectionBodyEmailMax = 254;
+
+
+
+export const StartGoogleFlowConnectionBody = zod.object({
+  "email": zod.string().email().max(startGoogleFlowConnectionBodyEmailMax)
+})
+
+export const StartGoogleFlowConnectionResponse = zod.object({
+  "authorizationUrl": zod.string().url()
+})
+
+
+/**
+ * @summary Complete Google Flow identity OAuth and return to the Flow page
+ */
+export const CompleteGoogleFlowConnectionResponse = zod.void()
+
+
+/**
+ * @summary List the current user's saved Flow prompts
+ */
+export const ListFlowPromptsResponse = zod.object({
+  "prompts": zod.array(zod.object({
+  "id": zod.string().uuid(),
+  "originalPrompt": zod.string(),
+  "enhancedPrompt": zod.string(),
+  "style": zod.enum(['cinematic', 'anime', 'realistic', 'comedy', 'product_ad']),
+  "createdAt": zod.coerce.date()
+}))
+})
+
+
+/**
+ * @summary Generate and save three Flow-optimized prompts using free AI providers
+ */
+export const generateFlowPromptsBodyOriginalPromptMin = 4;
+export const generateFlowPromptsBodyOriginalPromptMax = 1000;
+
+
+
+export const GenerateFlowPromptsBody = zod.object({
+  "originalPrompt": zod.string().min(generateFlowPromptsBodyOriginalPromptMin).max(generateFlowPromptsBodyOriginalPromptMax),
+  "style": zod.enum(['cinematic', 'anime', 'realistic', 'comedy', 'product_ad'])
+})
+
+export const GenerateFlowPromptsResponse = zod.object({
+  "prompts": zod.array(zod.object({
+  "id": zod.string().uuid(),
+  "originalPrompt": zod.string(),
+  "enhancedPrompt": zod.string(),
+  "style": zod.enum(['cinematic', 'anime', 'realistic', 'comedy', 'product_ad']),
+  "createdAt": zod.coerce.date()
+}))
+})
+
+
+/**
  * @summary Read the current cookie-backed session
  */
 export const GetAuthSessionResponse = zod.object({
@@ -182,6 +248,8 @@ export const GetAuthSessionResponse = zod.object({
   "email": zod.string().nullable(),
   "whatsappNumber": zod.string().nullish(),
   "businessName": zod.string().nullish(),
+  "googleFlowEmail": zod.string().nullable(),
+  "googleFlowConnected": zod.boolean(),
   "brandVoice": zod.string().nullable(),
   "location": zod.string().nullish(),
   "website1": zod.string().nullable(),
@@ -215,6 +283,8 @@ export const GetProfileResponse = zod.object({
   "email": zod.string().nullable(),
   "whatsappNumber": zod.string().nullish(),
   "businessName": zod.string().nullish(),
+  "googleFlowEmail": zod.string().nullable(),
+  "googleFlowConnected": zod.boolean(),
   "brandVoice": zod.string().nullable(),
   "location": zod.string().nullish(),
   "website1": zod.string().nullable(),
@@ -225,6 +295,27 @@ export const GetProfileResponse = zod.object({
   "defaultSocialAccountIds": zod.array(zod.string().uuid()),
   "timezone": zod.string(),
   "createdAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Save the authenticated user's initial business name and niche
+ */
+export const saveOnboardingProfileBodyBusinessNameMin = 2;
+export const saveOnboardingProfileBodyBusinessNameMax = 120;
+
+export const saveOnboardingProfileBodyNicheMin = 2;
+export const saveOnboardingProfileBodyNicheMax = 120;
+
+
+
+export const SaveOnboardingProfileBody = zod.object({
+  "businessName": zod.string().min(saveOnboardingProfileBodyBusinessNameMin).max(saveOnboardingProfileBodyBusinessNameMax),
+  "niche": zod.string().min(saveOnboardingProfileBodyNicheMin).max(saveOnboardingProfileBodyNicheMax)
+})
+
+export const SaveOnboardingProfileResponse = zod.object({
+  "saved": zod.boolean()
 })
 
 
@@ -253,6 +344,8 @@ export const UpdateProfileResponse = zod.object({
   "email": zod.string().nullable(),
   "whatsappNumber": zod.string().nullish(),
   "businessName": zod.string().nullish(),
+  "googleFlowEmail": zod.string().nullable(),
+  "googleFlowConnected": zod.boolean(),
   "brandVoice": zod.string().nullable(),
   "location": zod.string().nullish(),
   "website1": zod.string().nullable(),
@@ -773,6 +866,7 @@ export const GetAdminOverviewResponse = zod.object({
   "paymentsThisMonth": zod.number().int(),
   "expiringWithin7Days": zod.number().int(),
   "billingSchemaReady": zod.boolean(),
+  "plusWaitlistCount": zod.number().int(),
   "recentPayments": zod.array(zod.object({
   "id": zod.string().uuid(),
   "businessName": zod.string().nullable(),
@@ -782,6 +876,206 @@ export const GetAdminOverviewResponse = zod.object({
   "status": zod.string(),
   "createdAt": zod.coerce.date()
 }))
+})
+
+
+/**
+ * @summary Get Plus entitlement and free-plan usage for the current user
+ */
+export const GetPlusAccessResponse = zod.object({
+  "isPlus": zod.boolean(),
+  "stripeConnected": zod.boolean(),
+  "waitlistStatus": zod.string().nullable(),
+  "postsThisMonth": zod.number().int(),
+  "monthlyPostLimit": zod.number().int().nullable(),
+  "connectedAccounts": zod.number().int(),
+  "accountLimit": zod.number().int().nullable(),
+  "watermarkEnabled": zod.boolean(),
+  "googleFlowEmail": zod.string().nullable()
+})
+
+
+/**
+ * @summary Join the Plus waitlist while checkout is unavailable
+ */
+export const JoinPlusWaitlistResponse = zod.object({
+  "joined": zod.boolean(),
+  "plan": zod.enum(['plus']),
+  "status": zod.enum(['waiting'])
+})
+
+
+/**
+ * @summary List the current user's saved Plus ad campaigns
+ */
+export const ListPaidCampaignsResponseItem = zod.object({
+  "id": zod.string().uuid(),
+  "campaignName": zod.string(),
+  "platform": zod.enum(['google', 'meta', 'tiktok']),
+  "objective": zod.string(),
+  "dailyBudgetCents": zod.number().int(),
+  "location": zod.string(),
+  "targetAudience": zod.string(),
+  "creative": zod.record(zod.string(), zod.unknown()),
+  "status": zod.enum(['draft', 'active', 'paused']),
+  "clicks": zod.number().int(),
+  "spendCents": zod.number().int(),
+  "mediaAssetId": zod.string().uuid().nullable(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})
+export const ListPaidCampaignsResponse = zod.array(ListPaidCampaignsResponseItem)
+
+
+/**
+ * @summary Save an AI ad draft as a campaign
+ */
+export const createPaidCampaignBodyCampaignNameMin = 2;
+export const createPaidCampaignBodyCampaignNameMax = 120;
+
+export const createPaidCampaignBodyObjectiveMin = 2;
+export const createPaidCampaignBodyObjectiveMax = 60;
+
+export const createPaidCampaignBodyDailyBudgetCentsMin = 100;
+export const createPaidCampaignBodyDailyBudgetCentsMax = 100000000;
+
+export const createPaidCampaignBodyLocationMax = 120;
+
+export const createPaidCampaignBodyTargetAudienceMax = 500;
+
+
+
+export const CreatePaidCampaignBody = zod.object({
+  "campaignName": zod.string().min(createPaidCampaignBodyCampaignNameMin).max(createPaidCampaignBodyCampaignNameMax),
+  "platform": zod.enum(['google', 'meta', 'tiktok']),
+  "objective": zod.string().min(createPaidCampaignBodyObjectiveMin).max(createPaidCampaignBodyObjectiveMax),
+  "dailyBudgetCents": zod.number().int().min(createPaidCampaignBodyDailyBudgetCentsMin).max(createPaidCampaignBodyDailyBudgetCentsMax),
+  "location": zod.string().max(createPaidCampaignBodyLocationMax),
+  "targetAudience": zod.string().max(createPaidCampaignBodyTargetAudienceMax),
+  "creative": zod.record(zod.string(), zod.unknown()),
+  "mediaAssetId": zod.string().uuid().nullish()
+})
+
+export const CreatePaidCampaignResponse = zod.object({
+  "id": zod.string().uuid(),
+  "campaignName": zod.string(),
+  "platform": zod.enum(['google', 'meta', 'tiktok']),
+  "objective": zod.string(),
+  "dailyBudgetCents": zod.number().int(),
+  "location": zod.string(),
+  "targetAudience": zod.string(),
+  "creative": zod.record(zod.string(), zod.unknown()),
+  "status": zod.enum(['draft', 'active', 'paused']),
+  "clicks": zod.number().int(),
+  "spendCents": zod.number().int(),
+  "mediaAssetId": zod.string().uuid().nullable(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Generate a platform-specific ad creative with free AI providers
+ */
+export const generatePaidCreativeBodyObjectiveMin = 2;
+export const generatePaidCreativeBodyObjectiveMax = 60;
+
+export const generatePaidCreativeBodyDailyBudgetCentsMin = 100;
+export const generatePaidCreativeBodyDailyBudgetCentsMax = 100000000;
+
+export const generatePaidCreativeBodyLocationMax = 120;
+
+export const generatePaidCreativeBodyTargetAudienceMax = 500;
+
+
+
+export const GeneratePaidCreativeBody = zod.object({
+  "platform": zod.enum(['google', 'meta', 'tiktok']),
+  "objective": zod.string().min(generatePaidCreativeBodyObjectiveMin).max(generatePaidCreativeBodyObjectiveMax),
+  "dailyBudgetCents": zod.number().int().min(generatePaidCreativeBodyDailyBudgetCentsMin).max(generatePaidCreativeBodyDailyBudgetCentsMax),
+  "location": zod.string().max(generatePaidCreativeBodyLocationMax),
+  "targetAudience": zod.string().max(generatePaidCreativeBodyTargetAudienceMax),
+  "mediaAssetId": zod.string().uuid().nullish(),
+  "mode": zod.enum(['creative', 'image_to_ad'])
+})
+
+export const GeneratePaidCreativeResponse = zod.object({
+  "configured": zod.boolean(),
+  "creative": zod.record(zod.string(), zod.unknown()),
+  "imageAnalysis": zod.string().nullable(),
+  "estimatedReach": zod.number().int().nullable(),
+  "estimateNote": zod.string().nullable()
+})
+
+
+/**
+ * @summary Create a draft ad from one of the user's scheduled posts
+ */
+export const boostScheduledPostBodyDailyBudgetCentsMin = 100;
+export const boostScheduledPostBodyDailyBudgetCentsMax = 100000000;
+
+
+
+export const BoostScheduledPostBody = zod.object({
+  "postId": zod.string().uuid(),
+  "platform": zod.enum(['meta']),
+  "dailyBudgetCents": zod.number().int().min(boostScheduledPostBodyDailyBudgetCentsMin).max(boostScheduledPostBodyDailyBudgetCentsMax)
+})
+
+export const BoostScheduledPostResponse = zod.object({
+  "id": zod.string().uuid(),
+  "campaignName": zod.string(),
+  "platform": zod.enum(['google', 'meta', 'tiktok']),
+  "objective": zod.string(),
+  "dailyBudgetCents": zod.number().int(),
+  "location": zod.string(),
+  "targetAudience": zod.string(),
+  "creative": zod.record(zod.string(), zod.unknown()),
+  "status": zod.enum(['draft', 'active', 'paused']),
+  "clicks": zod.number().int(),
+  "spendCents": zod.number().int(),
+  "mediaAssetId": zod.string().uuid().nullable(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Update campaign status and manually entered delivery metrics
+ */
+export const UpdatePaidCampaignParams = zod.object({
+  "id": zod.coerce.string().uuid()
+})
+
+export const updatePaidCampaignBodyClicksMin = 0;
+export const updatePaidCampaignBodyClicksMax = 1000000000;
+
+export const updatePaidCampaignBodySpendCentsMin = 0;
+export const updatePaidCampaignBodySpendCentsMax = 100000000000;
+
+
+
+export const UpdatePaidCampaignBody = zod.object({
+  "status": zod.enum(['draft', 'active', 'paused']).optional(),
+  "clicks": zod.number().int().min(updatePaidCampaignBodyClicksMin).max(updatePaidCampaignBodyClicksMax).optional(),
+  "spendCents": zod.number().int().min(updatePaidCampaignBodySpendCentsMin).max(updatePaidCampaignBodySpendCentsMax).optional()
+})
+
+export const UpdatePaidCampaignResponse = zod.object({
+  "id": zod.string().uuid(),
+  "campaignName": zod.string(),
+  "platform": zod.enum(['google', 'meta', 'tiktok']),
+  "objective": zod.string(),
+  "dailyBudgetCents": zod.number().int(),
+  "location": zod.string(),
+  "targetAudience": zod.string(),
+  "creative": zod.record(zod.string(), zod.unknown()),
+  "status": zod.enum(['draft', 'active', 'paused']),
+  "clicks": zod.number().int(),
+  "spendCents": zod.number().int(),
+  "mediaAssetId": zod.string().uuid().nullable(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
 })
 
 

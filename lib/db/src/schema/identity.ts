@@ -41,6 +41,10 @@ export const usersTable = pgTable("users", {
   id: uuid("id").primaryKey(),
   phone: text("phone").unique(),
   email: text("email").unique(),
+  googleFlowEmail: text("google_flow_email"),
+  googleFlowConnected: boolean("google_flow_connected").notNull().default(false),
+  postingStreak: integer("posting_streak").notNull().default(0),
+  lastPostingDay: text("last_posting_day"),
   whatsappNumber: text("whatsapp_number"),
   approvalWhatsappNumber: text("approval_whatsapp_number"),
   businessName: text("business_name"),
@@ -108,6 +112,7 @@ export const subscriptionsTable = pgTable(
     priceUsdCents: integer("price_usd_cents"),
     demosUsed: integer("demos_used").notNull().default(0),
     demoUnlocked: boolean("demo_unlocked").notNull().default(false),
+    referralPostCredits: integer("referral_post_credits").notNull().default(0),
     lifetimeAccess: boolean("lifetime_access").notNull().default(false),
     lifetimeGrantedAt: timestamp("lifetime_granted_at", { withTimezone: true }),
     lifetimeGrantedBy: uuid("lifetime_granted_by").references(() => usersTable.id, {

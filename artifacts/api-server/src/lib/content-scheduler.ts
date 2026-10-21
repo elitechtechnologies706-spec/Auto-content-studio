@@ -5,6 +5,7 @@ import {
   contentPiecesTable,
   db,
   publishJobsTable,
+  scheduledPostsTable,
   socialAccountsTable,
   usersTable,
   type ContentPiece,
@@ -106,6 +107,31 @@ export async function scheduleApprovedPost(
       status: "queued",
       scheduledAt,
     });
+    const scheduledRows = selectPostPlatforms(scheduled.platforms, []).map((platform) => ({
+        userId,
+        contentPieceId: scheduled.id,
+        caption: scheduled.caption ?? "",
+        hashtags: scheduled.hashtags ?? [],
+        mediaUrl: scheduled.mediaUrl,
+        platform,
+        scheduledAt,
+        status: "scheduled",
+      }));
+    if (scheduledRows.length) await tx.insert(scheduledPostsTable).values(scheduledRows).onConflictDoUpdate({
+      target: [
+        scheduledPostsTable.userId,
+        scheduledPostsTable.contentPieceId,
+        scheduledPostsTable.platform,
+      ],
+      set: {
+        caption: scheduled.caption ?? "",
+        hashtags: scheduled.hashtags ?? [],
+        mediaUrl: scheduled.mediaUrl,
+        scheduledAt,
+        status: "scheduled",
+        updatedAt: new Date(),
+      },
+    });
     await tx.insert(activityLogsTable).values({
       userId,
       action: "post_scheduled",
@@ -171,6 +197,31 @@ export async function schedulePostAt(
       contentPieceId: postId,
       status: "queued",
       scheduledAt,
+    });
+    const scheduledRows = selectPostPlatforms(scheduled.platforms, []).map((platform) => ({
+        userId,
+        contentPieceId: scheduled.id,
+        caption: scheduled.caption ?? "",
+        hashtags: scheduled.hashtags ?? [],
+        mediaUrl: scheduled.mediaUrl,
+        platform,
+        scheduledAt,
+        status: "scheduled",
+      }));
+    if (scheduledRows.length) await tx.insert(scheduledPostsTable).values(scheduledRows).onConflictDoUpdate({
+      target: [
+        scheduledPostsTable.userId,
+        scheduledPostsTable.contentPieceId,
+        scheduledPostsTable.platform,
+      ],
+      set: {
+        caption: scheduled.caption ?? "",
+        hashtags: scheduled.hashtags ?? [],
+        mediaUrl: scheduled.mediaUrl,
+        scheduledAt,
+        status: "scheduled",
+        updatedAt: new Date(),
+      },
     });
     await tx.insert(activityLogsTable).values({
       userId,
@@ -487,6 +538,31 @@ export async function processDuePublishJobs(now = new Date()): Promise<void> {
               eq(contentPiecesTable.status, "SCHEDULED"),
             ),
           );
+        await tx
+          .update(scheduledPostsTable)
+          .set({ status: "failed", updatedAt: new Date() })
+          .where(
+            and(
+              eq(scheduledPostsTable.userId, job.userId),
+              eq(scheduledPostsTable.contentPieceId, job.contentPieceId),
+            ),
+          );
+        for (const attempt of attempts) {
+          if (!attempt.platform) continue;
+          await tx
+            .update(scheduledPostsTable)
+            .set({
+              status: attempt.success ? "posted" : "failed",
+              updatedAt: new Date(),
+            })
+            .where(
+              and(
+                eq(scheduledPostsTable.userId, job.userId),
+                eq(scheduledPostsTable.contentPieceId, post.id),
+                eq(scheduledPostsTable.platform, attempt.platform),
+              ),
+            );
+        }
         await tx.insert(activityLogsTable).values({
           userId: job.userId,
           action: published ? "post_published" : "post_publish_failed",
@@ -583,6 +659,15 @@ export async function processDuePublishJobs(now = new Date()): Promise<void> {
               eq(contentPiecesTable.id, job.contentPieceId),
               eq(contentPiecesTable.userId, job.userId),
               eq(contentPiecesTable.status, "SCHEDULED"),
+            ),
+          );
+        await tx
+          .update(scheduledPostsTable)
+          .set({ status: "failed", updatedAt: new Date() })
+          .where(
+            and(
+              eq(scheduledPostsTable.userId, job.userId),
+              eq(scheduledPostsTable.contentPieceId, job.contentPieceId),
             ),
           );
         await tx.insert(activityLogsTable).values({

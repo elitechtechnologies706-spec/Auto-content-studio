@@ -20,6 +20,9 @@ export interface UserProfile {
   /** @nullable */
   businessName?: string | null;
   /** @nullable */
+  googleFlowEmail: string | null;
+  googleFlowConnected: boolean;
+  /** @nullable */
   brandVoice: string | null;
   /** @nullable */
   location?: string | null;

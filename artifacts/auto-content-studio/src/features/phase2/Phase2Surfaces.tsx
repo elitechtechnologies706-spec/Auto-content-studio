@@ -599,6 +599,8 @@ export function Phase2Calendar() {
   const clientId = scope.selectedClientId;
   const posts = useListClientPosts(clientId, { query: { queryKey: getListClientPostsQueryKey(clientId), enabled: !!clientId, refetchInterval: 30000 }, request: cookieRequest });
   const [weekOffset, setWeekOffset] = useState(0);
+  const [monthOffset, setMonthOffset] = useState(0);
+  const [calendarMode, setCalendarMode] = useState<'week' | 'month'>('week');
   const week = useMemo(() => {
     const localParts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Kampala', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
     const value = (type: string) => Number(localParts.find((part) => part.type === type)?.value || 0);
@@ -606,6 +608,17 @@ export function Phase2Calendar() {
     start.setUTCDate(start.getUTCDate() - ((start.getUTCDay() + 6) % 7));
     return Array.from({ length: 7 }, (_, index) => { const date = new Date(start); date.setUTCDate(start.getUTCDate() + index); return date; });
   }, [weekOffset]);
+  const monthDays = useMemo(() => {
+    const localParts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Kampala', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
+    const value = (type: string) => Number(localParts.find((part) => part.type === type)?.value || 0);
+    const first = new Date(Date.UTC(value('year'), value('month') - 1 + monthOffset, 1));
+    const startOffset = (first.getUTCDay() + 6) % 7;
+    const count = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
+    const cells: Array<Date | null> = Array.from({ length: startOffset }, () => null);
+    for (let day = 1; day <= count; day += 1) cells.push(new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth(), day)));
+    while (cells.length % 7) cells.push(null);
+    return { first, cells };
+  }, [monthOffset]);
   const calendarPosts = (posts.data || []).filter((post) => !Number.isNaN(new Date(post.scheduledAt || post.createdAt).getTime()));
   const postsByDate = (day: Date) => calendarPosts.filter((post) => {
     const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Kampala', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date(post.scheduledAt || post.createdAt));
@@ -613,12 +626,21 @@ export function Phase2Calendar() {
     const dayKey = `${day.getUTCFullYear()}-${String(day.getUTCMonth() + 1).padStart(2, '0')}-${String(day.getUTCDate()).padStart(2, '0')}`;
     return key === dayKey;
   });
+  const dateKey = (day: Date) => `${day.getUTCFullYear()}-${String(day.getUTCMonth() + 1).padStart(2, '0')}-${String(day.getUTCDate()).padStart(2, '0')}`;
   if (scope.list.isLoading || (scope.list.isSuccess && !scope.clients.length)) return <PageFrame title="Calendar" intro="Scheduled moments in Kampala time"><WorkspaceDataState scope={scope} /></PageFrame>;
   return <PageFrame title="Calendar" intro={`Scheduled content for ${scope.selectedClient?.name || 'this client'} · Africa/Kampala`} action={<ClientBadge name={scope.selectedClient?.name || ''} />}>
-    <div className="p2-calendar-toolbar"><div><span className="p2-overline">WEEK OF</span><strong>{week[0].toLocaleDateString('en-UG', { timeZone: 'Africa/Kampala', month: 'long', day: 'numeric' })}</strong></div><div className="p2-toolbar-actions"><button className="p2-button subtle" onClick={() => setWeekOffset((value) => value - 1)}>Previous</button><button className="p2-button subtle" onClick={() => setWeekOffset(0)}>Today</button><button className="p2-button subtle" onClick={() => setWeekOffset((value) => value + 1)}>Next</button></div></div>
+    <div className="p2-calendar-toolbar"><div><span className="p2-overline">{calendarMode === 'week' ? 'WEEK OF' : 'MONTH VIEW'}</span><strong>{calendarMode === 'week' ? week[0].toLocaleDateString('en-UG', { timeZone: 'Africa/Kampala', month: 'long', day: 'numeric' }) : monthDays.first.toLocaleDateString('en-UG', { timeZone: 'Africa/Kampala', month: 'long', year: 'numeric' })}</strong></div><div className="p2-toolbar-actions"><button className={`p2-button ${calendarMode === 'week' ? 'primary' : 'subtle'}`} onClick={() => setCalendarMode('week')}>Week</button><button className={`p2-button ${calendarMode === 'month' ? 'primary' : 'subtle'}`} onClick={() => setCalendarMode('month')}>Month</button><button className="p2-button subtle" onClick={() => calendarMode === 'week' ? setWeekOffset((value) => value - 1) : setMonthOffset((value) => value - 1)}>Previous</button><button className="p2-button subtle" onClick={() => { setWeekOffset(0); setMonthOffset(0); }}>Today</button><button className="p2-button subtle" onClick={() => calendarMode === 'week' ? setWeekOffset((value) => value + 1) : setMonthOffset((value) => value + 1)}>Next</button></div></div>
     {posts.isLoading ? <LoadingBlock /> : posts.isError ? <ErrorBlock text="Calendar posts could not be loaded." retry={() => void posts.refetch()} />
        : !calendarPosts.length ? <EmptyBlock title="Nothing on this week's calendar" detail="Drafts, scheduled posts, published posts, and failures appear here by their saved date." link="/create" />
-        : <div className="p2-calendar">
+         : calendarMode === 'month' ? <div className="p2-month-calendar">
+           <div className="p2-month-weekdays">{['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((day) => <span key={day}>{day}</span>)}</div>
+           <div className="p2-month-grid">{monthDays.cells.map((day, index) => day
+             ? <section className="p2-month-day" key={dateKey(day)}>
+                 <header><strong>{day.getUTCDate()}</strong><Link aria-label={`Create a post for ${dateKey(day)}`} href={`/create?date=${dateKey(day)}`}><Plus size={13} /> Add</Link></header>
+                 <div className="p2-month-posts">{postsByDate(day).map((post) => <Link key={post.id} className={`p2-month-post status-${post.status.toLowerCase()}`} href="/posts"><span>{post.scheduledAt ? new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Kampala', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(post.scheduledAt)) : post.status}</span><strong>{post.title}</strong></Link>)}</div>
+               </section>
+             : <span className="p2-month-day is-empty" key={`empty-${index}`} />)}</div>
+         </div> : <div className="p2-calendar">
           {week.map((day) => {
              const dayPosts = postsByDate(day);
             return <section className="p2-day" key={day.toISOString()}><header><span>{day.toLocaleDateString('en-UG', { timeZone: 'Africa/Kampala', weekday: 'short' })}</span><strong>{day.toLocaleDateString('en-UG', { timeZone: 'Africa/Kampala', day: '2-digit' })}</strong></header>
@@ -630,7 +652,7 @@ export function Phase2Calendar() {
             </section>;
           })}
         </div>}
-    <p className="p2-calendar-note"><Clock3 size={14} /> Use Schedule on a draft to choose a date and time. All dates are shown in Africa/Kampala (EAT).</p>
+     <p className="p2-calendar-note"><Clock3 size={14} /> Use Schedule on a draft or add a post to a day. All dates and times are shown in Africa/Kampala (EAT).</p>
   </PageFrame>;
 }
 

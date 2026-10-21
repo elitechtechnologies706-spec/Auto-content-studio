@@ -250,6 +250,8 @@ a { color: inherit; text-decoration: none; }
 .form-label { display: block; color: #dad8dc; font-size: 11px; font-weight: 700; margin-bottom: 8px; }
 .password-label { margin-top: 17px; }
 .password-help { margin-bottom: 16px; }
+.forgot-password-link { display: block; width: fit-content; margin: 13px 0 0 auto; color: #ffad70; font-size: 11px; font-weight: 650; text-decoration: none; }
+.forgot-password-link:hover { color: #ff6b00; text-decoration: underline; text-underline-offset: 3px; }
 .password-input-wrap { position: relative; }
 .password-input-wrap .field { padding-right: 54px; }
 .password-visibility-toggle { position: absolute; top: 3px; right: 4px; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: #a09da6; cursor: pointer; touch-action: manipulation; }
@@ -614,6 +616,23 @@ a { color: inherit; text-decoration: none; }
 .p2-unslotted { display: block; margin: 7px; padding: 7px; border-radius: 6px; color: #e5e1e8; background: #29262f; font-size: 8px; line-height: 1.4; }
 .p2-unslotted strong { color: #b8a6ff; }
 .p2-calendar-note { display: flex; align-items: center; gap: 7px; margin: 12px 0 0; color: #85818b; font-size: 9px; }
+.p2-month-calendar { overflow: hidden; border: 1px solid #302e36; border-radius: 12px; background: #1b1b20; }
+.p2-month-weekdays, .p2-month-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.p2-month-weekdays { border-bottom: 1px solid #302e36; color: #aaa6b0; }
+.p2-month-weekdays span { padding: 10px 8px; font-size: 9px; font-weight: 700; text-align: center; text-transform: uppercase; }
+.p2-month-day { min-width: 0; min-height: 112px; padding: 7px; border-right: 1px solid #302e36; border-bottom: 1px solid #302e36; }
+.p2-month-day:nth-child(7n) { border-right: 0; }
+.p2-month-day.is-empty { background: rgba(255,255,255,.015); }
+.p2-month-day > header { display: flex; align-items: center; justify-content: space-between; gap: 5px; margin-bottom: 6px; }
+.p2-month-day > header strong { color: #f2eef4; font-size: 11px; }
+.p2-month-day > header a { display: inline-flex; align-items: center; gap: 2px; color: #a6d8ce; font-size: 8px; text-decoration: none; }
+.p2-month-posts { display: grid; gap: 4px; }
+.p2-month-post { display: grid; gap: 2px; padding: 5px 6px; border-radius: 6px; color: #eeeaf1; background: rgba(15,118,110,.23); text-decoration: none; }
+.p2-month-post span { color: #b9dcd6; font-size: 8px; }
+.p2-month-post strong { overflow: hidden; font-size: 8px; line-height: 1.3; text-overflow: ellipsis; }
+.p2-month-post.status-failed { background: rgba(196,76,65,.22); }
+.p2-month-post.status-published { background: rgba(53,138,94,.2); }
+.p2-month-post.status-draft, .p2-month-post.status-review { background: rgba(232,106,44,.2); }
 .p2-approval-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
 .p2-approval-controls { display: grid; gap: 11px; padding-top: 12px; }
 .p2-approval-actions { display: flex; flex-wrap: wrap; gap: 7px; }
@@ -701,6 +720,9 @@ a { color: inherit; text-decoration: none; }
   .p2-toolbar-actions { width: 100%; }
   .p2-toolbar-actions .p2-button { flex: 1; }
   .p2-calendar { grid-template-columns: repeat(7, minmax(120px, 1fr)); }
+  .p2-month-calendar { overflow-x: auto; }
+  .p2-month-weekdays, .p2-month-grid { min-width: 670px; }
+  .p2-month-day { min-height: 96px; }
   .p2-results-row { min-width: 620px; }
   .p2-analytics-highlight { min-height: 130px; padding: 18px; }
   .p2-analytics-highlight h2 { max-width: 250px; font-size: 18px; }
@@ -972,7 +994,16 @@ body { background: #f2f6f8; color: #1b2b42; }
 .p2-empty-icon { color: #137c75; background: #e6f4f1; }
 .p2-loading .p2-skeleton, .p2-skeleton { background: linear-gradient(90deg,#e9eff1 20%,#f5f8f8 50%,#e9eff1 80%); background-size: 200% 100%; }
 .p2-error { color: #a84f44; background: #fff4f1; border-color: #f1d2cc; }
-.p2-calendar-toolbar, .p2-day { background: #fff; }
+.p2-calendar-toolbar, .p2-day, .p2-month-calendar { background: #fff; }
+.p2-month-calendar, .p2-month-weekdays, .p2-month-day { border-color: #e7edef; }
+.p2-month-weekdays { color: #6c7c8e; }
+.p2-month-day > header strong { color: #24374b; }
+.p2-month-day > header a { color: #147e78; }
+.p2-month-post { color: #244255; background: #eaf6f4; }
+.p2-month-post span { color: #617f8a; }
+.p2-month-post.status-failed { background: #fff2f0; }
+.p2-month-post.status-published { background: #edf8f0; }
+.p2-month-post.status-draft, .p2-month-post.status-review { background: #fff5df; }
 .p2-calendar-toolbar strong { color: #25394d; }
 .p2-request-box, .p2-destination-box, .p2-pipeline li, .p2-modal { border-color: #dfe7ea; background: #fff; }
 .p2-request-box > label, .p2-destination-box > strong, .p2-modal > label { color: #42556a; }
@@ -1094,7 +1125,16 @@ body { background: #f2f6f8; color: #1b2b42; }
 .dark .p2-empty { border-color: #3a4a5a; background: rgba(255,255,255,.015); }
 .dark .p2-empty strong { color: #e2ebf3; }
 .dark .p2-empty p, .dark .p2-inline-empty { color: #97a7b6; }
-.dark .p2-calendar-toolbar, .dark .p2-day { background: #172638; }
+.dark .p2-calendar-toolbar, .dark .p2-day, .dark .p2-month-calendar { background: #172638; }
+.dark .p2-month-calendar, .dark .p2-month-weekdays, .dark .p2-month-day { border-color: #293b4f; }
+.dark .p2-month-weekdays { color: #a3b1bf; }
+.dark .p2-month-day > header strong { color: #e1eaf2; }
+.dark .p2-month-day > header a { color: #73d0c5; }
+.dark .p2-month-post { color: #e3ebf2; background: rgba(15,118,110,.27); }
+.dark .p2-month-post span { color: #b0c9c8; }
+.dark .p2-month-post.status-failed { background: rgba(196,76,65,.22); }
+.dark .p2-month-post.status-published { background: rgba(53,138,94,.2); }
+.dark .p2-month-post.status-draft, .dark .p2-month-post.status-review { background: rgba(232,106,44,.2); }
 .dark .p2-calendar-toolbar strong, .dark .p2-day > header strong { color: #e1eaf2; }
 .dark .p2-request-box, .dark .p2-destination-box, .dark .p2-pipeline li, .dark .p2-modal { border-color: #35475a; background: #172638; }
 .dark .p2-request-box > label, .dark .p2-destination-box > strong, .dark .p2-modal > label { color: #c3cfda; }
@@ -1261,6 +1301,13 @@ body { background: #f2f6f8; color: #1b2b42; }
 .admin-ceo-metrics article { display: grid; gap: 5px; padding: 13px; border: 1px solid #e1e8ef; border-radius: 10px; background: #f9fbfd; }
 .admin-ceo-metrics span, .admin-ceo-metrics small, .admin-no-payments { color: #75869a; font-size: 10px; }
 .admin-ceo-metrics strong { color: #203247; font-size: 22px; }
+.plus-usage-banner { display: grid; gap: 8px; margin: 0 0 15px; padding: 12px 14px; border: 1px solid #cddbd8; border-radius: 12px; background: #f5faf9; }
+.plus-usage-banner > div:first-child { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 14px; }
+.plus-usage-banner strong { color: #203247; font-size: 11px; }
+.plus-usage-banner span { color: #657b7a; font-size: 10px; }
+.plus-usage-meter { height: 5px; overflow: hidden; border-radius: 999px; background: #dbe6e3; }
+.plus-usage-meter i { display: block; height: 100%; border-radius: inherit; background: #0f766e; }
+.plus-usage-banner a { justify-self: start; color: #0f766e; font-size: 10px; font-weight: 750; }
 .admin-recent-payments { margin-top: 16px; }
 .admin-recent-payments h3 { margin-bottom: 8px; }
 .admin-payment-row { display: flex; justify-content: space-between; gap: 10px; padding: 9px 0; border-top: 1px solid #e6ebf1; font-size: 11px; }
@@ -1277,10 +1324,15 @@ body { background: #f2f6f8; color: #1b2b42; }
 .dark .billing-payment, .dark .admin-payment-row { border-color: #304258; }
 .dark .billing-payment-actions button { background: #24384d; color: #d6e1eb; }
 .dark .admin-ceo-metrics span, .dark .admin-ceo-metrics small, .dark .admin-payment-row small, .dark .admin-no-payments { color: #98a8b8; }
+.dark .plus-usage-banner { border-color: #304258; background: #172638; }
+.dark .plus-usage-banner strong { color: #e2ebf3; }
+.dark .plus-usage-banner span { color: #98a8b8; }
+.dark .plus-usage-meter { background: #304258; }
+.dark .plus-usage-banner a { color: #5ec4b8; }
 @media (min-width: 720px) {
   .billing-page { padding: 6px 0 40px; }
   .billing-plan-grid { grid-template-columns: repeat(3,minmax(0,1fr)); }
-  .admin-ceo-metrics { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  .admin-ceo-metrics { grid-template-columns: repeat(4,minmax(0,1fr)); }
 }
 @media (max-width: 560px) {
   .billing-heading { align-items: flex-start; }

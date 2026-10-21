@@ -49,7 +49,8 @@ function makeTable(name, fields) {
 const tables = {
   usersTable: makeTable("users", [
     "id", "userId", "email", "businessName", "platforms", "defaultSocialAccountIds",
-    "whatsappNumber", "phone", "location", "logoUrl", "brandColors", "updatedAt",
+    "whatsappNumber", "phone", "location", "logoUrl", "brandColors", "googleFlowEmail",
+    "googleFlowConnected", "updatedAt",
   ]),
   productsTable: makeTable("products", [
     "id", "userId", "clientId", "name", "description", "price", "currency", "imageUrl", "stockQuantity", "isActive", "createdAt", "updatedAt",
@@ -88,6 +89,10 @@ const tables = {
   publishJobsTable: makeTable("publish_jobs", [
     "id", "userId", "contentPieceId", "status", "scheduledAt", "publishedAt",
     "errorMessage", "updatedAt",
+  ]),
+  scheduledPostsTable: makeTable("scheduled_posts", [
+    "id", "userId", "contentPieceId", "caption", "hashtags", "mediaUrl",
+    "platform", "scheduledAt", "status", "createdAt", "updatedAt",
   ]),
   socialAccountsTable: makeTable("social_accounts", ["id", "userId", "platform", "status", "accessToken", "metadata", "updatedAt"]),
   optimizationLogsTable: makeTable("optimization_logs", [
@@ -431,6 +436,8 @@ beforeEach(() => {
       whatsappNumber: null,
       businessName: "Owner Business",
       location: "Kampala",
+      googleFlowEmail: null,
+      googleFlowConnected: false,
       website1: null,
       website2: null,
       logoUrl: null,
@@ -447,6 +454,8 @@ beforeEach(() => {
       whatsappNumber: null,
       businessName: "Other Business",
       location: "Entebbe",
+      googleFlowEmail: null,
+      googleFlowConnected: false,
       website1: null,
       website2: null,
       logoUrl: null,

@@ -21,5 +21,6 @@ export interface AdminOverview {
   paymentsThisMonth: number;
   expiringWithin7Days: number;
   billingSchemaReady: boolean;
+  plusWaitlistCount: number;
   recentPayments: AdminRecentPayment[];
 }

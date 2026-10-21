@@ -25,6 +25,7 @@ export const workspaceNavItems = [
   { path: '/video-studio', label: 'Video Studio', icon: Video },
   { path: '/integrations', label: 'Integrations', icon: Instagram },
   { path: '/campaigns', label: 'Campaigns', icon: Megaphone },
+  { path: '/ads', label: 'Ads Plus', icon: Sparkles },
   { path: '/billing', label: 'Billing', icon: CreditCard },
   { path: '/agent', label: 'Agent', icon: BadgeDollarSign },
   { path: '/settings', label: 'Settings', icon: Settings2 },

@@ -2,6 +2,8 @@ import { eq } from "drizzle-orm";
 import { Router, type IRouter } from "express";
 import {
   GetProfileResponse,
+  SaveOnboardingProfileBody,
+  SaveOnboardingProfileResponse,
   UpdateProfileBody,
   UpdateProfileResponse,
 } from "@workspace/api-zod";
@@ -61,6 +63,37 @@ router.get("/profile", async (req, res): Promise<void> => {
         (authUser.isAdmin === true && authUser.actorId === authUser.id),
     }),
   );
+});
+
+router.post("/profile/onboarding", async (req, res): Promise<void> => {
+  const authUser = await requireAuthenticatedUser(req, res);
+  if (!authUser) return;
+
+  const parsed = SaveOnboardingProfileBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Enter a business name and choose a niche." });
+    return;
+  }
+  await db.transaction(async (tx) => {
+    await tx
+      .update(usersTable)
+      .set({ businessName: parsed.data.businessName.trim(), updatedAt: new Date() })
+      .where(eq(usersTable.id, authUser.id));
+    await tx
+      .insert(brandProfilesTable)
+      .values({ userId: authUser.id, industry: parsed.data.niche.trim() })
+      .onConflictDoUpdate({
+        target: brandProfilesTable.userId,
+        set: { industry: parsed.data.niche.trim(), updatedAt: new Date() },
+      });
+    await tx.insert(activityLogsTable).values({
+      userId: authUser.id,
+      action: "onboarding_completed",
+      message: "Business name and niche saved during onboarding.",
+    });
+  });
+
+  res.json(SaveOnboardingProfileResponse.parse({ saved: true }));
 });
 
 router.patch("/profile", async (req, res): Promise<void> => {

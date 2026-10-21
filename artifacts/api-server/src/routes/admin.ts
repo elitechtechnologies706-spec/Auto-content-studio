@@ -14,6 +14,7 @@ import {
   contentPiecesTable,
   db,
   paymentsTable,
+  plusWaitlistTable,
   subscriptionsTable,
   usersTable,
 } from "@workspace/db";
@@ -73,6 +74,18 @@ async function readAdminPaymentSummary(now: Date) {
         paymentsThisMonth: 0,
         recentPayments: [],
       };
+    }
+    throw error;
+  }
+}
+
+async function readPlusWaitlistCount(): Promise<number> {
+  try {
+    const [row] = await db.select({ value: count() }).from(plusWaitlistTable);
+    return Number(row?.value ?? 0);
+  } catch (error) {
+    if (error && typeof error === "object" && "code" in error && (error as { code?: string }).code === "42P01") {
+      return 0;
     }
     throw error;
   }
@@ -172,7 +185,10 @@ router.get("/admin/overview", async (req, res): Promise<void> => {
         lte(subscriptionsTable.currentPeriodEnd, new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)),
       )),
   ]);
-  const payments = await readAdminPaymentSummary(new Date());
+  const [payments, plusWaitlistCount] = await Promise.all([
+    readAdminPaymentSummary(new Date()),
+    readPlusWaitlistCount(),
+  ]);
 
   res.json(
     GetAdminOverviewResponse.parse({
@@ -189,6 +205,7 @@ router.get("/admin/overview", async (req, res): Promise<void> => {
       paymentsThisMonth: payments.paymentsThisMonth,
       expiringWithin7Days: expiringWithin7Days[0]?.value ?? 0,
       billingSchemaReady: payments.billingSchemaReady,
+      plusWaitlistCount,
       recentPayments: payments.recentPayments,
     }),
   );

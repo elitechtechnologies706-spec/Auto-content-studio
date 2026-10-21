@@ -24,3 +24,8 @@ export * from "./publishing";
 export * from "./quality";
 export * from "./commerce";
 export * from "./approvals";
+export * from "./scheduled-posts";
+export * from "./flow-prompts";
+export * from "./analytics-cache";
+export * from "./user-templates";
+export * from "./paid-ads";

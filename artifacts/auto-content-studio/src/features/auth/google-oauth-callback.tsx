@@ -19,8 +19,9 @@ export function GoogleOAuthCallback() {
     }
 
     if (session.data?.user) {
+      const next = new URLSearchParams(window.location.search).get("next");
       window.history.replaceState(null, document.title, window.location.pathname);
-      setLocation("/dashboard");
+      setLocation(next === "onboarding" ? "/onboarding" : "/dashboard");
       return;
     }
 

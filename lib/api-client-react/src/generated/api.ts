@@ -27,6 +27,7 @@ import type {
   AdminOverview,
   BillingHistoryResponse,
   BillingSummary,
+  BoostScheduledPostInput,
   CampaignCreateInput,
   CampaignItem,
   Client,
@@ -40,26 +41,40 @@ import type {
   DemoCheckoutResponse,
   EmailPasswordCredentials,
   EmailSignupResult,
+  FlowPromptGenerateInput,
+  GenerateFlowPrompts200,
   GeneratePostInput,
   GetDashboardContentParams,
   GetDashboardSummaryParams,
   GetPlatformResultsParams,
   GoogleAuthCompleteBody,
+  GoogleFlowStartInput,
+  GoogleFlowStartResult,
   HealthStatus,
   HookFeedbackInput,
   HookFeedbackResult,
   ImageMotionInput,
   ImageMotionResponse,
   LifetimeAccessUpdate,
+  ListFlowPrompts200,
   ListMediaAssetsParams,
   ListSavedQueueParams,
   ListStockAlertsParams,
   LogoutResult,
   MediaAssetItem,
+  OnboardingProfileInput,
+  OnboardingProfileResult,
   OtpRequestResult,
+  PaidCampaign,
+  PaidCampaignInput,
+  PaidCampaignUpdate,
+  PaidCreativeInput,
+  PaidCreativeResult,
   PhoneOtpRequest,
   PhoneOtpVerify,
   PlatformPublishResult,
+  PlusAccess,
+  PlusWaitlistResult,
   PostItem,
   PostStatusUpdate,
   PostUpdate,
@@ -719,6 +734,336 @@ export const useCompleteGoogleSignIn = <TError = ErrorType<void>,
       return useMutation(getCompleteGoogleSignInMutationOptions(options));
     }
 
+export const getStartGoogleFlowConnectionUrl = () => {
+
+
+
+
+  return `/api/auth/google-flow/start`
+}
+
+/**
+ * @summary Begin a separate Google identity connection for Google Flow
+ */
+export const startGoogleFlowConnection = async (googleFlowStartInput: GoogleFlowStartInput, options?: Parameters<typeof customFetch>[1]): Promise<GoogleFlowStartResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<GoogleFlowStartResult>(getStartGoogleFlowConnectionUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(googleFlowStartInput)
+  }
+);}
+
+
+
+
+
+export const getStartGoogleFlowConnectionMutationKey = () => ['startGoogleFlowConnection'] as const;
+
+export const getStartGoogleFlowConnectionMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startGoogleFlowConnection>>, TError,StartGoogleFlowConnectionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof startGoogleFlowConnection>>, TError,StartGoogleFlowConnectionMutationVariables, TContext> => {
+
+const mutationKey = getStartGoogleFlowConnectionMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof startGoogleFlowConnection>>, StartGoogleFlowConnectionMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  startGoogleFlowConnection(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type StartGoogleFlowConnectionMutationResult = NonNullable<Awaited<ReturnType<typeof startGoogleFlowConnection>>>
+    export type StartGoogleFlowConnectionMutationBody = BodyType<GoogleFlowStartInput>
+    export type StartGoogleFlowConnectionMutationError = ErrorType<void>
+    export type StartGoogleFlowConnectionMutationVariables = {data: BodyType<GoogleFlowStartInput>}
+
+    /**
+ * @summary Begin a separate Google identity connection for Google Flow
+ */
+export const useStartGoogleFlowConnection = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startGoogleFlowConnection>>, TError,StartGoogleFlowConnectionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof startGoogleFlowConnection>>,
+        TError,
+        StartGoogleFlowConnectionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getStartGoogleFlowConnectionMutationOptions(options));
+    }
+
+export const getCompleteGoogleFlowConnectionUrl = () => {
+
+
+
+
+  return `/api/auth/callback/google-flow`
+}
+
+/**
+ * @summary Complete Google Flow identity OAuth and return to the Flow page
+ */
+export const completeGoogleFlowConnection = async ( options?: Parameters<typeof customFetch>[1]): Promise<unknown> => {
+
+  return customFetch<unknown>(getCompleteGoogleFlowConnectionUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getCompleteGoogleFlowConnectionQueryKey = () => {
+    return [
+    `/api/auth/callback/google-flow`
+    ] as const;
+    }
+
+
+export const getCompleteGoogleFlowConnectionQueryOptions = <TData = Awaited<ReturnType<typeof completeGoogleFlowConnection>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof completeGoogleFlowConnection>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getCompleteGoogleFlowConnectionQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof completeGoogleFlowConnection>>> = ({ signal }) => completeGoogleFlowConnection({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof completeGoogleFlowConnection>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type CompleteGoogleFlowConnectionQueryResult = NonNullable<Awaited<ReturnType<typeof completeGoogleFlowConnection>>>
+export type CompleteGoogleFlowConnectionQueryError = ErrorType<void>
+
+
+/**
+ * @summary Complete Google Flow identity OAuth and return to the Flow page
+ */
+
+export function useCompleteGoogleFlowConnection<TData = Awaited<ReturnType<typeof completeGoogleFlowConnection>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof completeGoogleFlowConnection>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getCompleteGoogleFlowConnectionQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getListFlowPromptsUrl = () => {
+
+
+
+
+  return `/api/flow/prompts`
+}
+
+/**
+ * @summary List the current user's saved Flow prompts
+ */
+export const listFlowPrompts = async ( options?: Parameters<typeof customFetch>[1]): Promise<ListFlowPrompts200> => {
+
+  return customFetch<ListFlowPrompts200>(getListFlowPromptsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListFlowPromptsQueryKey = () => {
+    return [
+    `/api/flow/prompts`
+    ] as const;
+    }
+
+
+export const getListFlowPromptsQueryOptions = <TData = Awaited<ReturnType<typeof listFlowPrompts>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listFlowPrompts>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListFlowPromptsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listFlowPrompts>>> = ({ signal }) => listFlowPrompts({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listFlowPrompts>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListFlowPromptsQueryResult = NonNullable<Awaited<ReturnType<typeof listFlowPrompts>>>
+export type ListFlowPromptsQueryError = ErrorType<void>
+
+
+/**
+ * @summary List the current user's saved Flow prompts
+ */
+
+export function useListFlowPrompts<TData = Awaited<ReturnType<typeof listFlowPrompts>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listFlowPrompts>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListFlowPromptsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGenerateFlowPromptsUrl = () => {
+
+
+
+
+  return `/api/flow/prompts/generate`
+}
+
+/**
+ * @summary Generate and save three Flow-optimized prompts using free AI providers
+ */
+export const generateFlowPrompts = async (flowPromptGenerateInput: FlowPromptGenerateInput, options?: Parameters<typeof customFetch>[1]): Promise<GenerateFlowPrompts200> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<GenerateFlowPrompts200>(getGenerateFlowPromptsUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(flowPromptGenerateInput)
+  }
+);}
+
+
+
+
+
+export const getGenerateFlowPromptsMutationKey = () => ['generateFlowPrompts'] as const;
+
+export const getGenerateFlowPromptsMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof generateFlowPrompts>>, TError,GenerateFlowPromptsMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof generateFlowPrompts>>, TError,GenerateFlowPromptsMutationVariables, TContext> => {
+
+const mutationKey = getGenerateFlowPromptsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof generateFlowPrompts>>, GenerateFlowPromptsMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  generateFlowPrompts(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type GenerateFlowPromptsMutationResult = NonNullable<Awaited<ReturnType<typeof generateFlowPrompts>>>
+    export type GenerateFlowPromptsMutationBody = BodyType<FlowPromptGenerateInput>
+    export type GenerateFlowPromptsMutationError = ErrorType<void>
+    export type GenerateFlowPromptsMutationVariables = {data: BodyType<FlowPromptGenerateInput>}
+
+    /**
+ * @summary Generate and save three Flow-optimized prompts using free AI providers
+ */
+export const useGenerateFlowPrompts = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof generateFlowPrompts>>, TError,GenerateFlowPromptsMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof generateFlowPrompts>>,
+        TError,
+        GenerateFlowPromptsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getGenerateFlowPromptsMutationOptions(options));
+    }
+
 export const getGetAuthSessionUrl = () => {
 
 
@@ -947,12 +1292,100 @@ export function useGetProfile<TData = Awaited<ReturnType<typeof getProfile>>, TE
 
 
 
+export const getSaveOnboardingProfileUrl = () => {
+
+
+
+
+  return `/api/profile/onboarding`
+}
+
+/**
+ * @summary Save the authenticated user's initial business name and niche
+ */
+export const saveOnboardingProfile = async (onboardingProfileInput: OnboardingProfileInput, options?: Parameters<typeof customFetch>[1]): Promise<OnboardingProfileResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<OnboardingProfileResult>(getSaveOnboardingProfileUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(onboardingProfileInput)
+  }
+);}
+
+
+
+
+
+export const getSaveOnboardingProfileMutationKey = () => ['saveOnboardingProfile'] as const;
+
+export const getSaveOnboardingProfileMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveOnboardingProfile>>, TError,SaveOnboardingProfileMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof saveOnboardingProfile>>, TError,SaveOnboardingProfileMutationVariables, TContext> => {
+
+const mutationKey = getSaveOnboardingProfileMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof saveOnboardingProfile>>, SaveOnboardingProfileMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  saveOnboardingProfile(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SaveOnboardingProfileMutationResult = NonNullable<Awaited<ReturnType<typeof saveOnboardingProfile>>>
+    export type SaveOnboardingProfileMutationBody = BodyType<OnboardingProfileInput>
+    export type SaveOnboardingProfileMutationError = ErrorType<void>
+    export type SaveOnboardingProfileMutationVariables = {data: BodyType<OnboardingProfileInput>}
+
+    /**
+ * @summary Save the authenticated user's initial business name and niche
+ */
+export const useSaveOnboardingProfile = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveOnboardingProfile>>, TError,SaveOnboardingProfileMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof saveOnboardingProfile>>,
+        TError,
+        SaveOnboardingProfileMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSaveOnboardingProfileMutationOptions(options));
+    }
+
 export const getUpdateProfileUrl = () => {
 
 
 
 
-  return `/api/profile`
+  return `/api/profile/onboarding`
 }
 
 /**
@@ -2742,6 +3175,587 @@ export function useGetAdminOverview<TData = Awaited<ReturnType<typeof getAdminOv
 
 
 
+
+export const getGetPlusAccessUrl = () => {
+
+
+
+
+  return `/api/plus/access`
+}
+
+/**
+ * @summary Get Plus entitlement and free-plan usage for the current user
+ */
+export const getPlusAccess = async ( options?: Parameters<typeof customFetch>[1]): Promise<PlusAccess> => {
+
+  return customFetch<PlusAccess>(getGetPlusAccessUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPlusAccessQueryKey = () => {
+    return [
+    `/api/plus/access`
+    ] as const;
+    }
+
+
+export const getGetPlusAccessQueryOptions = <TData = Awaited<ReturnType<typeof getPlusAccess>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getPlusAccess>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPlusAccessQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPlusAccess>>> = ({ signal }) => getPlusAccess({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPlusAccess>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetPlusAccessQueryResult = NonNullable<Awaited<ReturnType<typeof getPlusAccess>>>
+export type GetPlusAccessQueryError = ErrorType<void>
+
+
+/**
+ * @summary Get Plus entitlement and free-plan usage for the current user
+ */
+
+export function useGetPlusAccess<TData = Awaited<ReturnType<typeof getPlusAccess>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getPlusAccess>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetPlusAccessQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getJoinPlusWaitlistUrl = () => {
+
+
+
+
+  return `/api/plus/waitlist`
+}
+
+/**
+ * @summary Join the Plus waitlist while checkout is unavailable
+ */
+export const joinPlusWaitlist = async ( options?: Parameters<typeof customFetch>[1]): Promise<PlusWaitlistResult> => {
+
+  return customFetch<PlusWaitlistResult>(getJoinPlusWaitlistUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getJoinPlusWaitlistMutationKey = () => ['joinPlusWaitlist'] as const;
+
+export const getJoinPlusWaitlistMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof joinPlusWaitlist>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof joinPlusWaitlist>>, TError,void, TContext> => {
+
+const mutationKey = getJoinPlusWaitlistMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof joinPlusWaitlist>>, void> = () => {
+
+
+          return  joinPlusWaitlist(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type JoinPlusWaitlistMutationResult = NonNullable<Awaited<ReturnType<typeof joinPlusWaitlist>>>
+
+    export type JoinPlusWaitlistMutationError = ErrorType<void>
+
+
+    /**
+ * @summary Join the Plus waitlist while checkout is unavailable
+ */
+export const useJoinPlusWaitlist = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof joinPlusWaitlist>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof joinPlusWaitlist>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getJoinPlusWaitlistMutationOptions(options));
+    }
+
+export const getListPaidCampaignsUrl = () => {
+
+
+
+
+  return `/api/paid-campaigns`
+}
+
+/**
+ * @summary List the current user's saved Plus ad campaigns
+ */
+export const listPaidCampaigns = async ( options?: Parameters<typeof customFetch>[1]): Promise<PaidCampaign[]> => {
+
+  return customFetch<PaidCampaign[]>(getListPaidCampaignsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListPaidCampaignsQueryKey = () => {
+    return [
+    `/api/paid-campaigns`
+    ] as const;
+    }
+
+
+export const getListPaidCampaignsQueryOptions = <TData = Awaited<ReturnType<typeof listPaidCampaigns>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listPaidCampaigns>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListPaidCampaignsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listPaidCampaigns>>> = ({ signal }) => listPaidCampaigns({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listPaidCampaigns>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListPaidCampaignsQueryResult = NonNullable<Awaited<ReturnType<typeof listPaidCampaigns>>>
+export type ListPaidCampaignsQueryError = ErrorType<void>
+
+
+/**
+ * @summary List the current user's saved Plus ad campaigns
+ */
+
+export function useListPaidCampaigns<TData = Awaited<ReturnType<typeof listPaidCampaigns>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listPaidCampaigns>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListPaidCampaignsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreatePaidCampaignUrl = () => {
+
+
+
+
+  return `/api/paid-campaigns`
+}
+
+/**
+ * @summary Save an AI ad draft as a campaign
+ */
+export const createPaidCampaign = async (paidCampaignInput: PaidCampaignInput, options?: Parameters<typeof customFetch>[1]): Promise<PaidCampaign> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<PaidCampaign>(getCreatePaidCampaignUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(paidCampaignInput)
+  }
+);}
+
+
+
+
+
+export const getCreatePaidCampaignMutationKey = () => ['createPaidCampaign'] as const;
+
+export const getCreatePaidCampaignMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createPaidCampaign>>, TError,CreatePaidCampaignMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createPaidCampaign>>, TError,CreatePaidCampaignMutationVariables, TContext> => {
+
+const mutationKey = getCreatePaidCampaignMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createPaidCampaign>>, CreatePaidCampaignMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createPaidCampaign(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreatePaidCampaignMutationResult = NonNullable<Awaited<ReturnType<typeof createPaidCampaign>>>
+    export type CreatePaidCampaignMutationBody = BodyType<PaidCampaignInput>
+    export type CreatePaidCampaignMutationError = ErrorType<void>
+    export type CreatePaidCampaignMutationVariables = {data: BodyType<PaidCampaignInput>}
+
+    /**
+ * @summary Save an AI ad draft as a campaign
+ */
+export const useCreatePaidCampaign = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createPaidCampaign>>, TError,CreatePaidCampaignMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createPaidCampaign>>,
+        TError,
+        CreatePaidCampaignMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreatePaidCampaignMutationOptions(options));
+    }
+
+export const getGeneratePaidCreativeUrl = () => {
+
+
+
+
+  return `/api/paid-campaigns/generate`
+}
+
+/**
+ * @summary Generate a platform-specific ad creative with free AI providers
+ */
+export const generatePaidCreative = async (paidCreativeInput: PaidCreativeInput, options?: Parameters<typeof customFetch>[1]): Promise<PaidCreativeResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<PaidCreativeResult>(getGeneratePaidCreativeUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(paidCreativeInput)
+  }
+);}
+
+
+
+
+
+export const getGeneratePaidCreativeMutationKey = () => ['generatePaidCreative'] as const;
+
+export const getGeneratePaidCreativeMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof generatePaidCreative>>, TError,GeneratePaidCreativeMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof generatePaidCreative>>, TError,GeneratePaidCreativeMutationVariables, TContext> => {
+
+const mutationKey = getGeneratePaidCreativeMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof generatePaidCreative>>, GeneratePaidCreativeMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  generatePaidCreative(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type GeneratePaidCreativeMutationResult = NonNullable<Awaited<ReturnType<typeof generatePaidCreative>>>
+    export type GeneratePaidCreativeMutationBody = BodyType<PaidCreativeInput>
+    export type GeneratePaidCreativeMutationError = ErrorType<void>
+    export type GeneratePaidCreativeMutationVariables = {data: BodyType<PaidCreativeInput>}
+
+    /**
+ * @summary Generate a platform-specific ad creative with free AI providers
+ */
+export const useGeneratePaidCreative = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof generatePaidCreative>>, TError,GeneratePaidCreativeMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof generatePaidCreative>>,
+        TError,
+        GeneratePaidCreativeMutationVariables,
+        TContext
+      > => {
+      return useMutation(getGeneratePaidCreativeMutationOptions(options));
+    }
+
+export const getBoostScheduledPostUrl = () => {
+
+
+
+
+  return `/api/paid-campaigns/boost`
+}
+
+/**
+ * @summary Create a draft ad from one of the user's scheduled posts
+ */
+export const boostScheduledPost = async (boostScheduledPostInput: BoostScheduledPostInput, options?: Parameters<typeof customFetch>[1]): Promise<PaidCampaign> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<PaidCampaign>(getBoostScheduledPostUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(boostScheduledPostInput)
+  }
+);}
+
+
+
+
+
+export const getBoostScheduledPostMutationKey = () => ['boostScheduledPost'] as const;
+
+export const getBoostScheduledPostMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof boostScheduledPost>>, TError,BoostScheduledPostMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof boostScheduledPost>>, TError,BoostScheduledPostMutationVariables, TContext> => {
+
+const mutationKey = getBoostScheduledPostMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof boostScheduledPost>>, BoostScheduledPostMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  boostScheduledPost(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type BoostScheduledPostMutationResult = NonNullable<Awaited<ReturnType<typeof boostScheduledPost>>>
+    export type BoostScheduledPostMutationBody = BodyType<BoostScheduledPostInput>
+    export type BoostScheduledPostMutationError = ErrorType<void>
+    export type BoostScheduledPostMutationVariables = {data: BodyType<BoostScheduledPostInput>}
+
+    /**
+ * @summary Create a draft ad from one of the user's scheduled posts
+ */
+export const useBoostScheduledPost = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof boostScheduledPost>>, TError,BoostScheduledPostMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof boostScheduledPost>>,
+        TError,
+        BoostScheduledPostMutationVariables,
+        TContext
+      > => {
+      return useMutation(getBoostScheduledPostMutationOptions(options));
+    }
+
+export const getUpdatePaidCampaignUrl = (id: string,) => {
+
+
+
+
+  return `/api/paid-campaigns/${id}`
+}
+
+/**
+ * @summary Update campaign status and manually entered delivery metrics
+ */
+export const updatePaidCampaign = async (id: string,
+    paidCampaignUpdate: PaidCampaignUpdate, options?: Parameters<typeof customFetch>[1]): Promise<PaidCampaign> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<PaidCampaign>(getUpdatePaidCampaignUrl(id),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(paidCampaignUpdate)
+  }
+);}
+
+
+
+
+
+export const getUpdatePaidCampaignMutationKey = () => ['updatePaidCampaign'] as const;
+
+export const getUpdatePaidCampaignMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updatePaidCampaign>>, TError,UpdatePaidCampaignMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updatePaidCampaign>>, TError,UpdatePaidCampaignMutationVariables, TContext> => {
+
+const mutationKey = getUpdatePaidCampaignMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updatePaidCampaign>>, UpdatePaidCampaignMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  updatePaidCampaign(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdatePaidCampaignMutationResult = NonNullable<Awaited<ReturnType<typeof updatePaidCampaign>>>
+    export type UpdatePaidCampaignMutationBody = BodyType<PaidCampaignUpdate>
+    export type UpdatePaidCampaignMutationError = ErrorType<void>
+    export type UpdatePaidCampaignMutationVariables = {id: string;data: BodyType<PaidCampaignUpdate>}
+
+    /**
+ * @summary Update campaign status and manually entered delivery metrics
+ */
+export const useUpdatePaidCampaign = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updatePaidCampaign>>, TError,UpdatePaidCampaignMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updatePaidCampaign>>,
+        TError,
+        UpdatePaidCampaignMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdatePaidCampaignMutationOptions(options));
+    }
 
 export const getListAdminActivityUrl = () => {
 

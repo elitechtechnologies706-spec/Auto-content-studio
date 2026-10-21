@@ -28,6 +28,8 @@ tags:
     description: Secure social account connections and publishing
   - name: support
     description: AI customer support and WhatsApp escalation
+  - name: paid-ads
+    description: Plus-gated AI ad drafting and campaign workspace
 paths:
   /healthz:
     get:
@@ -152,6 +154,84 @@ paths:
                 $ref: "#/components/schemas/SessionResult"
         "400":
           description: OAuth code is invalid, expired, or could not be exchanged
+  /auth/google-flow/start:
+    post:
+      operationId: startGoogleFlowConnection
+      tags: [auth]
+      summary: Begin a separate Google identity connection for Google Flow
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GoogleFlowStartInput"
+      responses:
+        "200":
+          description: Google authorization URL
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GoogleFlowStartResult"
+        "401":
+          description: Authentication required
+        "503":
+          description: Google Flow OAuth is not configured
+  /auth/callback/google-flow:
+    get:
+      operationId: completeGoogleFlowConnection
+      tags: [auth]
+      summary: Complete Google Flow identity OAuth and return to the Flow page
+      responses:
+        "302":
+          description: Redirect to Flow with connection status
+  /flow/prompts:
+    get:
+      operationId: listFlowPrompts
+      tags: [flow]
+      summary: List the current user's saved Flow prompts
+      responses:
+        "200":
+          description: User-owned Flow prompt history
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [prompts]
+                properties:
+                  prompts:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/FlowPrompt"
+        "401":
+          description: Authentication required
+  /flow/prompts/generate:
+    post:
+      operationId: generateFlowPrompts
+      tags: [flow]
+      summary: Generate and save three Flow-optimized prompts using free AI providers
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FlowPromptGenerateInput"
+      responses:
+        "200":
+          description: Three generated and saved prompt versions
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [prompts]
+                properties:
+                  prompts:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/FlowPrompt"
+        "401":
+          description: Authentication required
+        "503":
+          description: Gemini and Groq are not configured
   /auth/session:
     get:
       operationId: getAuthSession
@@ -190,6 +270,28 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/UserProfile"
+        "401":
+          description: Authentication required
+  /profile/onboarding:
+    post:
+      operationId: saveOnboardingProfile
+      tags: [profile]
+      summary: Save the authenticated user's initial business name and niche
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OnboardingProfileInput"
+      responses:
+        "200":
+          description: Onboarding profile saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OnboardingProfileResult"
+        "400":
+          description: Invalid onboarding details
         "401":
           description: Authentication required
     patch:
@@ -627,6 +729,160 @@ paths:
           description: Authentication required
         "403":
           description: Administrator access required
+  /plus/access:
+    get:
+      operationId: getPlusAccess
+      tags: [paid-ads]
+      summary: Get Plus entitlement and free-plan usage for the current user
+      responses:
+        "200":
+          description: Plus entitlement and usage
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlusAccess"
+        "401":
+          description: Authentication required
+  /plus/waitlist:
+    post:
+      operationId: joinPlusWaitlist
+      tags: [paid-ads]
+      summary: Join the Plus waitlist while checkout is unavailable
+      responses:
+        "200":
+          description: Waitlist registration saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlusWaitlistResult"
+        "401":
+          description: Authentication required
+  /paid-campaigns:
+    get:
+      operationId: listPaidCampaigns
+      tags: [paid-ads]
+      summary: List the current user's saved Plus ad campaigns
+      responses:
+        "200":
+          description: User-owned ad campaigns
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PaidCampaign"
+        "401":
+          description: Authentication required
+        "403":
+          description: Plus access required
+    post:
+      operationId: createPaidCampaign
+      tags: [paid-ads]
+      summary: Save an AI ad draft as a campaign
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PaidCampaignInput"
+      responses:
+        "201":
+          description: Draft campaign saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaidCampaign"
+        "400":
+          description: Invalid campaign
+        "401":
+          description: Authentication required
+        "403":
+          description: Plus access required
+  /paid-campaigns/generate:
+    post:
+      operationId: generatePaidCreative
+      tags: [paid-ads]
+      summary: Generate a platform-specific ad creative with free AI providers
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PaidCreativeInput"
+      responses:
+        "200":
+          description: Generated creative and optional image analysis
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaidCreativeResult"
+        "400":
+          description: Invalid creative request
+        "401":
+          description: Authentication required
+        "403":
+          description: Plus access required
+        "503":
+          description: Free AI providers are not configured
+  /paid-campaigns/boost:
+    post:
+      operationId: boostScheduledPost
+      tags: [paid-ads]
+      summary: Create a draft ad from one of the user's scheduled posts
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BoostScheduledPostInput"
+      responses:
+        "201":
+          description: Ad draft created from the selected scheduled post
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaidCampaign"
+        "400":
+          description: Invalid boost request
+        "401":
+          description: Authentication required
+        "403":
+          description: Plus access required
+        "404":
+          description: Scheduled post not found
+  /paid-campaigns/{id}:
+    patch:
+      operationId: updatePaidCampaign
+      tags: [paid-ads]
+      summary: Update campaign status and manually entered delivery metrics
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PaidCampaignUpdate"
+      responses:
+        "200":
+          description: Updated campaign
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaidCampaign"
+        "400":
+          description: Invalid update
+        "401":
+          description: Authentication required
+        "403":
+          description: Plus access required
+        "404":
+          description: Campaign not found
   /admin/activity:
     get:
       operationId: listAdminActivity
@@ -1417,6 +1673,53 @@ components:
           minLength: 1
           maxLength: 4096
       required: [code]
+    GoogleFlowStartInput:
+      type: object
+      additionalProperties: false
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 254
+      required: [email]
+    GoogleFlowStartResult:
+      type: object
+      additionalProperties: false
+      properties:
+        authorizationUrl:
+          type: string
+          format: uri
+      required: [authorizationUrl]
+    FlowPromptGenerateInput:
+      type: object
+      additionalProperties: false
+      properties:
+        originalPrompt:
+          type: string
+          minLength: 4
+          maxLength: 1000
+        style:
+          type: string
+          enum: [cinematic, anime, realistic, comedy, product_ad]
+      required: [originalPrompt, style]
+    FlowPrompt:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        originalPrompt:
+          type: string
+        enhancedPrompt:
+          type: string
+        style:
+          type: string
+          enum: [cinematic, anime, realistic, comedy, product_ad]
+        createdAt:
+          type: string
+          format: date-time
+      required: [id, originalPrompt, enhancedPrompt, style, createdAt]
     SessionResult:
       type: object
       properties:
@@ -1450,6 +1753,10 @@ components:
           type: ["string", "null"]
         businessName:
           type: ["string", "null"]
+        googleFlowEmail:
+          type: ["string", "null"]
+        googleFlowConnected:
+          type: boolean
         brandVoice:
           type: ["string", "null"]
         location:
@@ -1478,7 +1785,7 @@ components:
         createdAt:
           type: string
           format: date-time
-      required: [id, isAdmin, isLifetimeMember, phone, email, brandVoice, website1, website2, brandColors, platforms, defaultSocialAccountIds, timezone, createdAt]
+      required: [id, isAdmin, isLifetimeMember, phone, email, googleFlowEmail, googleFlowConnected, brandVoice, website1, website2, brandColors, platforms, defaultSocialAccountIds, timezone, createdAt]
     UserProfileUpdate:
       type: object
       properties:
@@ -1509,6 +1816,24 @@ components:
             format: uuid
         timezone:
           type: string
+    OnboardingProfileInput:
+      type: object
+      properties:
+        businessName:
+          type: string
+          minLength: 2
+          maxLength: 120
+        niche:
+          type: string
+          minLength: 2
+          maxLength: 120
+      required: [businessName, niche]
+    OnboardingProfileResult:
+      type: object
+      properties:
+        saved:
+          type: boolean
+      required: [saved]
     ProfileSaveResult:
       type: object
       properties:
@@ -2236,11 +2561,187 @@ components:
           type: integer
         billingSchemaReady:
           type: boolean
+        plusWaitlistCount:
+          type: integer
         recentPayments:
           type: array
           items:
             $ref: "#/components/schemas/AdminRecentPayment"
-      required: [accounts, lifetimeMembers, demoAccounts, totalPosts, drafts, awaitingApproval, scheduled, published, failed, simulatedSalesUsdCents, paymentsThisMonth, expiringWithin7Days, billingSchemaReady, recentPayments]
+      required: [accounts, lifetimeMembers, demoAccounts, totalPosts, drafts, awaitingApproval, scheduled, published, failed, simulatedSalesUsdCents, paymentsThisMonth, expiringWithin7Days, billingSchemaReady, plusWaitlistCount, recentPayments]
+    PlusAccess:
+      type: object
+      properties:
+        isPlus:
+          type: boolean
+        stripeConnected:
+          type: boolean
+        waitlistStatus:
+          type: ["string", "null"]
+        postsThisMonth:
+          type: integer
+        monthlyPostLimit:
+          type: ["integer", "null"]
+        connectedAccounts:
+          type: integer
+        accountLimit:
+          type: ["integer", "null"]
+        watermarkEnabled:
+          type: boolean
+        googleFlowEmail:
+          type: ["string", "null"]
+      required: [isPlus, stripeConnected, waitlistStatus, postsThisMonth, monthlyPostLimit, connectedAccounts, accountLimit, watermarkEnabled, googleFlowEmail]
+    PlusWaitlistResult:
+      type: object
+      properties:
+        joined:
+          type: boolean
+        plan:
+          type: string
+          enum: [plus]
+        status:
+          type: string
+          enum: [waiting]
+      required: [joined, plan, status]
+    PaidCampaign:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        campaignName:
+          type: string
+        platform:
+          type: string
+          enum: [google, meta, tiktok]
+        objective:
+          type: string
+        dailyBudgetCents:
+          type: integer
+        location:
+          type: string
+        targetAudience:
+          type: string
+        creative:
+          type: object
+          additionalProperties: true
+        status:
+          type: string
+          enum: [draft, active, paused]
+        clicks:
+          type: integer
+        spendCents:
+          type: integer
+        mediaAssetId:
+          type: ["string", "null"]
+          format: uuid
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required: [id, campaignName, platform, objective, dailyBudgetCents, location, targetAudience, creative, status, clicks, spendCents, mediaAssetId, createdAt, updatedAt]
+    PaidCampaignInput:
+      type: object
+      properties:
+        campaignName:
+          type: string
+          minLength: 2
+          maxLength: 120
+        platform:
+          type: string
+          enum: [google, meta, tiktok]
+        objective:
+          type: string
+          minLength: 2
+          maxLength: 60
+        dailyBudgetCents:
+          type: integer
+          minimum: 100
+          maximum: 100000000
+        location:
+          type: string
+          maxLength: 120
+        targetAudience:
+          type: string
+          maxLength: 500
+        creative:
+          type: object
+          additionalProperties: true
+        mediaAssetId:
+          type: ["string", "null"]
+          format: uuid
+      required: [campaignName, platform, objective, dailyBudgetCents, location, targetAudience, creative]
+    PaidCreativeInput:
+      type: object
+      properties:
+        platform:
+          type: string
+          enum: [google, meta, tiktok]
+        objective:
+          type: string
+          minLength: 2
+          maxLength: 60
+        dailyBudgetCents:
+          type: integer
+          minimum: 100
+          maximum: 100000000
+        location:
+          type: string
+          maxLength: 120
+        targetAudience:
+          type: string
+          maxLength: 500
+        mediaAssetId:
+          type: ["string", "null"]
+          format: uuid
+        mode:
+          type: string
+          enum: [creative, image_to_ad]
+      required: [platform, objective, dailyBudgetCents, location, targetAudience, mode]
+    PaidCreativeResult:
+      type: object
+      properties:
+        configured:
+          type: boolean
+        creative:
+          type: object
+          additionalProperties: true
+        imageAnalysis:
+          type: ["string", "null"]
+        estimatedReach:
+          type: ["integer", "null"]
+        estimateNote:
+          type: ["string", "null"]
+      required: [configured, creative, imageAnalysis, estimatedReach, estimateNote]
+    BoostScheduledPostInput:
+      type: object
+      properties:
+        postId:
+          type: string
+          format: uuid
+        platform:
+          type: string
+          enum: [meta]
+        dailyBudgetCents:
+          type: integer
+          minimum: 100
+          maximum: 100000000
+      required: [postId, platform, dailyBudgetCents]
+    PaidCampaignUpdate:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [draft, active, paused]
+        clicks:
+          type: integer
+          minimum: 0
+          maximum: 1000000000
+        spendCents:
+          type: integer
+          minimum: 0
+          maximum: 100000000000
     AdminActivityItem:
       type: object
       properties:
