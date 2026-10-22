@@ -1,10 +1,11 @@
 import { runContentSchedulerTick } from "../../../api-server/dist/scheduler.mjs";
 
-// Netlify invokes this on a ten-minute UTC cadence; posts keep their saved
-// instant timestamps, and the scheduler publishes when scheduled_at is due.
-export const config = { schedule: "*/10 * * * *" };
+export const config = { schedule: "@hourly" };
 
-export async function handler() {
+export default async function checkScheduledPosts() {
   await runContentSchedulerTick();
-  return { statusCode: 200, body: "Scheduled post check completed." };
+  return new Response(
+    JSON.stringify({ status: "ok", message: "Scheduled post check completed." }),
+    { headers: { "Content-Type": "application/json" } },
+  );
 }

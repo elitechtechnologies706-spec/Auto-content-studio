@@ -1,16 +1,15 @@
 const KAMPALA_QUERY = "Kampala OR Uganda lang:en -is:retweet";
 
 function json(statusCode, body) {
-  return {
-    statusCode,
+  return new Response(JSON.stringify(body), {
+    status: statusCode,
     headers: { "content-type": "application/json; charset=utf-8" },
-    body: JSON.stringify(body),
-  };
+  });
 }
 
-export const config = { schedule: "0 3 * * *" }; // 06:00 Africa/Kampala (UTC+3)
+export const config = { schedule: "@hourly" };
 
-export async function handler() {
+export default async function trendsFetch() {
   const supabaseUrl = process.env.SUPABASE_URL?.replace(/\/+$/, "");
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   const bearer = process.env.X_BEARER_TOKEN;
