@@ -11,6 +11,8 @@ New media should be stored as Cloudinary authenticated assets and served through
 
 Netlify's esbuild function bundler re-bundles the ESM API entry as CommonJS; a banner that calls `createRequire(import.meta.url)` becomes `createRequire(undefined)` and crashes every API route. Resolve `createRequire` from an absolute runtime path instead, and verify with a CJS-style function bundle. Disable Pino pretty transport in Lambda/Netlify runtimes; its worker transport can produce intermittent runtime exits.
 
-**Why:** the user explicitly chose Netlify as the production host, Cloudinary authenticated delivery for private media, and optional provider integrations for a shareable V1 demo; live requests exposed both an ESM-to-CJS startup failure and intermittent function exits.
+When the API function uses the v2 `config.path = "/api/*"` binding, remove any legacy forced `/api/*` rewrite to `/.netlify/functions/api/:splat`. The rewrite can bypass the v2 path binding, leaving API calls to return Netlify's static 404 page even when the SPA loads.
+
+**Why:** the user explicitly chose Netlify as the production host, Cloudinary authenticated delivery for private media, and optional provider integrations for a shareable V1 demo; live requests exposed an ESM-to-CJS startup failure, intermittent function exits, and an obsolete API rewrite that hid the v2 route.
 
 **How to apply:** Use Netlify Functions for request handlers and scheduled functions for periodic jobs. Keep runtime bundles compatible with Netlify's CommonJS wrapper and avoid worker-thread log transports in serverless mode. Set Cloudinary credentials in Netlify separately, scope media by authenticated user/client, and account for serverless limits and legacy-media migration before claiming full parity. Verify the deployed asset bundle matches the commit before calling a Netlify build live; an HTTP 200 or healthy API can still accompany a stale frontend deployment.
