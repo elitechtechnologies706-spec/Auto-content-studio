@@ -13,6 +13,8 @@ Netlify's esbuild function bundler re-bundles the ESM API entry as CommonJS; a b
 
 When the API function uses the v2 `config.path = "/api/*"` binding, remove any legacy forced `/api/*` rewrite to `/.netlify/functions/api/:splat`. The rewrite can bypass the v2 path binding, leaving API calls to return Netlify's static 404 page even when the SPA loads.
 
-**Why:** the user explicitly chose Netlify as the production host, Cloudinary authenticated delivery for private media, and optional provider integrations for a shareable V1 demo; live requests exposed an ESM-to-CJS startup failure, intermittent function exits, and an obsolete API rewrite that hid the v2 route.
+Bundle `@google-cloud/storage` into the API server's Netlify build instead of externalizing it: its dependency is installed in the API workspace, not beside the Netlify function, so leaving it external makes the deployed function crash at startup with `ERR_MODULE_NOT_FOUND`.
+
+**Why:** the user explicitly chose Netlify as the production host, Cloudinary authenticated delivery for private media, and optional provider integrations for a shareable V1 demo; live requests exposed an ESM-to-CJS startup failure, intermittent function exits, an obsolete API rewrite that hid the v2 route, and an externalized workspace package missing from Netlify.
 
 **How to apply:** Use Netlify Functions for request handlers and scheduled functions for periodic jobs. Keep runtime bundles compatible with Netlify's CommonJS wrapper and avoid worker-thread log transports in serverless mode. Set Cloudinary credentials in Netlify separately, scope media by authenticated user/client, and account for serverless limits and legacy-media migration before claiming full parity. Verify the deployed asset bundle matches the commit before calling a Netlify build live; an HTTP 200 or healthy API can still accompany a stale frontend deployment.
