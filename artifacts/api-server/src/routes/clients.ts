@@ -53,7 +53,7 @@ function normalizeClientResponse(clients: Array<typeof clientsTable.$inferSelect
   }));
 }
 
-router.get("/clients", async (req, res): Promise<void> => {
+router.get(["/clients", "/workspaces"], async (req, res): Promise<void> => {
   const authUser = await requireAuthenticatedUser(req, res);
   if (!authUser) return;
 

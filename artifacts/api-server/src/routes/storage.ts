@@ -405,7 +405,7 @@ router.post("/storage/uploads/complete", async (req, res): Promise<void> => {
   }
 });
 
-router.get("/media-assets", async (req, res): Promise<void> => {
+router.get(["/media-assets", "/media"], async (req, res): Promise<void> => {
   const user = await requireAuthenticatedUser(req, res);
   if (!user) return;
 
