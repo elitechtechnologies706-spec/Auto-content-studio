@@ -39,6 +39,7 @@ import type {
   ContentIdea,
   DashboardContent,
   DashboardSummary,
+  DebugEnvironment,
   DemoCheckoutInput,
   DemoCheckoutResponse,
   EmailPasswordCredentials,
@@ -214,6 +215,83 @@ export function useHealthCheck<TData = Awaited<ReturnType<typeof healthCheck>>, 
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
   const queryOptions = getHealthCheckQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getDebugEnvironmentUrl = () => {
+
+
+
+
+  return `/api/debug`
+}
+
+/**
+ * @summary Check runtime configuration without returning secrets
+ */
+export const debugEnvironment = async ( options?: Parameters<typeof customFetch>[1]): Promise<DebugEnvironment> => {
+
+  return customFetch<DebugEnvironment>(getDebugEnvironmentUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getDebugEnvironmentQueryKey = () => {
+    return [
+    `/api/debug`
+    ] as const;
+    }
+
+
+export const getDebugEnvironmentQueryOptions = <TData = Awaited<ReturnType<typeof debugEnvironment>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof debugEnvironment>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getDebugEnvironmentQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof debugEnvironment>>> = ({ signal }) => debugEnvironment({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof debugEnvironment>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type DebugEnvironmentQueryResult = NonNullable<Awaited<ReturnType<typeof debugEnvironment>>>
+export type DebugEnvironmentQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary Check runtime configuration without returning secrets
+ */
+
+export function useDebugEnvironment<TData = Awaited<ReturnType<typeof debugEnvironment>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof debugEnvironment>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getDebugEnvironmentQueryOptions(options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 

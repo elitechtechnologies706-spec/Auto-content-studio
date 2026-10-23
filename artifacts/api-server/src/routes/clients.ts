@@ -28,7 +28,11 @@ import { getContentAccess, TRIAL_DURATION_MS, monthlyPostLimit, kampalaMonthStar
 import { isAdminEmail } from "../lib/admin-access";
 import { selectPostPlatforms } from "../lib/platforms";
 import { logger } from "../lib/logger";
-import { selectSupabaseRestRows, withSupabaseRestFallback } from "../lib/supabase-rest";
+import {
+  selectSupabaseRestRows,
+  withSupabaseRestFallback,
+  type DataReadDiagnostic,
+} from "../lib/supabase-rest";
 
 const router: IRouter = Router();
 const STARTER_CLIENT_NAMES = [
@@ -90,7 +94,22 @@ router.get(["/clients", "/workspaces"], async (req, res): Promise<void> => {
   const authUser = await requireAuthenticatedUser(req, res);
   if (!authUser) return;
 
+  const diagnostics: DataReadDiagnostic[] = [];
   const clients = await withSupabaseRestFallback(
+    async () => {
+      const rows = await selectSupabaseRestRows(
+        "clients",
+        { user_id: `eq.${authUser.id}`, order: "created_at.asc" },
+        req.log,
+        fetch,
+        process.env,
+        diagnostics,
+      );
+      if (!rows) return null;
+      return ListClientsResponse.parse(
+        normalizeClientResponse(rows.map(clientFromSupabaseRest)),
+      );
+    },
     async () => {
       const rows = await db
         .select()
@@ -99,22 +118,15 @@ router.get(["/clients", "/workspaces"], async (req, res): Promise<void> => {
         .orderBy(clientsTable.createdAt);
       return ListClientsResponse.parse(normalizeClientResponse(rows));
     },
-    async () => {
-      const rows = await selectSupabaseRestRows(
-        "clients",
-        { user_id: `eq.${authUser.id}`, order: "created_at.asc" },
-        req.log,
-      );
-      if (!rows) return null;
-      return ListClientsResponse.parse(
-        normalizeClientResponse(rows.map(clientFromSupabaseRest)),
-      );
-    },
     req.log,
+    diagnostics,
   );
 
   if (!clients) {
-    res.status(503).json({ error: "Client workspaces are temporarily unavailable. Please try again." });
+    res.status(503).json({
+      error: "Client workspaces could not be loaded.",
+      diagnostics,
+    });
     return;
   }
   res.json(clients);

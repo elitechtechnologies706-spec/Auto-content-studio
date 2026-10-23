@@ -163,6 +163,11 @@ export function EmailPasswordForm({
             Supabase Auth.
           </p>
         )}
+        {loginMode && (
+          <a className="forgot-password-link" href="/forgot-password">
+            Forgot password?
+          </a>
+        )}
         <button
           className="btn btn-primary btn-wide auth-email-submit"
           disabled={pending}
@@ -174,15 +179,10 @@ export function EmailPasswordForm({
               ? "Signing in…"
               : "Creating your account…"
             : loginMode
-              ? "Sign in with email"
+              ? "Sign in"
               : "Create account"}
           <ArrowRight size={14} />
         </button>
-        {loginMode && (
-          <a className="forgot-password-link" href="/auth/forgot-password">
-            Forgot password?
-          </a>
-        )}
       </form>
     </>
   );

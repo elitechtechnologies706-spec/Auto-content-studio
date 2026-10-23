@@ -44,6 +44,18 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+  /debug:
+    get:
+      operationId: debugEnvironment
+      tags: [health]
+      summary: Check runtime configuration without returning secrets
+      responses:
+        "200":
+          description: Presence of required Supabase configuration and the database hostname only
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DebugEnvironment"
   /auth/otp/request:
     post:
       operationId: requestPhoneOtp
@@ -1787,6 +1799,25 @@ paths:
           description: Free AI support is not configured or temporarily unavailable
 components:
   schemas:
+    DebugEnvironment:
+      type: object
+      properties:
+        SUPABASE_URL:
+          type: string
+          enum: [FOUND, MISSING]
+        SUPABASE_ANON_KEY:
+          type: string
+          enum: [FOUND, MISSING]
+        SUPABASE_SERVICE_ROLE_KEY:
+          type: string
+          enum: [FOUND, MISSING]
+        DATABASE_URL:
+          type: string
+          enum: [FOUND, MISSING]
+        DATABASE_URL_HOST:
+          type: string
+          description: Parsed hostname only; no scheme, credentials, or port.
+      required: [SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY, DATABASE_URL, DATABASE_URL_HOST]
     HealthStatus:
       type: object
       properties:

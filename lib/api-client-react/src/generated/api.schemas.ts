@@ -5,6 +5,47 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+export type DebugEnvironmentSUPABASEURL = typeof DebugEnvironmentSUPABASEURL[keyof typeof DebugEnvironmentSUPABASEURL];
+
+
+export const DebugEnvironmentSUPABASEURL = {
+  FOUND: 'FOUND',
+  MISSING: 'MISSING',
+} as const;
+
+export type DebugEnvironmentSUPABASEANONKEY = typeof DebugEnvironmentSUPABASEANONKEY[keyof typeof DebugEnvironmentSUPABASEANONKEY];
+
+
+export const DebugEnvironmentSUPABASEANONKEY = {
+  FOUND: 'FOUND',
+  MISSING: 'MISSING',
+} as const;
+
+export type DebugEnvironmentSUPABASESERVICEROLEKEY = typeof DebugEnvironmentSUPABASESERVICEROLEKEY[keyof typeof DebugEnvironmentSUPABASESERVICEROLEKEY];
+
+
+export const DebugEnvironmentSUPABASESERVICEROLEKEY = {
+  FOUND: 'FOUND',
+  MISSING: 'MISSING',
+} as const;
+
+export type DebugEnvironmentDATABASEURL = typeof DebugEnvironmentDATABASEURL[keyof typeof DebugEnvironmentDATABASEURL];
+
+
+export const DebugEnvironmentDATABASEURL = {
+  FOUND: 'FOUND',
+  MISSING: 'MISSING',
+} as const;
+
+export interface DebugEnvironment {
+  SUPABASE_URL: DebugEnvironmentSUPABASEURL;
+  SUPABASE_ANON_KEY: DebugEnvironmentSUPABASEANONKEY;
+  SUPABASE_SERVICE_ROLE_KEY: DebugEnvironmentSUPABASESERVICEROLEKEY;
+  DATABASE_URL: DebugEnvironmentDATABASEURL;
+  /** Parsed hostname only; no scheme, credentials, or port. */
+  DATABASE_URL_HOST: string;
+}
+
 export interface HealthStatus {
   status: string;
 }

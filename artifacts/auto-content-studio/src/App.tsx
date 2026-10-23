@@ -388,22 +388,13 @@ function AuthPage({ mode }: { mode: 'signup' | 'login' }) {
       </header>
       <section className="auth-main">
         <div className="auth-content-stack">
-          {loginMode && <section className="workspace-card" aria-labelledby="workspace-private-title">
-            <img src="/logo.png" alt="Auto Content Studio" className="logo" />
-            <h2 id="workspace-private-title">Your workspace is<br />private</h2>
-            <p>Sign in with Google or email and password to see your business dashboard.</p>
-            <button className="btn-workspace" type="button" onClick={() => document.getElementById('login')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}>Log in to continue <ArrowRight size={15} /></button>
-          </section>}
           <div id={loginMode ? 'login' : undefined} className="auth-panel">
           {authError && <div className="form-error" role="alert">{authError}</div>}
           {formError && <div className="form-error" role="alert" data-testid="status-auth-error">{formError}</div>}
           <EmailPasswordForm mode={mode} rememberMe={rememberMe} onRememberMeChange={setRememberMe} />
+          {loginMode && <label className="remember-me-option auth-remember-me"><input type="checkbox" checked={rememberMe} onChange={(event) => setRememberMe(event.target.checked)} data-testid="checkbox-remember-me" /><span>Remember me for 7 days</span></label>}
           <div className="auth-divider"><span>or use another method</span></div>
           <button className="btn btn-google btn-wide" type="button" onClick={onGoogleSignIn} disabled={googlePending} data-testid="button-google-signin"><FcGoogle size={19} /> {googlePending ? 'Connecting to Google…' : 'Continue with Google'}</button>
-          {loginMode && <label className="remember-me-option auth-remember-me"><input type="checkbox" checked={rememberMe} onChange={(event) => setRememberMe(event.target.checked)} data-testid="checkbox-remember-me" /><span>Remember me for 7 days</span></label>}
-          <div className="auth-method-tabs" role="tablist" aria-label="Choose a sign-in method">
-            <button className="auth-method-tab active" type="button" role="tab" aria-selected="true">Email + password</button>
-          </div>
           <div className="auth-switch">{loginMode ? 'New to Auto Content Studio? ' : 'Already have an account? '}<Link className="text-link" href={loginMode ? '/signup' : '/login'}>{loginMode ? 'Create an account' : 'Log in'}</Link></div>
           <p className="auth-note">By continuing, you agree to use Auto Content Studio respectfully and keep your account details secure.</p>
           </div>
@@ -1882,6 +1873,8 @@ function AppRouter() {
     <Route path="/blog"><PublicInfoRoute kind="blog" /></Route>
     <Route path="/signup"><AuthPage mode="signup" /></Route>
     <Route path="/login"><AuthPage mode="login" /></Route>
+    <Route path="/forgot-password" component={PasswordRecoveryRoute} />
+    <Route path="/reset-password" component={PasswordRecoveryRoute} />
     <Route path="/auth/forgot-password" component={PasswordRecoveryRoute} />
     <Route path="/auth/reset-password" component={PasswordRecoveryRoute} />
     <Route path="/auth/google/callback"><GoogleOAuthCallback /></Route>

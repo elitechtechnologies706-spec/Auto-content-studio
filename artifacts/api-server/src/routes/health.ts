@@ -3,6 +3,32 @@ import { HealthCheckResponse } from "@workspace/api-zod";
 
 const router: IRouter = Router();
 
+export function getPublicDebugEnvironment(env: Record<string, string | undefined> = process.env) {
+  const supabaseUrl = env.SUPABASE_URL?.trim() || env.VITE_SUPABASE_URL?.trim() || "";
+  const supabaseAnonKey =
+    env.SUPABASE_ANON_KEY?.trim() ||
+    env.SUPABASE_KEY?.trim() ||
+    env.VITE_SUPABASE_ANON_KEY?.trim() ||
+    "";
+  const serviceRoleKey = env.SUPABASE_SERVICE_ROLE_KEY?.trim() ?? "";
+  const databaseUrl = env.DATABASE_URL?.trim() ?? "";
+  let databaseHost = "MISSING";
+  if (databaseUrl) {
+    try {
+      databaseHost = new URL(databaseUrl).hostname || "INVALID";
+    } catch {
+      databaseHost = "INVALID";
+    }
+  }
+  return {
+    SUPABASE_URL: supabaseUrl ? "FOUND" : "MISSING",
+    SUPABASE_ANON_KEY: supabaseAnonKey ? "FOUND" : "MISSING",
+    SUPABASE_SERVICE_ROLE_KEY: serviceRoleKey ? "FOUND" : "MISSING",
+    DATABASE_URL: databaseUrl ? "FOUND" : "MISSING",
+    DATABASE_URL_HOST: databaseHost,
+  } as const;
+}
+
 export function getEnvironmentHealth() {
   const runtimeEnvironment = {
     SUPABASE_URL: Boolean(process.env.SUPABASE_URL?.trim()),
@@ -78,6 +104,10 @@ router.get("/healthz", (_req, res) => {
 
 router.get("/health/env", (_req, res) => {
   res.json(getEnvironmentHealth());
+});
+
+router.get("/debug", (_req, res) => {
+  res.json(getPublicDebugEnvironment());
 });
 
 export default router;

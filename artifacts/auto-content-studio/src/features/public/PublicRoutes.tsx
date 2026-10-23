@@ -223,7 +223,7 @@ export function PasswordRecoveryRoute() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
-  const isReset = window.location.pathname === "/auth/reset-password";
+  const isReset = ["/reset-password", "/auth/reset-password"].includes(window.location.pathname);
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -234,10 +234,10 @@ export function PasswordRecoveryRoute() {
       const auth = requireSupabase().auth;
       if (!isReset) {
         const { error: resetError } = await auth.resetPasswordForEmail(email.trim(), {
-          redirectTo: "https://autocontentstudio.site/auth/reset-password",
+            redirectTo: "https://autocontentstudio.site/reset-password",
         });
         if (resetError) throw resetError;
-        setMessage("If an account uses that email, a password reset link is on its way.");
+          setMessage("Check your email for a password reset link.");
       } else {
         if (password.length < 8) throw new Error("Use a password with at least 8 characters.");
         if (password !== confirmPassword) throw new Error("The passwords do not match.");

@@ -4,6 +4,7 @@ import {
   selectSupabaseRestRows,
   withSupabaseRestFallback,
 } from "../src/lib/supabase-rest.ts";
+import { getPublicDebugEnvironment } from "../src/routes/health.ts";
 
 function createLog() {
   const entries = [];
@@ -68,34 +69,62 @@ test("REST selection logs missing key presence without issuing a request", async
   assert.deepEqual(log.entries, ["INFO SUPABASE_URL FOUND", "INFO SUPABASE_SERVICE_ROLE_KEY MISSING"]);
 });
 
-test("PostgreSQL failures use REST and emit only fixed status labels", async () => {
+test("REST is tried first and bypasses PostgreSQL when it succeeds", async () => {
   const log = createLog();
+  let postgresCalled = false;
   const result = await withSupabaseRestFallback(
+    async () => [{ id: "workspace-id" }],
     async () => {
+      postgresCalled = true;
       throw new Error("The server does not support SSL connections");
     },
-    async () => [{ id: "workspace-id" }],
     log,
   );
 
   assert.deepEqual(result, [{ id: "workspace-id" }]);
-  assert.deepEqual(log.entries, ["WARN PG_FAILED", "INFO REST_OK"]);
+  assert.equal(postgresCalled, false);
+  assert.deepEqual(log.entries, ["INFO REST_OK"]);
 });
 
-test("REST failures return null and do not expose provider error details", async () => {
+test("REST failure falls back to PostgreSQL and exposes only sanitized diagnostics", async () => {
   const log = createLog();
+  const diagnostics = [];
   const result = await withSupabaseRestFallback(
     async () => {
-      throw new Error("SSL error with a fake credential that must never be logged");
+      throw new Error("SUPABASE_SERVICE_ROLE_KEY=fake-service-key-123 must never be returned");
     },
     async () => {
-      throw new Error("fake service key must never be logged");
+      throw new Error("Failed query: select * from clients params: 1: The server does not support SSL connections");
     },
     log,
+    diagnostics,
   );
 
   assert.equal(result, null);
-  assert.deepEqual(log.entries, ["WARN PG_FAILED", "WARN REST_FAILED"]);
-  assert.ok(!log.entries.join(" ").includes("credential"));
-  assert.ok(!log.entries.join(" ").includes("service key"));
+  assert.deepEqual(log.entries, ["WARN REST_FAILED", "WARN PG_FAILED"]);
+  assert.ok(!JSON.stringify(diagnostics).includes("fake-service-key-123"));
+  assert.deepEqual(diagnostics.map((entry) => entry.source), ["supabase_rest", "postgres"]);
+  assert.match(diagnostics[1].message, /server does not support SSL/i);
+  assert.ok(!diagnostics[1].message.includes("select *"));
+  assert.ok(!diagnostics[1].message.includes("params"));
+});
+
+test("debug output reports presence and the database hostname without values", () => {
+  const result = getPublicDebugEnvironment({
+    SUPABASE_URL: "https://project.supabase.co",
+    SUPABASE_ANON_KEY: "fake-anon-value",
+    SUPABASE_SERVICE_ROLE_KEY: "fake-service-value",
+    DATABASE_URL: "postgresql://dbuser:fake-password@db.pooler.example:6543/postgres",
+  });
+  const serialized = JSON.stringify(result);
+
+  assert.deepEqual(result, {
+    SUPABASE_URL: "FOUND",
+    SUPABASE_ANON_KEY: "FOUND",
+    SUPABASE_SERVICE_ROLE_KEY: "FOUND",
+    DATABASE_URL: "FOUND",
+    DATABASE_URL_HOST: "db.pooler.example",
+  });
+  assert.ok(!serialized.includes("fake"));
+  assert.ok(!serialized.includes("postgresql://"));
 });

@@ -11,7 +11,11 @@ import {
   RequestMediaUploadUrlResponse,
 } from "@workspace/api-zod";
 import { requireAuthenticatedUser } from "../lib/supabase-auth";
-import { selectSupabaseRestRows, withSupabaseRestFallback } from "../lib/supabase-rest";
+import {
+  selectSupabaseRestRows,
+  withSupabaseRestFallback,
+  type DataReadDiagnostic,
+} from "../lib/supabase-rest";
 import {
   ALLOWED_MEDIA_TYPES,
   completePrivateUpload,
@@ -449,16 +453,8 @@ router.get(["/media-assets", "/media"], async (req, res): Promise<void> => {
   const clientScope = requestedClient.data
     ? and(eq(mediaAssetsTable.userId, user.id), eq(mediaAssetsTable.clientId, requestedClient.data))
     : eq(mediaAssetsTable.userId, user.id);
+  const diagnostics: DataReadDiagnostic[] = [];
   const assets = await withSupabaseRestFallback(
-    async () => {
-      const rows = await db
-        .select()
-        .from(mediaAssetsTable)
-        .where(clientScope)
-        .orderBy(asc(mediaAssetsTable.usedCount), desc(mediaAssetsTable.createdAt))
-        .limit(200);
-      return rows.map((asset) => toMediaAssetItem(asset, user.id));
-    },
     async () => {
       const parameters: Record<string, string> = {
         user_id: `eq.${user.id}`,
@@ -468,17 +464,37 @@ router.get(["/media-assets", "/media"], async (req, res): Promise<void> => {
       if (requestedClient.data) {
         parameters.client_id = `eq.${requestedClient.data}`;
       }
-      const rows = await selectSupabaseRestRows("media_assets", parameters, req.log);
+      const rows = await selectSupabaseRestRows(
+        "media_assets",
+        parameters,
+        req.log,
+        fetch,
+        process.env,
+        diagnostics,
+      );
       if (!rows) return null;
       return rows
         .map(mediaAssetFromSupabaseRest)
         .map((asset) => toMediaAssetItem(asset, user.id));
     },
+    async () => {
+      const rows = await db
+        .select()
+        .from(mediaAssetsTable)
+        .where(clientScope)
+        .orderBy(asc(mediaAssetsTable.usedCount), desc(mediaAssetsTable.createdAt))
+        .limit(200);
+      return rows.map((asset) => toMediaAssetItem(asset, user.id));
+    },
     req.log,
+    diagnostics,
   );
 
   if (!assets) {
-    res.status(503).json({ error: "The media library is temporarily unavailable. Please try again." });
+    res.status(503).json({
+      error: "The media library could not be loaded.",
+      diagnostics,
+    });
     return;
   }
   res.json(assets);

@@ -18,6 +18,18 @@ export const HealthCheckResponse = zod.object({
 
 
 /**
+ * @summary Check runtime configuration without returning secrets
+ */
+export const DebugEnvironmentResponse = zod.object({
+  "SUPABASE_URL": zod.enum(['FOUND', 'MISSING']),
+  "SUPABASE_ANON_KEY": zod.enum(['FOUND', 'MISSING']),
+  "SUPABASE_SERVICE_ROLE_KEY": zod.enum(['FOUND', 'MISSING']),
+  "DATABASE_URL": zod.enum(['FOUND', 'MISSING']),
+  "DATABASE_URL_HOST": zod.string().describe('Parsed hostname only; no scheme, credentials, or port.')
+})
+
+
+/**
  * @summary Send a phone verification code
  */
 export const requestPhoneOtpBodyPhoneMin = 8;
