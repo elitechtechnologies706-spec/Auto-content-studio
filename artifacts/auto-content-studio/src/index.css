@@ -2054,7 +2054,7 @@ html.dark .auth-panel .auth-method-tab.active { color: #ffffff !important; backg
   html:not(.dark) .auth-topbar,
   html.dark .auth-topbar {
     width: 100%;
-    min-height: 130px;
+     min-height: 130px !important;
     margin: 0;
     padding: 16px 20px;
   }
@@ -2098,3 +2098,21 @@ html.dark .social-setup-state,
 html.dark .social-setup-help { color: #fcd34d !important; }
 html.dark .social-connected-button { border-color: #28573a; color: #bbf7d0; background: #12321f; }
 html.dark .social-setup-button { border-color: #67511e; color: #fde68a; background: #342a11; }
+
+/* Keep sign-in actions legible even while the email request is pending. */
+.auth-panel .btn-google,
+.auth-panel .auth-email-submit,
+.auth-panel .auth-email-submit:disabled,
+.auth-panel .auth-email-submit:hover {
+  height: 50px !important;
+  min-height: 50px !important;
+}
+.auth-panel .auth-email-submit,
+.auth-panel .auth-email-submit:disabled,
+.auth-panel .auth-email-submit:hover {
+  border: 0 !important;
+  color: #fff !important;
+  background: #111827 !important;
+  opacity: 1 !important;
+  filter: none !important;
+}

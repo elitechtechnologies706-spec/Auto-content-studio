@@ -28,6 +28,7 @@ import { getContentAccess, TRIAL_DURATION_MS, monthlyPostLimit, kampalaMonthStar
 import { isAdminEmail } from "../lib/admin-access";
 import { selectPostPlatforms } from "../lib/platforms";
 import { logger } from "../lib/logger";
+import { selectSupabaseRestRows, withSupabaseRestFallback } from "../lib/supabase-rest";
 
 const router: IRouter = Router();
 const STARTER_CLIENT_NAMES = [
@@ -53,16 +54,70 @@ function normalizeClientResponse(clients: Array<typeof clientsTable.$inferSelect
   }));
 }
 
+function clientFromSupabaseRest(row: Record<string, unknown>): typeof clientsTable.$inferSelect {
+  const defaultBrandBrain: BrandBrainDocument = {
+    summary: "",
+    voice: "",
+    audience: "",
+    contentPillars: [],
+    guardrails: [],
+  };
+  const brandBrain = row.brand_brain && typeof row.brand_brain === "object" && !Array.isArray(row.brand_brain)
+    ? row.brand_brain as BrandBrainDocument
+    : defaultBrandBrain;
+  const createdAt = new Date(String(row.created_at));
+  const updatedAt = new Date(String(row.updated_at ?? row.created_at));
+  if (Number.isNaN(createdAt.getTime()) || Number.isNaN(updatedAt.getTime())) {
+    throw new Error("Invalid client timestamp");
+  }
+
+  return {
+    id: String(row.id),
+    userId: String(row.user_id),
+    name: String(row.name),
+    niche: typeof row.niche === "string" ? row.niche : null,
+    services: Array.isArray(row.services)
+      ? row.services.filter((service): service is string => typeof service === "string")
+      : [],
+    brandBrain,
+    cloudinaryFolder: typeof row.cloudinary_folder === "string" ? row.cloudinary_folder : null,
+    createdAt,
+    updatedAt,
+  };
+}
+
 router.get(["/clients", "/workspaces"], async (req, res): Promise<void> => {
   const authUser = await requireAuthenticatedUser(req, res);
   if (!authUser) return;
 
-  const clients = await db
-    .select()
-    .from(clientsTable)
-    .where(eq(clientsTable.userId, authUser.id))
-    .orderBy(clientsTable.createdAt);
-  res.json(ListClientsResponse.parse(normalizeClientResponse(clients)));
+  const clients = await withSupabaseRestFallback(
+    async () => {
+      const rows = await db
+        .select()
+        .from(clientsTable)
+        .where(eq(clientsTable.userId, authUser.id))
+        .orderBy(clientsTable.createdAt);
+      return ListClientsResponse.parse(normalizeClientResponse(rows));
+    },
+    async () => {
+      const rows = await selectSupabaseRestRows(
+        "clients",
+        { user_id: `eq.${authUser.id}`, order: "created_at.asc" },
+        req.log,
+      );
+      if (!rows) return null;
+      return ListClientsResponse.parse(
+        normalizeClientResponse(rows.map(clientFromSupabaseRest)),
+      );
+    },
+    req.log,
+  );
+
+  if (!clients) {
+    res.status(503).json({ error: "Client workspaces are temporarily unavailable. Please try again." });
+    return;
+  }
+  res.json(clients);
 });
 
 router.post("/clients/initialize", async (req, res): Promise<void> => {

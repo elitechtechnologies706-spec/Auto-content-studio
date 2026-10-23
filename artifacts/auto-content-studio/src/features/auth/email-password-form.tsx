@@ -164,7 +164,7 @@ export function EmailPasswordForm({
           </p>
         )}
         <button
-          className="btn btn-primary btn-wide"
+          className="btn btn-primary btn-wide auth-email-submit"
           disabled={pending}
           type="submit"
           data-testid="button-email-submit"

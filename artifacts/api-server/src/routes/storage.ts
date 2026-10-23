@@ -11,6 +11,7 @@ import {
   RequestMediaUploadUrlResponse,
 } from "@workspace/api-zod";
 import { requireAuthenticatedUser } from "../lib/supabase-auth";
+import { selectSupabaseRestRows, withSupabaseRestFallback } from "../lib/supabase-rest";
 import {
   ALLOWED_MEDIA_TYPES,
   completePrivateUpload,
@@ -81,6 +82,37 @@ function toMediaAssetItem(asset: typeof mediaAssetsTable.$inferSelect, userId: s
     lastUsedAt: asset.lastUsedAt,
     createdAt: asset.createdAt,
   }) satisfies MediaAssetItem;
+}
+
+function mediaAssetFromSupabaseRest(row: Record<string, unknown>): typeof mediaAssetsTable.$inferSelect {
+  const asNullableString = (value: unknown) => typeof value === "string" ? value : null;
+  const asDate = (value: unknown) => {
+    const date = new Date(String(value));
+    if (Number.isNaN(date.getTime())) throw new Error("Invalid media timestamp");
+    return date;
+  };
+  const metadata = row.metadata && typeof row.metadata === "object" && !Array.isArray(row.metadata)
+    ? row.metadata as Record<string, unknown>
+    : {};
+  const lastUsedAt = row.last_used_at == null ? null : asDate(row.last_used_at);
+
+  return {
+    id: String(row.id),
+    userId: String(row.user_id),
+    clientId: asNullableString(row.client_id),
+    objectPath: String(row.object_path),
+    publicUrl: asNullableString(row.public_url),
+    publicId: asNullableString(row.public_id),
+    folder: asNullableString(row.folder),
+    mediaType: String(row.media_type),
+    provider: typeof row.provider === "string" ? row.provider : "cloudinary",
+    usedCount: Number.isSafeInteger(row.used_count) ? Number(row.used_count) : 0,
+    lastUsedAt,
+    cropTemplate: asNullableString(row.crop_template),
+    metadata,
+    createdAt: asDate(row.created_at),
+    updatedAt: asDate(row.updated_at ?? row.created_at),
+  };
 }
 
 const createCloudinarySignature = async (req: Parameters<Parameters<typeof router.post>[1]>[0], res: Parameters<Parameters<typeof router.post>[1]>[1]): Promise<void> => {
@@ -417,14 +449,39 @@ router.get(["/media-assets", "/media"], async (req, res): Promise<void> => {
   const clientScope = requestedClient.data
     ? and(eq(mediaAssetsTable.userId, user.id), eq(mediaAssetsTable.clientId, requestedClient.data))
     : eq(mediaAssetsTable.userId, user.id);
-  const assets = await db
-    .select()
-    .from(mediaAssetsTable)
-    .where(clientScope)
-    .orderBy(asc(mediaAssetsTable.usedCount), desc(mediaAssetsTable.createdAt))
-    .limit(200);
+  const assets = await withSupabaseRestFallback(
+    async () => {
+      const rows = await db
+        .select()
+        .from(mediaAssetsTable)
+        .where(clientScope)
+        .orderBy(asc(mediaAssetsTable.usedCount), desc(mediaAssetsTable.createdAt))
+        .limit(200);
+      return rows.map((asset) => toMediaAssetItem(asset, user.id));
+    },
+    async () => {
+      const parameters: Record<string, string> = {
+        user_id: `eq.${user.id}`,
+        order: "used_count.asc,created_at.desc",
+        limit: "200",
+      };
+      if (requestedClient.data) {
+        parameters.client_id = `eq.${requestedClient.data}`;
+      }
+      const rows = await selectSupabaseRestRows("media_assets", parameters, req.log);
+      if (!rows) return null;
+      return rows
+        .map(mediaAssetFromSupabaseRest)
+        .map((asset) => toMediaAssetItem(asset, user.id));
+    },
+    req.log,
+  );
 
-  res.json(assets.map((asset) => toMediaAssetItem(asset, user.id)));
+  if (!assets) {
+    res.status(503).json({ error: "The media library is temporarily unavailable. Please try again." });
+    return;
+  }
+  res.json(assets);
 });
 
 router.get(
