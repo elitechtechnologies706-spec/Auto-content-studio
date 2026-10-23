@@ -3,8 +3,9 @@ import pg from "pg";
 import * as schema from "./schema";
 
 const { Pool } = pg;
+// Prefer Netlify's direct PostgreSQL connection string; retain the legacy Supabase alias.
 const configuredDatabaseUrl =
-  process.env.SUPABASE_DB_URL || process.env.DATABASE_URL;
+  process.env.DATABASE_URL || process.env.SUPABASE_DB_URL;
 
 let poolOptions: ConstructorParameters<typeof Pool>[0];
 if (configuredDatabaseUrl) {

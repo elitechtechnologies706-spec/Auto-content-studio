@@ -18,9 +18,11 @@ const allowedWebOrigins = new Set([
   "https://autocontentstudio.site",
   "https://www.autocontentstudio.site",
 ]);
+// SESSION_SECRET signs the app's cookies. Supabase validates access tokens through
+// its Auth API, so JWT_SECRET is not a substitute for the cookie-signing secret.
 const sessionSecret =
-  process.env.SESSION_SECRET ||
-  process.env.SUPABASE_SERVICE_ROLE_KEY ||
+  process.env.SESSION_SECRET?.trim() ||
+  process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ||
   randomBytes(32).toString("base64url");
 
 app.use(

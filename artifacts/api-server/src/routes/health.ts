@@ -4,6 +4,21 @@ import { HealthCheckResponse } from "@workspace/api-zod";
 const router: IRouter = Router();
 
 export function getEnvironmentHealth() {
+  const runtimeEnvironment = {
+    SUPABASE_URL: Boolean(process.env.SUPABASE_URL?.trim()),
+    SUPABASE_ANON_KEY: Boolean(process.env.SUPABASE_ANON_KEY?.trim()),
+    SUPABASE_KEY: Boolean(process.env.SUPABASE_KEY?.trim()),
+    VITE_SUPABASE_URL: Boolean(process.env.VITE_SUPABASE_URL?.trim()),
+    VITE_SUPABASE_ANON_KEY: Boolean(process.env.VITE_SUPABASE_ANON_KEY?.trim()),
+    SUPABASE_SERVICE_ROLE_KEY: Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()),
+    DATABASE_URL: Boolean(process.env.DATABASE_URL?.trim()),
+    SUPABASE_DB_URL: Boolean(process.env.SUPABASE_DB_URL?.trim()),
+    SESSION_SECRET: Boolean(process.env.SESSION_SECRET?.trim()),
+    JWT_SECRET: Boolean(process.env.JWT_SECRET?.trim()),
+    CLOUDINARY_CLOUD_NAME: Boolean(process.env.CLOUDINARY_CLOUD_NAME?.trim()),
+    CLOUDINARY_API_KEY: Boolean(process.env.CLOUDINARY_API_KEY?.trim()),
+    CLOUDINARY_API_SECRET: Boolean(process.env.CLOUDINARY_API_SECRET?.trim()),
+  };
   const cloudinaryStatus = {
     cloud_name: Boolean(process.env.CLOUDINARY_CLOUD_NAME?.trim()),
     api_key: Boolean(process.env.CLOUDINARY_API_KEY?.trim()),
@@ -11,12 +26,20 @@ export function getEnvironmentHealth() {
     upload_preset: Boolean(process.env.CLOUDINARY_UPLOAD_PRESET?.trim()),
   };
   const supabase = {
-    url: Boolean(process.env.SUPABASE_URL?.trim()),
-    key: Boolean(process.env.SUPABASE_KEY?.trim()),
+    url: Boolean((process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL)?.trim()),
+    key: Boolean(
+      process.env.SUPABASE_ANON_KEY?.trim() ||
+      process.env.SUPABASE_KEY?.trim() ||
+      process.env.VITE_SUPABASE_ANON_KEY?.trim(),
+    ),
     db_url: Boolean(process.env.SUPABASE_DB_URL?.trim()),
     database_url: Boolean(process.env.DATABASE_URL?.trim()),
     vite_url: Boolean(process.env.VITE_SUPABASE_URL?.trim()),
-    anon_key: Boolean(process.env.VITE_SUPABASE_ANON_KEY?.trim()),
+    anon_key: Boolean(
+      process.env.SUPABASE_ANON_KEY?.trim() ||
+      process.env.VITE_SUPABASE_ANON_KEY?.trim() ||
+      process.env.SUPABASE_KEY?.trim(),
+    ),
     service_role: Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()),
   };
   const google = {
@@ -39,6 +62,7 @@ export function getEnvironmentHealth() {
   const aiReady = ai.gemini_api_key || ai.groq_api_key;
 
   return {
+    runtime_environment: runtimeEnvironment,
     cloudinary: cloudinaryStatus,
     supabase,
     google,

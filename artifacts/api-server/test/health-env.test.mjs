@@ -4,12 +4,15 @@ import { getEnvironmentHealth } from "../src/routes/health.ts";
 
 const keys = [
   "SUPABASE_URL",
+  "SUPABASE_ANON_KEY",
   "SUPABASE_KEY",
   "SUPABASE_DB_URL",
   "DATABASE_URL",
   "VITE_SUPABASE_URL",
   "VITE_SUPABASE_ANON_KEY",
   "SUPABASE_SERVICE_ROLE_KEY",
+  "SESSION_SECRET",
+  "JWT_SECRET",
   "CLOUDINARY_CLOUD_NAME",
   "CLOUDINARY_API_KEY",
   "CLOUDINARY_API_SECRET",
@@ -34,6 +37,21 @@ test("environment health reports the requested variables without exposing values
       vite_url: true,
       anon_key: true,
       service_role: true,
+    });
+    assert.deepEqual(complete.runtime_environment, {
+      SUPABASE_URL: true,
+      SUPABASE_ANON_KEY: true,
+      SUPABASE_KEY: true,
+      VITE_SUPABASE_URL: true,
+      VITE_SUPABASE_ANON_KEY: true,
+      SUPABASE_SERVICE_ROLE_KEY: true,
+      DATABASE_URL: true,
+      SUPABASE_DB_URL: true,
+      SESSION_SECRET: true,
+      JWT_SECRET: true,
+      CLOUDINARY_CLOUD_NAME: true,
+      CLOUDINARY_API_KEY: true,
+      CLOUDINARY_API_SECRET: true,
     });
     assert.deepEqual(complete.cloudinary, {
       cloud_name: true,
