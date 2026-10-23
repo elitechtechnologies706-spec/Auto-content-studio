@@ -9,10 +9,10 @@ For Supabase migrations, validate that `SUPABASE_URL` matches the intended proje
 
 **How to apply:** use a single, transaction-wrapped migration against the verified project and report only schema-level verification results. In this monorepo, run a one-off Node `pg` script from `lib/db` so package resolution finds the database package's dependency.
 
-## Local preview SSL failures
+## Separate Replit and Netlify database runtimes
 
-The Replit API workflow can start and pass its health check while database-backed scheduler queries fail with `The server does not support SSL connections`. Do not disable SSL globally or assume this proves Netlify's database is broken; verify the target runtime and its database endpoint before changing connection settings.
+Replit preview can reject SSL even when Netlify's `DATABASE_URL` is confirmed to use a Supabase transaction pooler. Environment-variable presence and anonymous 401 responses do not prove that an authenticated database query works.
 
-**Why:** Replit preview and Netlify are separate runtimes, and the current preview's configured database endpoint rejected the SSL mode required by the shared database client.
+**Why:** Replit preview and Netlify use separate runtime configuration; the preview's endpoint rejected TLS while Netlify's production endpoint was separately confirmed as a pooler.
 
-**How to apply:** diagnose the environment that actually serves the user before changing database connection options; keep credentials and full database URLs out of logs.
+**How to apply:** verify the runtime serving users with sanitized function logs or an authenticated/explicit database-connectivity probe. Keep TLS enabled and never log credentials or full database URLs.
