@@ -31,13 +31,29 @@ import {
   socialOAuthFailureRedirect,
   socialOAuthFlowPlatform,
   clearSocialOAuthFlowCookie,
-  missingSocialOAuthCredentials,
+  missingSocialOAuthConfiguration,
   socialPlatform,
   startSocialOAuth,
 } from "../lib/social-oauth";
 import { requireAuthenticatedUser } from "../lib/supabase-auth";
 
 const router: IRouter = Router();
+
+router.get("/social-accounts/providers", async (req, res): Promise<void> => {
+  const authUser = await requireAuthenticatedUser(req, res);
+  if (!authUser) return;
+  const platforms = ["facebook", "instagram", "tiktok", "youtube", "x", "linkedin", "threads", "pinterest"] as const;
+  const publishingPlatforms = new Set(["facebook", "instagram", "tiktok", "linkedin", "x"]);
+  res.json(platforms.map((platform) => {
+    const missingCredentials = missingSocialOAuthConfiguration(platform);
+    return {
+      platform,
+      configured: missingCredentials.length === 0,
+      missingCredentials,
+      publishingSupported: publishingPlatforms.has(platform),
+    };
+  }));
+});
 
 router.get("/social-accounts", async (req, res): Promise<void> => {
   const authUser = await requireAuthenticatedUser(req, res);
@@ -84,7 +100,7 @@ router.post("/social-accounts/:platform/connect", async (req, res): Promise<void
   }
   const authorizationUrl = startSocialOAuth(req, res, authUser.id, platform);
   if (!authorizationUrl) {
-    const missingCredentials = missingSocialOAuthCredentials(platform);
+      const missingCredentials = missingSocialOAuthConfiguration(platform);
     res.status(503).json({
       error: `${platform} account connections need these server secrets: ${missingCredentials.join(", ")}.`,
     });
@@ -100,6 +116,27 @@ router.get("/social-accounts/oauth/callback/:platform", async (req, res): Promis
     return;
   }
   if (typeof req.query.error === "string") {
+    res.redirect(socialOAuthFailureRedirect(platform, "permission_denied"));
+    return;
+  }
+  try {
+    const destination = await completeSocialOAuth(req, res, platform);
+    res.redirect(destination);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "connection_failed";
+    req.log.warn({ platform, reason: message.slice(0, 120) }, "Social account connection failed");
+    res.redirect(socialOAuthFailureRedirect(platform, message));
+  }
+});
+
+router.get("/auth/callback/:platform", async (req, res): Promise<void> => {
+  const platform = socialPlatform(req.params.platform);
+  if (!platform) {
+    res.status(400).send("Unsupported social platform.");
+    return;
+  }
+  if (typeof req.query.error === "string") {
+    clearSocialOAuthFlowCookie(res);
     res.redirect(socialOAuthFailureRedirect(platform, "permission_denied"));
     return;
   }

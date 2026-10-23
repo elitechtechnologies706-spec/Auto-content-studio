@@ -100,8 +100,9 @@ import type {
   SmartFollowupPreview,
   SmartGenerateResult,
   SocialAccountSummary,
+  SocialConnectionPlatform,
   SocialConnectionStart,
-  SocialPlatform,
+  SocialProviderStatus,
   SocialTestPostInput,
   SocialTestPostResult,
   StockAlerts,
@@ -4939,7 +4940,84 @@ export function useListSocialAccounts<TData = Awaited<ReturnType<typeof listSoci
 
 
 
-export const getStartSocialAccountConnectionUrl = (platform: SocialPlatform,) => {
+export const getGetSocialProviderStatusUrl = () => {
+
+
+
+
+  return `/api/social-accounts/providers`
+}
+
+/**
+ * @summary List OAuth setup status for social providers
+ */
+export const getSocialProviderStatus = async ( options?: Parameters<typeof customFetch>[1]): Promise<SocialProviderStatus[]> => {
+
+  return customFetch<SocialProviderStatus[]>(getGetSocialProviderStatusUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetSocialProviderStatusQueryKey = () => {
+    return [
+    `/api/social-accounts/providers`
+    ] as const;
+    }
+
+
+export const getGetSocialProviderStatusQueryOptions = <TData = Awaited<ReturnType<typeof getSocialProviderStatus>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getSocialProviderStatus>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetSocialProviderStatusQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getSocialProviderStatus>>> = ({ signal }) => getSocialProviderStatus({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getSocialProviderStatus>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetSocialProviderStatusQueryResult = NonNullable<Awaited<ReturnType<typeof getSocialProviderStatus>>>
+export type GetSocialProviderStatusQueryError = ErrorType<void>
+
+
+/**
+ * @summary List OAuth setup status for social providers
+ */
+
+export function useGetSocialProviderStatus<TData = Awaited<ReturnType<typeof getSocialProviderStatus>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getSocialProviderStatus>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetSocialProviderStatusQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getStartSocialAccountConnectionUrl = (platform: SocialConnectionPlatform,) => {
 
 
 
@@ -4950,7 +5028,7 @@ export const getStartSocialAccountConnectionUrl = (platform: SocialPlatform,) =>
 /**
  * @summary Start a secure OAuth connection for a supported social platform
  */
-export const startSocialAccountConnection = async (platform: SocialPlatform, options?: Parameters<typeof customFetch>[1]): Promise<SocialConnectionStart> => {
+export const startSocialAccountConnection = async (platform: SocialConnectionPlatform, options?: Parameters<typeof customFetch>[1]): Promise<SocialConnectionStart> => {
 
   return customFetch<SocialConnectionStart>(getStartSocialAccountConnectionUrl(platform),
   {
@@ -4997,7 +5075,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type StartSocialAccountConnectionMutationResult = NonNullable<Awaited<ReturnType<typeof startSocialAccountConnection>>>
 
     export type StartSocialAccountConnectionMutationError = ErrorType<void>
-    export type StartSocialAccountConnectionMutationVariables = {platform: SocialPlatform}
+    export type StartSocialAccountConnectionMutationVariables = {platform: SocialConnectionPlatform}
 
     /**
  * @summary Start a secure OAuth connection for a supported social platform
@@ -5013,7 +5091,7 @@ export const useStartSocialAccountConnection = <TError = ErrorType<void>,
       return useMutation(getStartSocialAccountConnectionMutationOptions(options));
     }
 
-export const getCompleteSocialAccountConnectionUrl = (platform: SocialPlatform,) => {
+export const getCompleteSocialAccountConnectionUrl = (platform: SocialConnectionPlatform,) => {
 
 
 
@@ -5024,7 +5102,7 @@ export const getCompleteSocialAccountConnectionUrl = (platform: SocialPlatform,)
 /**
  * @summary Complete a social account OAuth callback
  */
-export const completeSocialAccountConnection = async (platform: SocialPlatform, options?: Parameters<typeof customFetch>[1]): Promise<unknown> => {
+export const completeSocialAccountConnection = async (platform: SocialConnectionPlatform, options?: Parameters<typeof customFetch>[1]): Promise<unknown> => {
 
   return customFetch<unknown>(getCompleteSocialAccountConnectionUrl(platform),
   {
@@ -5039,14 +5117,14 @@ export const completeSocialAccountConnection = async (platform: SocialPlatform, 
 
 
 
-export const getCompleteSocialAccountConnectionQueryKey = (platform: SocialPlatform,) => {
+export const getCompleteSocialAccountConnectionQueryKey = (platform: SocialConnectionPlatform,) => {
     return [
     `/api/social-accounts/oauth/callback/${platform}`
     ] as const;
     }
 
 
-export const getCompleteSocialAccountConnectionQueryOptions = <TData = Awaited<ReturnType<typeof completeSocialAccountConnection>>, TError = ErrorType<void>>(platform: SocialPlatform, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof completeSocialAccountConnection>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+export const getCompleteSocialAccountConnectionQueryOptions = <TData = Awaited<ReturnType<typeof completeSocialAccountConnection>>, TError = ErrorType<void>>(platform: SocialConnectionPlatform, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof completeSocialAccountConnection>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
@@ -5073,11 +5151,88 @@ export type CompleteSocialAccountConnectionQueryError = ErrorType<void>
  */
 
 export function useCompleteSocialAccountConnection<TData = Awaited<ReturnType<typeof completeSocialAccountConnection>>, TError = ErrorType<void>>(
- platform: SocialPlatform, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof completeSocialAccountConnection>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+ platform: SocialConnectionPlatform, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof completeSocialAccountConnection>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
   const queryOptions = getCompleteSocialAccountConnectionQueryOptions(platform,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCompleteSocialAccountOAuthCallbackUrl = (platform: SocialConnectionPlatform,) => {
+
+
+
+
+  return `/api/auth/callback/${platform}`
+}
+
+/**
+ * @summary Complete a platform-specific social OAuth callback
+ */
+export const completeSocialAccountOAuthCallback = async (platform: SocialConnectionPlatform, options?: Parameters<typeof customFetch>[1]): Promise<unknown> => {
+
+  return customFetch<unknown>(getCompleteSocialAccountOAuthCallbackUrl(platform),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getCompleteSocialAccountOAuthCallbackQueryKey = (platform: SocialConnectionPlatform,) => {
+    return [
+    `/api/auth/callback/${platform}`
+    ] as const;
+    }
+
+
+export const getCompleteSocialAccountOAuthCallbackQueryOptions = <TData = Awaited<ReturnType<typeof completeSocialAccountOAuthCallback>>, TError = ErrorType<void>>(platform: SocialConnectionPlatform, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof completeSocialAccountOAuthCallback>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getCompleteSocialAccountOAuthCallbackQueryKey(platform);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof completeSocialAccountOAuthCallback>>> = ({ signal }) => completeSocialAccountOAuthCallback(platform, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: platform !== null && platform !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof completeSocialAccountOAuthCallback>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type CompleteSocialAccountOAuthCallbackQueryResult = NonNullable<Awaited<ReturnType<typeof completeSocialAccountOAuthCallback>>>
+export type CompleteSocialAccountOAuthCallbackQueryError = ErrorType<void>
+
+
+/**
+ * @summary Complete a platform-specific social OAuth callback
+ */
+
+export function useCompleteSocialAccountOAuthCallback<TData = Awaited<ReturnType<typeof completeSocialAccountOAuthCallback>>, TError = ErrorType<void>>(
+ platform: SocialConnectionPlatform, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof completeSocialAccountOAuthCallback>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getCompleteSocialAccountOAuthCallbackQueryOptions(platform,options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 

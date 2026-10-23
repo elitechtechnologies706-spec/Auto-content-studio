@@ -9,8 +9,9 @@ import {
 import {
   getGetDashboardActivityQueryKey, getGetDashboardContentQueryKey, getGetDashboardSummaryQueryKey,
   getGetPlatformResultsQueryKey, getGetProfileQueryKey, getGetBillingSummaryQueryKey, getHealthCheckQueryKey,
+  getGetSocialProviderStatusQueryKey,
   getListCampaignsQueryKey, useScorePostVirality, useRewritePostForVirality, useRunAudienceTest,
-  useDeleteSocialAccount, useGetPlatformResults, useStartSocialAccountConnection,
+  useDeleteSocialAccount, useGetPlatformResults, useGetSocialProviderStatus, useStartSocialAccountConnection,
   usePublishSocialTestPost, useGetDashboardActivity,
   useGeneratePost, useGetDashboardContent, useGetDashboardSummary,
   useGetBillingSummary, useGetProfile, useHealthCheck,
@@ -20,7 +21,7 @@ import {
 } from '@workspace/api-client-react';
 import { Link, Route, Switch, useLocation, Router as WouterRouter } from 'wouter';
 import { FcGoogle } from 'react-icons/fc';
-import { FaFacebookF, FaInstagram, FaLinkedinIn, FaTiktok, FaXTwitter } from 'react-icons/fa6';
+import { FaFacebookF, FaInstagram, FaLinkedinIn, FaPinterestP, FaThreads, FaTiktok, FaXTwitter, FaYoutube } from 'react-icons/fa6';
 import type { IconType } from 'react-icons';
 import { EmailPasswordForm } from '@/features/auth/email-password-form';
 import { GoogleOAuthCallback } from '@/features/auth/google-oauth-callback';
@@ -66,6 +67,7 @@ const queryClient = new QueryClient({
 const cookieRequest = { credentials: 'include' as RequestCredentials };
 const paletteOptions = ['#FF6B00', '#7C5CFF', '#F3B84B', '#55B58B', '#E77386'];
 type SocialPlatform = NonNullable<UserProfileUpdate['platforms']>[number];
+type SocialConnectionPlatform = SocialAccountSummary['platform'];
 const PLATFORM_OPTIONS: { id: SocialPlatform; label: string; Icon: IconType }[] = [
   { id: 'instagram', label: 'Instagram', Icon: FaInstagram },
   { id: 'facebook', label: 'Facebook', Icon: FaFacebookF },
@@ -73,9 +75,18 @@ const PLATFORM_OPTIONS: { id: SocialPlatform; label: string; Icon: IconType }[] 
   { id: 'linkedin', label: 'LinkedIn', Icon: FaLinkedinIn },
   { id: 'x', label: 'X', Icon: FaXTwitter },
 ];
+const CONNECTION_PLATFORM_OPTIONS: { id: SocialConnectionPlatform; label: string; Icon: IconType }[] = [
+  ...PLATFORM_OPTIONS,
+  { id: 'youtube', label: 'YouTube', Icon: FaYoutube },
+  { id: 'threads', label: 'Threads', Icon: FaThreads },
+  { id: 'pinterest', label: 'Pinterest', Icon: FaPinterestP },
+];
+function isPostPublishingPlatform(platform: SocialConnectionPlatform): platform is SocialPlatform {
+  return PLATFORM_OPTIONS.some((option) => option.id === platform);
+}
 
 function PlatformIcon({ platform, size = 14 }: { platform: string; size?: number }) {
-  const option = PLATFORM_OPTIONS.find((item) => item.id === platform);
+  const option = CONNECTION_PLATFORM_OPTIONS.find((item) => item.id === platform);
   if (!option) return null;
   return <option.Icon aria-label={option.label} size={size} />;
 }
@@ -83,7 +94,7 @@ function PlatformIcon({ platform, size = 14 }: { platform: string; size?: number
 function PlatformBadges({ platforms, size = 14 }: { platforms: string[]; size?: number }) {
   return <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, verticalAlign: 'middle' }}>
     {platforms.map((platform) => {
-      const option = PLATFORM_OPTIONS.find((item) => item.id === platform);
+      const option = CONNECTION_PLATFORM_OPTIONS.find((item) => item.id === platform);
       return option ? <span key={platform} title={option.label} aria-label={option.label} style={{ display: 'inline-flex', color: '#d8d5dd' }}><PlatformIcon platform={platform} size={size} /></span> : null;
     })}
   </span>;
@@ -124,7 +135,7 @@ function AccountPicker({
   onToggle: (id: string) => void;
 }) {
   const visibleAccounts = accounts.filter((account) =>
-    !platforms || platforms.includes(account.platform),
+    !platforms || (isPostPublishingPlatform(account.platform) && platforms.includes(account.platform)),
   );
   if (!visibleAccounts.length) {
     return <p className="setting-help" style={{ margin: 0 }}>No social accounts are connected{platforms?.length ? ' for the selected platforms' : ''}. Connect an account in Settings.</p>;
@@ -150,7 +161,7 @@ function getInitialAccountIds(
   defaultAccountIds: string[],
 ) {
   const availableIds = accounts
-    .filter((account) => accountCanPublish(account) && platforms.includes(account.platform))
+    .filter((account) => accountCanPublish(account) && isPostPublishingPlatform(account.platform) && platforms.includes(account.platform))
     .map((account) => account.id);
   if (postAccountIds !== null) {
     return availableIds.filter((id) => postAccountIds.includes(id));
@@ -214,7 +225,7 @@ function errorMessage(error: unknown, fallback: string) {
 }
 
 function isFailureMessage(message: string) {
-  return /failed|could not|missing|not configured|expired|rejected|permission|error/i.test(message);
+  return /failed|could not|missing|not configured|setup needed|expired|rejected|permission|error/i.test(message);
 }
 function Brand() {
   return <span className="brand"><img className="system-logo" src={fullLogo} alt="Auto Content Studio — Create. Post. Sell." /></span>;
@@ -891,6 +902,7 @@ function SettingsContent() {
   const profile = useGetProfile({ query: { queryKey: getGetProfileQueryKey(), enabled: !!session.data?.user, retry: false }, request: cookieRequest });
   const dashboardContent = useGetDashboardContent(undefined, { query: { queryKey: getGetDashboardContentQueryKey(), enabled: !!session.data?.user, retry: false }, request: cookieRequest });
   const socialAccounts = useListSocialAccounts({ query: { queryKey: getListSocialAccountsQueryKey(), enabled: !!session.data?.user, refetchOnMount: 'always', refetchInterval: 6 * 60 * 60_000, retry: false }, request: cookieRequest });
+  const socialProviderStatus = useGetSocialProviderStatus({ query: { queryKey: getGetSocialProviderStatusQueryKey(), enabled: !!session.data?.user, refetchOnMount: 'always', retry: false }, request: cookieRequest });
   const platformResults = useGetPlatformResults(undefined, { query: { queryKey: getGetPlatformResultsQueryKey(), enabled: !!session.data?.user, refetchOnMount: 'always', retry: false }, request: cookieRequest });
   const update = useUpdateProfile({ request: cookieRequest });
   const connectSocial = useStartSocialAccountConnection({ request: cookieRequest });
@@ -901,7 +913,7 @@ function SettingsContent() {
   const [saved, setSaved] = useState('');
   const [profileStep, setProfileStep] = useState(0);
   const [socialMessage, setSocialMessage] = useState('');
-  const [connectingPlatform, setConnectingPlatform] = useState<SocialPlatform | null>(null);
+  const [connectingPlatform, setConnectingPlatform] = useState<SocialConnectionPlatform | null>(null);
   const [testPostId, setTestPostId] = useState('');
   const [testAccountId, setTestAccountId] = useState('');
   const [confirmTest, setConfirmTest] = useState(false);
@@ -931,7 +943,7 @@ function SettingsContent() {
     void queryClient.invalidateQueries({ queryKey: getListSocialAccountsQueryKey() });
     void queryClient.invalidateQueries({ queryKey: getGetPlatformResultsQueryKey() });
   };
-  const connectPlatform = (platform: SocialPlatform) => {
+  const connectPlatform = (platform: SocialConnectionPlatform) => {
     if (connectSocial.isPending) return;
     setConnectingPlatform(platform);
     setSocialMessage('');
@@ -1062,14 +1074,19 @@ function SettingsContent() {
       <ProductCatalog />
     </Suspense>}
     {!profile.isLoading && !profile.isError && <section className="settings-card" style={{ marginTop: 18 }}>
-      <div className="panel-head"><div><h2>Connected social accounts</h2><p className="subcopy" style={{ margin: '6px 0 0' }}>Connect accounts to publish scheduled posts. Tokens stay on the server and are encrypted at rest.</p></div></div>
+      <div className="panel-head"><div><h2>Connected social accounts <span className="social-account-total">{socialAccounts.data?.length ?? 0} connected</span></h2><p className="subcopy" style={{ margin: '6px 0 0' }}>Connect accounts to publish scheduled posts. Tokens stay on the server and are encrypted at rest.</p></div></div>
       {socialMessage && <div className={isFailureMessage(socialMessage) ? 'form-error' : 'save-message'} role="status" data-testid="status-social-accounts">{socialMessage}</div>}
       {socialAccounts.isLoading ? <div className="setting-help" role="status">Loading connected accounts…</div> : socialAccounts.isError ? <div className="error-state" role="alert"><span>{errorMessage(socialAccounts.error, 'Connected accounts could not be loaded.')}</span><button type="button" onClick={() => socialAccounts.refetch()}>Try again</button></div> : <div style={{ display: 'grid', gap: 10, marginTop: 14 }}>
-        {PLATFORM_OPTIONS.map(({ id, label, Icon }) => {
+        {CONNECTION_PLATFORM_OPTIONS.map(({ id, label, Icon }) => {
           const accounts = (socialAccounts.data || []).filter((account) => account.platform === id);
           const needsReconnect = accounts.some((account) => account.status !== 'connected' || account.expiresSoon);
+          const provider = socialProviderStatus.data?.find((item) => item.platform === id);
+          const setupNeeded = provider?.configured === false;
+          const publishingSupported = provider?.publishingSupported ?? ['facebook', 'instagram', 'tiktok', 'linkedin', 'x'].includes(id);
           return <article key={id} className="identity-card social-account-row" style={{ display: 'grid', alignItems: 'center', gap: 12 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}><span className="identity-icon" style={{ width: 34, height: 34, margin: 0 }}><Icon size={16} /></span><div><strong style={{ fontSize: 11 }}>{label}</strong><span className="setting-help" style={{ marginTop: 2 }}>{accounts.length ? `${accounts.length} account${accounts.length === 1 ? '' : 's'}` : 'Not connected'}</span></div></div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}><span className="identity-icon" style={{ width: 34, height: 34, margin: 0 }}><Icon size={16} /></span><div><strong style={{ fontSize: 11 }}>{label}</strong><span className={accounts.length && !needsReconnect ? 'social-connected-state' : setupNeeded ? 'social-setup-state' : 'setting-help'} style={{ marginTop: 2 }}>{accounts.length && !needsReconnect ? 'Connected ✓' : setupNeeded ? 'Setup needed' : accounts.length ? `${accounts.length} account${accounts.length === 1 ? '' : 's'} · reconnect required` : 'Not connected'}</span></div></div>
+            {setupNeeded && <p className="social-setup-help">Add {provider?.missingCredentials.join(' and ')} to Netlify environment variables, then redeploy. Other configured platforms remain available.</p>}
+            {socialProviderStatus.isError && <p className="setting-help">Provider setup status is unavailable. Connect will check configuration securely on the server.</p>}
             <div style={{ display: 'grid', gap: 7 }}>
               {accounts.map((account) => {
                 const expired = account.status === 'expired' || (account.expiresAt && new Date(account.expiresAt).getTime() <= Date.now());
@@ -1084,14 +1101,20 @@ function SettingsContent() {
                   {account.expiresSoon && <span className="setting-help" style={{ width: '100%', marginTop: 0 }}>Reconnect this account soon to help prevent a scheduled post from failing.</span>}
                   {account.lastError && <span className="setting-help" style={{ width: '100%', marginTop: 0 }}>{account.lastError}</span>}
                   <button type="button" className="btn btn-quiet" style={{ minHeight: 28, padding: '5px 7px', fontSize: 9 }} disabled={deleteSocial.isPending} onClick={() => disconnectAccount(account)} aria-label={`Disconnect ${account.accountName}`}><Unlink size={12} /> Disconnect</button>
-                  {healthy && <button type="button" className="btn btn-secondary" style={{ minHeight: 28, padding: '5px 8px', fontSize: 9 }} disabled={publishTestPost.isPending || !dashboardContent.data?.posts.length} onClick={() => requestTestPost(account)}><Send size={12} /> Publish test post</button>}
+                  {healthy && publishingSupported && <button type="button" className="btn btn-secondary" style={{ minHeight: 28, padding: '5px 8px', fontSize: 9 }} disabled={publishTestPost.isPending || !dashboardContent.data?.posts.length} onClick={() => requestTestPost(account)}><Send size={12} /> Publish test post</button>}
+                  {healthy && !publishingSupported && <span className="setting-help">Account connected. Publishing is not enabled for this platform yet.</span>}
                 </div>;
               })}
               {accounts.length === 0 && <span className="setting-help" style={{ margin: 0 }}>Authorize the account you want this workspace to publish to.</span>}
             </div>
-            <button type="button" className="btn btn-secondary" disabled={connectingPlatform !== null} onClick={() => connectPlatform(id)} data-testid={`button-connect-${id}`}>
-              {connectingPlatform === id ? 'Opening…' : needsReconnect ? 'Reconnect account' : accounts.length ? 'Connect another' : 'Connect account'} <ChevronRight size={13} />
-            </button>
+            <div className="social-connect-actions">
+              {accounts.length > 0 && !needsReconnect && <span className="social-connected-button"><CheckCircle2 size={14} /> Connected ✓</span>}
+              {setupNeeded
+                ? <span className="social-setup-button">Setup needed</span>
+                : <button type="button" className="btn btn-secondary" disabled={connectingPlatform !== null} onClick={() => connectPlatform(id)} data-testid={`button-connect-${id}`}>
+                    {connectingPlatform === id ? 'Opening…' : needsReconnect ? 'Reconnect account' : accounts.length ? 'Connect another' : 'Connect account'} <ChevronRight size={13} />
+                  </button>}
+            </div>
           </article>;
         })}
       </div>}
@@ -1733,8 +1756,8 @@ function CreatePostContent() {
             <MediaLibraryPanel onSelect={selectLibraryAsset} />
             {mediaUrl && <div style={{ marginTop: 10, padding: 10, border: '1px solid #34323a', borderRadius: 10 }}>
               {mediaType?.startsWith('video/')
-                ? <PrivateVideoPreview src={mediaUrl} poster={thumbnailUrl} title="Generated video preview" style={{ width: '100%', maxWidth: 300, maxHeight: 220, background: '#111', borderRadius: 8 }} />
-                : <PrivateMediaImage src={thumbnailUrl || mediaUrl} alt="Uploaded media preview" style={{ display: 'block', width: '100%', maxWidth: 300, maxHeight: 220, objectFit: 'contain', background: '#111', borderRadius: 8 }} />}
+                ? <PrivateVideoPreview src={mediaUrl} poster={thumbnailUrl} title="Generated video preview" style={{ width: '100%', maxWidth: 300, maxHeight: 220, background: 'var(--media-stage-bg)', borderRadius: 8 }} />
+                : <PrivateMediaImage src={thumbnailUrl || mediaUrl} alt="Uploaded media preview" style={{ display: 'block', width: '100%', maxWidth: 300, maxHeight: 220, objectFit: 'contain', background: 'var(--media-stage-bg)', borderRadius: 8 }} />}
               <div className="setting-help" style={{ marginTop: 8 }}>{mediaName || 'Uploaded media'}{mediaSizeBytes ? ` · ${formatBytes(mediaSizeBytes)}` : ''}{durationSeconds ? ` · ${durationSeconds.toFixed(1)} sec` : ''}</div>
               {mediaType?.startsWith('video/') && !normalizeWhatsAppNumber(profile.data?.whatsappNumber || profile.data?.phone) && <div className="form-error" role="status">Save a valid WhatsApp number in <Link className="text-link" href="/settings">Settings</Link> before generating a video.</div>}
               {(mediaUrl.startsWith('/api/storage/objects/uploads/') || mediaUrl.startsWith('/api/media-assets/')) && <button className="btn btn-secondary" type="button" disabled={uploading} onClick={() => setMediaEditorOpen(true)} style={{ marginTop: 8 }} data-testid="button-edit-uploaded-media">Edit media</button>}
@@ -1758,7 +1781,7 @@ function CreatePostContent() {
               <div><strong style={{ fontSize: 11 }}>{profile.data?.businessName || 'Your business'}</strong><div className="setting-help">{profile.data?.location || 'Local business'}</div></div>
               <span className="activity-label" style={{ marginLeft: 'auto' }}>{post.status.replaceAll('_', ' ')}</span>
             </div>
-             {post.mediaType?.startsWith('video/') ? <PrivateVideoPreview src={post.mediaUrl} poster={post.thumbnailUrl} title={post.title} style={{ width: '100%', aspectRatio: '4 / 5', background: '#111' }} /> : <PrivateMediaImage src={post.thumbnailUrl || post.mediaUrl} alt={`Post image for ${post.title}`} style={{ display: 'block', width: '100%', aspectRatio: '4 / 5', objectFit: 'cover', background: '#17161b' }} />}
+             {post.mediaType?.startsWith('video/') ? <PrivateVideoPreview src={post.mediaUrl} poster={post.thumbnailUrl} title={post.title} style={{ width: '100%', aspectRatio: '4 / 5', background: 'var(--media-stage-bg)' }} /> : <PrivateMediaImage src={post.thumbnailUrl || post.mediaUrl} alt={`Post image for ${post.title}`} style={{ display: 'block', width: '100%', aspectRatio: '4 / 5', objectFit: 'cover', background: 'var(--media-stage-bg)' }} />}
             <div style={{ padding: '10px 12px' }}>
               <div aria-hidden="true" style={{ fontSize: 19, letterSpacing: 8, marginBottom: 7 }}>♡ ◯ ↗</div>
                <p style={{ margin: '0 0 6px', whiteSpace: 'pre-wrap', fontSize: 12 }}><strong>{profile.data?.businessName || 'Your business'}</strong> <LinkifiedText text={previewCaption} /></p>

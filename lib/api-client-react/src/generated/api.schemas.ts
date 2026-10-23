@@ -411,6 +411,27 @@ export interface LogoutResult {
   loggedOut: boolean;
 }
 
+export type SocialConnectionPlatform = typeof SocialConnectionPlatform[keyof typeof SocialConnectionPlatform];
+
+
+export const SocialConnectionPlatform = {
+  instagram: 'instagram',
+  facebook: 'facebook',
+  tiktok: 'tiktok',
+  linkedin: 'linkedin',
+  x: 'x',
+  youtube: 'youtube',
+  threads: 'threads',
+  pinterest: 'pinterest',
+} as const;
+
+export interface SocialProviderStatus {
+  platform: SocialConnectionPlatform;
+  configured: boolean;
+  missingCredentials: string[];
+  publishingSupported: boolean;
+}
+
 export interface UserProfileUpdate {
   /** @nullable */
   whatsappNumber?: string | null;
@@ -1214,7 +1235,7 @@ export interface ActivityItem {
 
 export interface SocialAccountSummary {
   id: string;
-  platform: SocialPlatform;
+  platform: SocialConnectionPlatform;
   accountName: string;
   /** @nullable */
   accountId: string | null;

@@ -90,3 +90,64 @@
   .ct-repurpose-intro { align-items: flex-start; flex-direction: column; }
   .create-score-factors { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
+
+html:not(.dark) .ct-heading { border-color: #e5e7eb; }
+html:not(.dark) .ct-heading p,
+html:not(.dark) .ct-card p,
+html:not(.dark) .ct-footnote,
+html:not(.dark) .ct-list-heading > span,
+html:not(.dark) .ct-score small,
+html:not(.dark) .ct-flow-note > span,
+html:not(.dark) .ct-repurpose-intro p,
+html:not(.dark) .ct-date,
+html:not(.dark) .create-viral-heading span,
+html:not(.dark) .create-score-main span,
+html:not(.dark) .create-score-factors span,
+html:not(.dark) .create-score-result p,
+html:not(.dark) .create-audience-result p,
+html:not(.dark) .create-score-result small,
+html:not(.dark) .create-audience-result ul { color: #64748b !important; }
+html:not(.dark) .ct-form,
+html:not(.dark) .ct-card,
+html:not(.dark) .ct-empty,
+html:not(.dark) .ct-flow-note,
+html:not(.dark) .ct-repurpose-intro,
+html:not(.dark) .create-viral-tools,
+html:not(.dark) .create-score-result,
+html:not(.dark) .create-audience-result,
+html:not(.dark) .create-score-factors div {
+  color: #0f172a;
+  background: #ffffff;
+  border-color: #e5e7eb;
+}
+html:not(.dark) .ct-flow-note { background: #fff8f2; }
+html:not(.dark) .ct-repurpose-intro { background: #fff7f2; }
+html:not(.dark) .ct-winning-hook,
+html:not(.dark) .create-winning-hook { color: #0f172a; background: #fff7f2; }
+html:not(.dark) .ct-form label,
+html:not(.dark) .ct-idea-card h2,
+html:not(.dark) .ct-list-heading h2,
+html:not(.dark) .ct-empty strong,
+html:not(.dark) .ct-flow-note strong,
+html:not(.dark) .ct-repurpose-intro strong,
+html:not(.dark) .ct-prompt-text,
+html:not(.dark) .ct-variant-caption,
+html:not(.dark) .create-viral-heading strong,
+html:not(.dark) .create-score-factors b,
+html:not(.dark) .create-audience-result > strong,
+html:not(.dark) .create-winning-hook b { color: #0f172a !important; }
+html:not(.dark) .ct-idea-card blockquote { color: #7c3f1c; }
+html:not(.dark) .ct-tool-nav a,
+html:not(.dark) .ct-button-secondary { color: #0f172a; background: #ffffff; border-color: #e5e7eb; }
+html:not(.dark) .ct-skeleton { background: linear-gradient(90deg,#edf1f4 25%,#e2e8ee 50%,#edf1f4 75%); background-size: 200% 100%; }
+html:not(.dark) .create-winning-hook span { color: #b45309; }
+html.dark .ct-heading { border-color: #2a394b; }
+html.dark :is(.ct-form, .ct-card, .ct-empty, .ct-flow-note, .ct-repurpose-intro, .create-viral-tools, .create-score-result, .create-audience-result, .create-score-factors div, .create-winning-hook) {
+  color: #e5edf4;
+  background: #111c2b;
+  border-color: #2a394b;
+}
+html.dark .ct-repurpose-intro,
+html.dark .ct-flow-note,
+html.dark .create-winning-hook { background: #172638; }
+html.dark .ct-skeleton { background: linear-gradient(90deg,#172638 25%,#203248 50%,#172638 75%); background-size: 200% 100%; }

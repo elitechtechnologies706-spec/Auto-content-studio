@@ -1524,7 +1524,7 @@ export const GetDashboardContentResponse = zod.object({
  */
 export const ListSocialAccountsResponseItem = zod.object({
   "id": zod.string().uuid(),
-  "platform": zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x']),
+  "platform": zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x', 'youtube', 'threads', 'pinterest']),
   "accountName": zod.string(),
   "accountId": zod.string().nullable(),
   "status": zod.string(),
@@ -1541,10 +1541,22 @@ export const ListSocialAccountsResponse = zod.array(ListSocialAccountsResponseIt
 
 
 /**
+ * @summary List OAuth setup status for social providers
+ */
+export const GetSocialProviderStatusResponseItem = zod.object({
+  "platform": zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x', 'youtube', 'threads', 'pinterest']),
+  "configured": zod.boolean(),
+  "missingCredentials": zod.array(zod.string()),
+  "publishingSupported": zod.boolean()
+})
+export const GetSocialProviderStatusResponse = zod.array(GetSocialProviderStatusResponseItem)
+
+
+/**
  * @summary Start a secure OAuth connection for a supported social platform
  */
 export const StartSocialAccountConnectionParams = zod.object({
-  "platform": zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x'])
+  "platform": zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x', 'youtube', 'threads', 'pinterest'])
 })
 
 export const StartSocialAccountConnectionResponse = zod.object({
@@ -1556,10 +1568,20 @@ export const StartSocialAccountConnectionResponse = zod.object({
  * @summary Complete a social account OAuth callback
  */
 export const CompleteSocialAccountConnectionParams = zod.object({
-  "platform": zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x'])
+  "platform": zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x', 'youtube', 'threads', 'pinterest'])
 })
 
 export const CompleteSocialAccountConnectionResponse = zod.void()
+
+
+/**
+ * @summary Complete a platform-specific social OAuth callback
+ */
+export const CompleteSocialAccountOAuthCallbackParams = zod.object({
+  "platform": zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x', 'youtube', 'threads', 'pinterest'])
+})
+
+export const CompleteSocialAccountOAuthCallbackResponse = zod.void()
 
 
 /**

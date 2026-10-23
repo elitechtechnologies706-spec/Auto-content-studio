@@ -5,11 +5,11 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
-import type { SocialPlatform } from './socialPlatform';
+import type { SocialConnectionPlatform } from './socialConnectionPlatform';
 
 export interface SocialAccountSummary {
   id: string;
-  platform: SocialPlatform;
+  platform: SocialConnectionPlatform;
   accountName: string;
   /** @nullable */
   accountId: string | null;

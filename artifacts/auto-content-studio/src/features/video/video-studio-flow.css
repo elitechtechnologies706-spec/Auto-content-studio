@@ -21,7 +21,7 @@
 .video-studio-comparison-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .video-studio-comparison figure { min-width: 0; margin: 0; overflow: hidden; border: 1px solid hsl(var(--border)); border-radius: 9px; background: hsl(var(--background)); }
 .video-studio-comparison figcaption { padding: 7px 9px; color: hsl(var(--muted-foreground)); font-size: 9px; font-weight: 700; }
-.video-studio-comparison img, .video-studio-comparison video { display: block; width: 100%; max-height: 260px; aspect-ratio: 4 / 3; object-fit: contain; background: #111; }
+.video-studio-comparison img, .video-studio-comparison video { display: block; width: 100%; max-height: 260px; aspect-ratio: 4 / 3; object-fit: contain; background: var(--media-stage-bg); }
 @media (max-width: 760px) {
   .video-studio-flow { padding: 14px; }
   .video-studio-flow-steps { grid-template-columns: repeat(3, minmax(0, 1fr)); }

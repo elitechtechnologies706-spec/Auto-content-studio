@@ -223,7 +223,7 @@ export function MediaEditor({
            Mute original video audio
          </label>
       </div> : null}
-      <div style={{ margin: "14px 0", maxHeight: 260, overflow: "hidden", borderRadius: 10, background: "#111" }}>
+      <div style={{ margin: "14px 0", maxHeight: 260, overflow: "hidden", borderRadius: 10, background: "var(--media-stage-bg)" }}>
         {isVideo ? <video src={src} controls playsInline style={{ width: "100%", maxHeight: 260, objectFit: "contain" }} /> : <img src={src} alt="Original media preview" style={{ width: "100%", maxHeight: 260, objectFit: "contain" }} />}
       </div>
       <div className="settings-fields">

@@ -4,7 +4,6 @@ import type { Request, Response as ExpressResponse } from "express";
 import {
   db,
   socialAccountsTable,
-  type SocialPlatform,
 } from "@workspace/db";
 import {
   encryptMetadataTokens,
@@ -15,12 +14,16 @@ import { expiryFromDuration } from "./social-account-expiry";
 const META_VERSION = process.env.META_GRAPH_API_VERSION || "v26.0";
 const FLOW_COOKIE = "social_oauth_flow";
 const FLOW_COOKIE_PATH = "/api/auth/callback";
+type SocialPlatform = "facebook" | "instagram" | "tiktok" | "linkedin" | "x" | "youtube" | "threads" | "pinterest";
 const REQUIRED_SCOPES: Record<SocialPlatform, string[]> = {
   facebook: ["pages_show_list", "pages_read_engagement", "pages_manage_posts"],
   instagram: ["pages_show_list", "instagram_basic", "instagram_content_publish", "instagram_manage_insights"],
   tiktok: ["user.info.basic", "video.publish", "video.upload", "video.list"],
   linkedin: ["openid", "profile", "w_member_social", "w_organization_social"],
   x: ["users.read", "tweet.read", "tweet.write", "media.write", "offline.access"],
+  youtube: ["openid", "email", "profile", "https://www.googleapis.com/auth/youtube.readonly", "https://www.googleapis.com/auth/youtube.upload"],
+  threads: ["threads_basic", "threads_content_publish", "threads_manage_insights"],
+  pinterest: ["user_accounts:read", "boards:read", "pins:read", "pins:write"],
 };
 
 type OAuthFlow = {
@@ -35,8 +38,10 @@ type OAuthToken = {
   refresh_token?: string;
   expires_in?: number;
   refresh_expires_in?: number;
+  refresh_token_expires_in?: number;
   scope?: string;
   open_id?: string;
+  user_id?: string;
   data?: Record<string, unknown>;
 };
 type ConnectedAccount = {
@@ -54,13 +59,13 @@ type ConnectedAccount = {
 
 function providerCredentials(platform: SocialPlatform): { clientId: string; clientSecret?: string } | null {
   if (platform === "facebook") {
-    const clientId = process.env.FACEBOOK_CLIENT_ID || process.env.META_APP_ID;
-    const clientSecret = process.env.FACEBOOK_CLIENT_SECRET || process.env.META_APP_SECRET;
+    const clientId = process.env.FACEBOOK_APP_ID || process.env.FACEBOOK_CLIENT_ID || process.env.META_APP_ID;
+    const clientSecret = process.env.FACEBOOK_APP_SECRET || process.env.FACEBOOK_CLIENT_SECRET || process.env.META_APP_SECRET;
     return clientId && clientSecret ? { clientId, clientSecret } : null;
   }
   if (platform === "instagram") {
-    const clientId = process.env.INSTAGRAM_CLIENT_ID || process.env.META_APP_ID;
-    const clientSecret = process.env.INSTAGRAM_CLIENT_SECRET || process.env.META_APP_SECRET;
+    const clientId = process.env.INSTAGRAM_APP_ID || process.env.INSTAGRAM_CLIENT_ID || process.env.META_APP_ID;
+    const clientSecret = process.env.INSTAGRAM_APP_SECRET || process.env.INSTAGRAM_CLIENT_SECRET || process.env.META_APP_SECRET;
     return clientId && clientSecret ? { clientId, clientSecret } : null;
   }
   if (platform === "tiktok") {
@@ -73,22 +78,37 @@ function providerCredentials(platform: SocialPlatform): { clientId: string; clie
     const clientSecret = process.env.LINKEDIN_CLIENT_SECRET;
     return clientId && clientSecret ? { clientId, clientSecret } : null;
   }
-  const clientId = process.env.X_CLIENT_ID;
-  const clientSecret = process.env.X_CLIENT_SECRET;
-  return clientId ? { clientId, ...(clientSecret ? { clientSecret } : {}) } : null;
+  if (platform === "youtube") {
+    const clientId = process.env.GOOGLE_CLIENT_ID;
+    const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
+    return clientId && clientSecret ? { clientId, clientSecret } : null;
+  }
+  if (platform === "threads") {
+    const clientId = process.env.THREADS_CLIENT_ID || process.env.META_APP_ID;
+    const clientSecret = process.env.THREADS_CLIENT_SECRET || process.env.META_APP_SECRET;
+    return clientId && clientSecret ? { clientId, clientSecret } : null;
+  }
+  if (platform === "pinterest") {
+    const clientId = process.env.PINTEREST_APP_ID || process.env.PINTEREST_CLIENT_ID;
+    const clientSecret = process.env.PINTEREST_APP_SECRET || process.env.PINTEREST_CLIENT_SECRET;
+    return clientId && clientSecret ? { clientId, clientSecret } : null;
+  }
+  const clientId = process.env.TWITTER_API_KEY || process.env.X_CLIENT_ID;
+  const clientSecret = process.env.TWITTER_API_SECRET || process.env.X_CLIENT_SECRET;
+  return clientId && clientSecret ? { clientId, clientSecret } : null;
 }
 
 export function missingSocialOAuthCredentials(platform: SocialPlatform): string[] {
   if (platform === "facebook") {
     return [
-      !process.env.FACEBOOK_CLIENT_ID && !process.env.META_APP_ID ? "FACEBOOK_CLIENT_ID (or META_APP_ID)" : null,
-      !process.env.FACEBOOK_CLIENT_SECRET && !process.env.META_APP_SECRET ? "FACEBOOK_CLIENT_SECRET (or META_APP_SECRET)" : null,
+      !process.env.FACEBOOK_APP_ID && !process.env.FACEBOOK_CLIENT_ID && !process.env.META_APP_ID ? "FACEBOOK_APP_ID (or META_APP_ID)" : null,
+      !process.env.FACEBOOK_APP_SECRET && !process.env.FACEBOOK_CLIENT_SECRET && !process.env.META_APP_SECRET ? "FACEBOOK_APP_SECRET (or META_APP_SECRET)" : null,
     ].filter((key): key is string => Boolean(key));
   }
   if (platform === "instagram") {
     return [
-      !process.env.INSTAGRAM_CLIENT_ID && !process.env.META_APP_ID ? "INSTAGRAM_CLIENT_ID (or META_APP_ID)" : null,
-      !process.env.INSTAGRAM_CLIENT_SECRET && !process.env.META_APP_SECRET ? "INSTAGRAM_CLIENT_SECRET (or META_APP_SECRET)" : null,
+      !process.env.INSTAGRAM_APP_ID && !process.env.INSTAGRAM_CLIENT_ID && !process.env.META_APP_ID ? "INSTAGRAM_APP_ID (or META_APP_ID)" : null,
+      !process.env.INSTAGRAM_APP_SECRET && !process.env.INSTAGRAM_CLIENT_SECRET && !process.env.META_APP_SECRET ? "INSTAGRAM_APP_SECRET (or META_APP_SECRET)" : null,
     ].filter((key): key is string => Boolean(key));
   }
   if (platform === "tiktok") {
@@ -100,12 +120,40 @@ export function missingSocialOAuthCredentials(platform: SocialPlatform): string[
   if (platform === "linkedin") {
     return ["LINKEDIN_CLIENT_ID", "LINKEDIN_CLIENT_SECRET"].filter((key) => !process.env[key]);
   }
-  return process.env.X_CLIENT_ID ? [] : ["X_CLIENT_ID"];
+  if (platform === "youtube") {
+    return ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"].filter((key) => !process.env[key]);
+  }
+  if (platform === "threads") {
+    return [
+      !process.env.THREADS_CLIENT_ID && !process.env.META_APP_ID ? "META_APP_ID (or THREADS_CLIENT_ID)" : null,
+      !process.env.THREADS_CLIENT_SECRET && !process.env.META_APP_SECRET ? "META_APP_SECRET (or THREADS_CLIENT_SECRET)" : null,
+    ].filter((key): key is string => Boolean(key));
+  }
+  if (platform === "pinterest") {
+    return [
+      !process.env.PINTEREST_APP_ID && !process.env.PINTEREST_CLIENT_ID ? "PINTEREST_APP_ID" : null,
+      !process.env.PINTEREST_APP_SECRET && !process.env.PINTEREST_CLIENT_SECRET ? "PINTEREST_APP_SECRET" : null,
+    ].filter((key): key is string => Boolean(key));
+  }
+  return [
+    !process.env.TWITTER_API_KEY && !process.env.X_CLIENT_ID ? "TWITTER_API_KEY (or X_CLIENT_ID)" : null,
+    !process.env.TWITTER_API_SECRET && !process.env.X_CLIENT_SECRET ? "TWITTER_API_SECRET (or X_CLIENT_SECRET)" : null,
+  ].filter((key): key is string => Boolean(key));
+}
+
+export function missingSocialOAuthConfiguration(platform: SocialPlatform): string[] {
+  const missing = missingSocialOAuthCredentials(platform);
+  if (!process.env.SESSION_SECRET && !process.env.SUPABASE_SERVICE_ROLE_KEY) {
+    missing.push("SESSION_SECRET (or SUPABASE_SERVICE_ROLE_KEY) for encrypted token storage");
+  }
+  return missing;
 }
 
 export function socialPlatform(value: unknown): SocialPlatform | null {
+  if (value === "twitter") return "x";
   return value === "instagram" || value === "facebook" || value === "tiktok" ||
-    value === "linkedin" || value === "x"
+    value === "linkedin" || value === "x" || value === "youtube" ||
+    value === "threads" || value === "pinterest"
     ? value
     : null;
 }
@@ -126,21 +174,8 @@ export function clearSocialOAuthFlowCookie(res: ExpressResponse): void {
 }
 
 function callbackUrl(platform: SocialPlatform): string {
-  if (platform === "facebook" || platform === "instagram") {
-    const directRedirect = process.env[`${platform.toUpperCase()}_REDIRECT_URI`] || process.env.META_REDIRECT_URI;
-    if (directRedirect) {
-      try {
-        const url = new URL(directRedirect);
-        if (url.protocol === "https:" && url.pathname.endsWith("/api/auth/callback")) {
-          return `${url.origin}${url.pathname}`;
-        }
-      } catch {
-        // A malformed per-provider URI falls through to the configured shared callback.
-      }
-    }
-  }
-  const base = (process.env.SOCIAL_OAUTH_CALLBACK_BASE_URL || "https://autocontentstudio.site/api").replace(/\/+$/, "");
-  return `${base}/auth/callback`;
+  const callbackPlatform = platform === "x" ? "twitter" : platform;
+  return `https://autocontentstudio.site/api/auth/callback/${callbackPlatform}`;
 }
 
 function appSettingsUrl(): URL {
@@ -164,7 +199,7 @@ function makeAuthorizeUrl(
 ): string {
   const callback = callbackUrl(platform);
   const scopes = REQUIRED_SCOPES[platform].join(
-    platform === "facebook" || platform === "instagram" || platform === "tiktok" ? "," : " ",
+    ["facebook", "instagram", "tiktok", "threads", "pinterest"].includes(platform) ? "," : " ",
   );
   if (platform === "facebook" || platform === "instagram") {
     const url = new URL(`https://www.facebook.com/${META_VERSION}/dialog/oauth`);
@@ -181,6 +216,42 @@ function makeAuthorizeUrl(
     const url = new URL("https://www.tiktok.com/v2/auth/authorize/");
     url.search = new URLSearchParams({
       client_key: clientId,
+      redirect_uri: callback,
+      response_type: "code",
+      state,
+      scope: scopes,
+    }).toString();
+    return url.toString();
+  }
+  if (platform === "threads") {
+    const url = new URL("https://www.threads.net/oauth/authorize");
+    url.search = new URLSearchParams({
+      client_id: clientId,
+      redirect_uri: callback,
+      response_type: "code",
+      state,
+      scope: scopes,
+    }).toString();
+    return url.toString();
+  }
+  if (platform === "youtube") {
+    const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
+    url.search = new URLSearchParams({
+      client_id: clientId,
+      redirect_uri: callback,
+      response_type: "code",
+      access_type: "offline",
+      prompt: "consent",
+      include_granted_scopes: "true",
+      state,
+      scope: scopes,
+    }).toString();
+    return url.toString();
+  }
+  if (platform === "pinterest") {
+    const url = new URL("https://www.pinterest.com/oauth/");
+    url.search = new URLSearchParams({
+      client_id: clientId,
       redirect_uri: callback,
       response_type: "code",
       state,
@@ -218,6 +289,7 @@ export function startSocialOAuth(
   userId: string,
   platform: SocialPlatform,
 ): string | null {
+  if (missingSocialOAuthConfiguration(platform).length > 0) return null;
   const credentials = providerCredentials(platform);
   if (!credentials) return null;
   const state = randomBytes(32).toString("base64url");
@@ -310,6 +382,46 @@ async function exchangeCode(
     });
     return (result.data as OAuthToken | undefined) ?? {};
   }
+  if (platform === "threads") {
+    return await requestJson("https://graph.threads.net/oauth/access_token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        client_id: credentials.clientId,
+        client_secret: credentials.clientSecret ?? "",
+        code,
+        grant_type: "authorization_code",
+        redirect_uri: redirectUri,
+      }),
+    }) as OAuthToken;
+  }
+  if (platform === "youtube") {
+    return await requestJson("https://oauth2.googleapis.com/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        client_id: credentials.clientId,
+        client_secret: credentials.clientSecret ?? "",
+        code,
+        grant_type: "authorization_code",
+        redirect_uri: redirectUri,
+      }),
+    }) as OAuthToken;
+  }
+  if (platform === "pinterest") {
+    return await requestJson("https://api.pinterest.com/v5/oauth/token", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+        Authorization: `Basic ${Buffer.from(`${credentials.clientId}:${credentials.clientSecret ?? ""}`).toString("base64")}`,
+      },
+      body: new URLSearchParams({
+        code,
+        grant_type: "authorization_code",
+        redirect_uri: redirectUri,
+      }),
+    }) as OAuthToken;
+  }
   if (platform === "linkedin") {
     const result = await requestJson("https://www.linkedin.com/oauth/v2/accessToken", {
       method: "POST",
@@ -401,6 +513,79 @@ async function connectedAccounts(
     return accounts;
   }
 
+  if (platform === "threads") {
+    const profile = await requestJson(
+      `https://graph.threads.net/v1.0/me?fields=id,username&access_token=${encodeURIComponent(accessToken)}`,
+    );
+    const accountId = typeof profile.id === "string" ? profile.id :
+      typeof token.user_id === "string" ? token.user_id : "";
+    if (!accountId) throw new Error("Threads did not return the connected account ID.");
+    const scopes = parseScopes(token.scope);
+    const missingScopes = REQUIRED_SCOPES.threads.filter((scope) => !scopes.includes(scope));
+    return [{
+      platform,
+      accountId,
+      accountName: typeof profile.username === "string" ? `@${profile.username}` : "Threads account",
+      accessToken,
+      refreshToken: typeof token.refresh_token === "string" ? token.refresh_token : null,
+      expiresIn: typeof token.expires_in === "number" ? token.expires_in : null,
+      refreshExpiresIn: typeof token.refresh_token_expires_in === "number" ? token.refresh_token_expires_in : null,
+      scopes,
+      metadata: { missingScopes },
+    }];
+  }
+
+  if (platform === "youtube") {
+    const channelsResult = await requestJson(
+      "https://youtube.googleapis.com/youtube/v3/channels?part=snippet&mine=true",
+      { headers: { Authorization: `Bearer ${accessToken}` } },
+    );
+    const channels = Array.isArray(channelsResult.items)
+      ? channelsResult.items as Record<string, unknown>[]
+      : [];
+    const channel = channels[0];
+    const snippet = channel?.snippet as Record<string, unknown> | undefined;
+    const accountId = typeof channel?.id === "string" ? channel.id : "";
+    if (!accountId) throw new Error("YouTube did not return a channel for this Google account.");
+    const scopes = parseScopes(token.scope);
+    const missingScopes = REQUIRED_SCOPES.youtube.filter((scope) => !scopes.includes(scope));
+    return [{
+      platform,
+      accountId,
+      accountName: typeof snippet?.title === "string" ? snippet.title : "YouTube channel",
+      accessToken,
+      refreshToken: typeof token.refresh_token === "string" ? token.refresh_token : null,
+      expiresIn: typeof token.expires_in === "number" ? token.expires_in : null,
+      scopes,
+      metadata: { missingScopes },
+    }];
+  }
+
+  if (platform === "pinterest") {
+    const profile = await requestJson("https://api.pinterest.com/v5/user_account", {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    const accountId = typeof profile.account_type === "string" && typeof profile.username === "string"
+      ? `${profile.account_type}:${profile.username}`
+      : typeof profile.username === "string" ? profile.username : "";
+    if (!accountId) throw new Error("Pinterest did not return the connected account ID.");
+    const scopes = parseScopes(token.scope);
+    const missingScopes = REQUIRED_SCOPES.pinterest.filter((scope) => !scopes.includes(scope));
+    return [{
+      platform,
+      accountId,
+      accountName: typeof profile.business_name === "string" && profile.business_name
+        ? profile.business_name
+        : typeof profile.username === "string" ? `@${profile.username}` : "Pinterest account",
+      accessToken,
+      refreshToken: typeof token.refresh_token === "string" ? token.refresh_token : null,
+      expiresIn: typeof token.expires_in === "number" ? token.expires_in : null,
+      refreshExpiresIn: typeof token.refresh_token_expires_in === "number" ? token.refresh_token_expires_in : null,
+      scopes,
+      metadata: { missingScopes },
+    }];
+  }
+
   if (platform === "tiktok") {
     const profile = await requestJson(
       "https://open.tiktokapis.com/v2/user/info/?fields=open_id,display_name,username",
@@ -417,7 +602,9 @@ async function connectedAccounts(
       platform, accountId, accountName: name, accessToken,
       refreshToken: typeof token.refresh_token === "string" ? token.refresh_token : null,
       expiresIn: typeof token.expires_in === "number" ? token.expires_in : null,
-      refreshExpiresIn: typeof token.refresh_expires_in === "number" ? token.refresh_expires_in : null,
+      refreshExpiresIn: typeof token.refresh_expires_in === "number"
+        ? token.refresh_expires_in
+        : typeof token.refresh_token_expires_in === "number" ? token.refresh_token_expires_in : null,
       scopes, metadata: { missingScopes, refreshExpiresIn: token.refresh_expires_in ?? null },
     }];
   }
@@ -436,7 +623,9 @@ async function connectedAccounts(
       accessToken,
       refreshToken: typeof token.refresh_token === "string" ? token.refresh_token : null,
       expiresIn: typeof token.expires_in === "number" ? token.expires_in : null,
-      refreshExpiresIn: typeof token.refresh_expires_in === "number" ? token.refresh_expires_in : null,
+      refreshExpiresIn: typeof token.refresh_expires_in === "number"
+        ? token.refresh_expires_in
+        : typeof token.refresh_token_expires_in === "number" ? token.refresh_token_expires_in : null,
       scopes, metadata: { accountType: "member", missingScopes: memberMissingScopes },
     }];
     try {
@@ -488,7 +677,9 @@ async function connectedAccounts(
     accessToken,
     refreshToken: typeof token.refresh_token === "string" ? token.refresh_token : null,
     expiresIn: typeof token.expires_in === "number" ? token.expires_in : null,
-    refreshExpiresIn: typeof token.refresh_expires_in === "number" ? token.refresh_expires_in : null,
+    refreshExpiresIn: typeof token.refresh_expires_in === "number"
+      ? token.refresh_expires_in
+      : typeof token.refresh_token_expires_in === "number" ? token.refresh_token_expires_in : null,
     scopes, metadata: { missingScopes },
   }];
 }
@@ -504,7 +695,7 @@ async function saveConnectedAccount(userId: string, account: ConnectedAccount): 
     scopes: account.scopes,
     expiresAt: expiryFromDuration(account.expiresIn, now),
     refreshExpiresAt: expiryFromDuration(
-      account.refreshExpiresIn ?? account.metadata?.refreshExpiresIn,
+      account.refreshExpiresIn ?? account.metadata?.refreshExpiresIn ?? account.metadata?.refresh_token_expires_in,
       now,
     ),
   });
@@ -590,7 +781,7 @@ export function socialOAuthFailureRedirect(platform: SocialPlatform, reason: str
 }
 
 export function isSocialProviderConfigured(platform: SocialPlatform): boolean {
-  return providerCredentials(platform) !== null;
+  return providerCredentials(platform) !== null && missingSocialOAuthConfiguration(platform).length === 0;
 }
 
 export function socialRequiredScopes(platform: SocialPlatform): string[] {

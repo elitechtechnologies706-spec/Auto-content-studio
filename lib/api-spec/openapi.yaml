@@ -1223,6 +1223,22 @@ paths:
                   $ref: "#/components/schemas/SocialAccountSummary"
         "401":
           description: Authentication required
+  /social-accounts/providers:
+    get:
+      operationId: getSocialProviderStatus
+      tags: [social]
+      summary: List OAuth setup status for social providers
+      responses:
+        "200":
+          description: Provider setup status without exposing credentials
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SocialProviderStatus"
+        "401":
+          description: Authentication required
   /social-accounts/{platform}/connect:
     post:
       operationId: startSocialAccountConnection
@@ -1233,7 +1249,7 @@ paths:
           in: path
           required: true
           schema:
-            $ref: "#/components/schemas/SocialPlatform"
+            $ref: "#/components/schemas/SocialConnectionPlatform"
       responses:
         "200":
           description: Provider authorization URL
@@ -1255,7 +1271,23 @@ paths:
           in: path
           required: true
           schema:
-            $ref: "#/components/schemas/SocialPlatform"
+            $ref: "#/components/schemas/SocialConnectionPlatform"
+      responses:
+        "302":
+          description: Redirect to the business profile with connection result
+        "400":
+          description: Unsupported platform
+  /auth/callback/{platform}:
+    get:
+      operationId: completeSocialAccountOAuthCallback
+      tags: [social]
+      summary: Complete a platform-specific social OAuth callback
+      parameters:
+        - name: platform
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/SocialConnectionPlatform"
       responses:
         "302":
           description: Redirect to the business profile with connection result
@@ -2088,6 +2120,23 @@ components:
     SocialPlatform:
       type: string
       enum: [instagram, facebook, tiktok, linkedin, x]
+    SocialConnectionPlatform:
+      type: string
+      enum: [instagram, facebook, tiktok, linkedin, x, youtube, threads, pinterest]
+    SocialProviderStatus:
+      type: object
+      properties:
+        platform:
+          $ref: "#/components/schemas/SocialConnectionPlatform"
+        configured:
+          type: boolean
+        missingCredentials:
+          type: array
+          items:
+            type: string
+        publishingSupported:
+          type: boolean
+      required: [platform, configured, missingCredentials, publishingSupported]
     UserProfile:
       type: object
       properties:
@@ -3159,7 +3208,7 @@ components:
           type: string
           format: uuid
         platform:
-          $ref: "#/components/schemas/SocialPlatform"
+          $ref: "#/components/schemas/SocialConnectionPlatform"
         accountName:
           type: string
         accountId:
