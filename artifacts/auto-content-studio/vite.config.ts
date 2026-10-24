@@ -5,10 +5,19 @@ import { defineConfig } from 'vite';
 
 const PORT = Number(process.env.PORT) || 5173;
 const basePath = process.env.BASE_PATH || '/';
+const supabaseFallbackEnv = {
+  ...(typeof process.env.SUPABASE_URL === 'string'
+    ? { 'import.meta.env.SUPABASE_URL': JSON.stringify(process.env.SUPABASE_URL) }
+    : {}),
+  ...(typeof process.env.SUPABASE_ANON_KEY === 'string'
+    ? { 'import.meta.env.SUPABASE_ANON_KEY': JSON.stringify(process.env.SUPABASE_ANON_KEY) }
+    : {}),
+};
 
 export default defineConfig({
   base: basePath,
   plugins: [react(), tailwindcss()],
+  define: supabaseFallbackEnv,
   resolve: {
     alias: {
       '@': path.resolve(import.meta.dirname, 'src'),

@@ -1,7 +1,22 @@
 import { createClient } from "@supabase/supabase-js";
 
-const url = import.meta.env.VITE_SUPABASE_URL?.trim();
-const key = import.meta.env.VITE_SUPABASE_ANON_KEY?.trim();
+const clientEnv = import.meta.env as ImportMetaEnv & {
+  SUPABASE_URL?: string;
+  SUPABASE_ANON_KEY?: string;
+};
+const url =
+  clientEnv.VITE_SUPABASE_URL?.trim() ||
+  clientEnv.SUPABASE_URL?.trim() ||
+  "";
+const key =
+  clientEnv.VITE_SUPABASE_ANON_KEY?.trim() ||
+  clientEnv.SUPABASE_ANON_KEY?.trim() ||
+  "";
+const hasValidClientConfig = url.startsWith("https://") && key.length >= 100;
+
+if (!hasValidClientConfig) {
+  console.warn("Config missing");
+}
 
 const REMEMBER_ME_KEY = "acs:remember-me";
 const REMEMBER_UNTIL_KEY = "acs:remember-until";
@@ -128,7 +143,7 @@ export function clearBrowserSessionStorage(): void {
 if (!rememberMeEnabled()) removePersistedSupabaseSessions();
 
 export const supabase =
-  url && key && url.startsWith("https://")
+  hasValidClientConfig
     ? createClient(url, key, {
         auth: {
           autoRefreshToken: true,
@@ -143,7 +158,7 @@ export const supabase =
 export function requireSupabase() {
   if (!supabase) {
     throw new Error(
-      "Supabase sign-in is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in the site environment.",
+      "Config missing. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in Netlify, or use SUPABASE_URL and SUPABASE_ANON_KEY as fallbacks.",
     );
   }
   return supabase;
