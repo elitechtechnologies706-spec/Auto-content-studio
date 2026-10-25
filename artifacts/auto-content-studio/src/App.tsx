@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/reac
 import {
   Activity, ArrowDownRight, ArrowRight, ArrowUpRight, BarChart3, CalendarDays,
   AlertTriangle, Bell, Check, CheckCircle2, ChevronDown, ChevronRight, CircleHelp, CreditCard, FileText,
-  ImagePlus, LayoutDashboard, LogOut, MapPin, Megaphone, MessageCircle, Moon, Palette, Plus, Search, Settings2, Sun, UserRound, Video, X,
+  ImagePlus, LayoutDashboard, LogOut, MapPin, Megaphone, MessageCircle, Moon, Palette, Plus, Search, Settings2, Sun, Video, X,
   Send, ShieldCheck, Sparkles, Store, Unlink, WandSparkles, type LucideIcon,
 } from 'lucide-react';
 import {
@@ -428,6 +428,7 @@ function AppNavigation({ profile }: { profile?: { businessName?: string | null; 
   const [logoutError, setLogoutError] = useState('');
   const [logoutPending, setLogoutPending] = useState(false);
   const [workspaceId, setWorkspaceId] = useState(() => getAdminWorkspaceId());
+  const [mobileProfileOpen, setMobileProfileOpen] = useState(false);
   const session = useAuthSession();
   const billing = useGetBillingSummary({ query: { queryKey: getGetBillingSummaryQueryKey(), enabled: !!session.data?.user, retry: false }, request: cookieRequest });
   const billingPlanLabel = billing.data?.subscription.lifetimeAccess
@@ -509,12 +510,12 @@ function AppNavigation({ profile }: { profile?: { businessName?: string | null; 
         <button aria-label="Log out" title={logoutError || 'Log out'} className="signout sidebar-signout" onClick={signOut} disabled={logoutPending} data-testid="button-logout"><LogOut size={14} />{logoutPending ? 'Signing out…' : logoutError || 'Log out'}</button>
       </div>
     </aside>
-    <MobileWorkspaceBar initial={initial} profile={profile} planLabel={billingPlanLabel} onSignOut={signOut} logoutPending={logoutPending} />
-    <WorkspaceTopbar profile={profile} planLabel={billingPlanLabel} workspaceId={workspaceId} exitClientWorkspace={exitClientWorkspace} initial={initial} onSignOut={signOut} logoutPending={logoutPending} />
+    <MobileWorkspaceBar initial={initial} profile={profile} planLabel={billingPlanLabel} onSignOut={signOut} logoutPending={logoutPending} profileOpen={mobileProfileOpen} setProfileOpen={setMobileProfileOpen} />
+    <WorkspaceTopbar profile={profile} planLabel={billingPlanLabel} workspaceId={workspaceId} exitClientWorkspace={exitClientWorkspace} initial={initial} onSignOut={signOut} logoutPending={logoutPending} onOpenMobileProfile={() => setMobileProfileOpen(true)} mobileProfileOpen={mobileProfileOpen} />
   </>;
 }
 
-function WorkspaceTopbar({ profile, planLabel, workspaceId, exitClientWorkspace, initial, onSignOut, logoutPending }: {
+function WorkspaceTopbar({ profile, planLabel, workspaceId, exitClientWorkspace, initial, onSignOut, logoutPending, onOpenMobileProfile, mobileProfileOpen }: {
   profile?: { businessName?: string | null; phone?: string | null; email?: string | null; isAdmin?: boolean; isLifetimeMember?: boolean };
   planLabel: string;
   workspaceId: string | null;
@@ -522,6 +523,8 @@ function WorkspaceTopbar({ profile, planLabel, workspaceId, exitClientWorkspace,
   initial: string;
   onSignOut: () => void;
   logoutPending: boolean;
+  onOpenMobileProfile: () => void;
+  mobileProfileOpen: boolean;
 }) {
   const [, setLocation] = useLocation();
   const [query, setQuery] = useState('');
@@ -564,7 +567,15 @@ function WorkspaceTopbar({ profile, planLabel, workspaceId, exitClientWorkspace,
     </div>
     <button type="button" className="theme-toggle" aria-label={`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`} title={`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`} onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')} data-testid="button-theme-toggle">{theme === 'light' ? <Moon size={17} /> : <Sun size={17} />}</button>
     <div className="topbar-popover-wrap account-wrap">
-      <button type="button" className="topbar-profile" aria-label="Open profile menu" aria-expanded={profileOpen} onClick={() => { setProfileOpen((open) => !open); setNotificationsOpen(false); }} data-testid="button-profile-menu"><span className="profile-avatar">{initial}</span><span className="topbar-profile-copy"><strong>{profile?.businessName || 'Your business'}</strong><small>{profile?.isAdmin ? 'Administrator' : 'Workspace account'}</small></span><ChevronDown size={13} /></button>
+      <button type="button" className="topbar-profile" aria-label="Open profile menu" aria-expanded={window.matchMedia('(max-width: 900px)').matches ? mobileProfileOpen : profileOpen} onClick={() => {
+        setNotificationsOpen(false);
+        if (window.matchMedia('(max-width: 900px)').matches) {
+          setProfileOpen(false);
+          onOpenMobileProfile();
+          return;
+        }
+        setProfileOpen((open) => !open);
+      }} data-testid="button-profile-menu"><span className="profile-avatar">{initial}</span><span className="topbar-profile-copy"><strong>{profile?.businessName || 'Your business'}</strong><small>{profile?.isAdmin ? 'Administrator' : 'Workspace account'}</small></span><ChevronDown size={13} /></button>
       {profileOpen && <section className="topbar-popover profile-popover" aria-label="Profile menu" data-testid="popover-profile"><div className="profile-menu-identity"><span className="profile-avatar">{initial}</span><div><strong>{profile?.businessName || 'Your business'}</strong><small>{profile?.email || profile?.phone || 'Account details unavailable'}</small><em>{profile?.isAdmin ? 'Admin' : planLabel}</em></div></div><div className="profile-menu-grid">{([
         ['Business Profile', '/settings', Store], ['Account Settings', '/settings', Settings2], ['Billing', '/billing', CreditCard], ['Connected Accounts', '/integrations', Unlink], ['Support', '/agent', CircleHelp],
       ] as [string, string, LucideIcon][]).map(([label, path, Icon]) => <Link key={label} href={path} onClick={(event) => { if (label === 'Support') { event.preventDefault(); document.querySelector<HTMLButtonElement>('.support-launcher')?.click(); } closeMenus(); }} data-testid={`profile-link-${label.toLowerCase().replaceAll(' ', '-')}`}><Icon size={15} /><span>{label}</span></Link>)}<button type="button" onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')} data-testid="profile-theme-toggle">{theme === 'light' ? <Moon size={15} /> : <Sun size={15} />}<span>Theme · {theme}</span></button><button type="button" className="profile-menu-card-link" onClick={() => { closeMenus(); document.querySelector<HTMLButtonElement>('.icon-topbar-button')?.click(); }} data-testid="profile-link-notifications"><Bell size={15} /><span>Notifications</span></button><button type="button" onClick={() => { closeMenus(); window.dispatchEvent(new Event('acs:add-client-requested')); }} data-testid="profile-add-client"><Plus size={15} /><span>Add Client</span></button>{profile?.isAdmin && <Link href="/admin" onClick={closeMenus} data-testid="profile-link-admin"><ShieldCheck size={15} /><span>Admin hub</span></Link>}</div><button type="button" className="profile-signout" onClick={onSignOut} disabled={logoutPending} data-testid="profile-sign-out"><LogOut size={15} />{logoutPending ? 'Signing out…' : 'Sign Out'}</button></section>}
@@ -572,15 +583,16 @@ function WorkspaceTopbar({ profile, planLabel, workspaceId, exitClientWorkspace,
   </header>;
 }
 
-function MobileWorkspaceBar({ initial, profile, planLabel, onSignOut, logoutPending }: {
+function MobileWorkspaceBar({ initial, profile, planLabel, onSignOut, logoutPending, profileOpen, setProfileOpen }: {
   initial: string;
   profile?: { businessName?: string | null; phone?: string | null; email?: string | null; isAdmin?: boolean; isLifetimeMember?: boolean };
   planLabel: string;
   onSignOut: () => void;
   logoutPending: boolean;
+  profileOpen: boolean;
+  setProfileOpen: (open: boolean) => void;
 }) {
   const [location] = useLocation();
-  const [profileOpen, setProfileOpen] = useState(false);
   const navigation = useWorkspaceNavigation(Boolean(profile?.isAdmin));
   const serviceItems = navigation.filter(({ path }) => !['/dashboard', '/calendar', '/posts', '/create'].includes(path));
   const [installEvent, setInstallEvent] = useState<(Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> }) | null>(null);
@@ -618,7 +630,6 @@ function MobileWorkspaceBar({ initial, profile, planLabel, onSignOut, logoutPend
       <Link href="/posts" className={`mobile-bar-link${['/posts', '/queue', '/approvals'].includes(location) ? ' active' : ''}`} aria-current={['/posts', '/queue', '/approvals'].includes(location) ? 'page' : undefined} data-testid="mobile-nav-content"><FileText size={18} /><span>Content</span></Link>
       <Link href="/create" className={`mobile-bar-link mobile-generate${['/create', '/video-studio'].includes(location) ? ' active' : ''}`} aria-current={location === '/create' ? 'page' : undefined} data-testid="mobile-nav-generate"><Plus size={21} /><span>Generate</span></Link>
       <Link href="/calendar" className={`mobile-bar-link${location === '/calendar' ? ' active' : ''}`} aria-current={location === '/calendar' ? 'page' : undefined} data-testid="mobile-nav-schedule"><CalendarDays size={18} /><span>Schedule</span></Link>
-      <button type="button" className={`mobile-bar-link${profileOpen ? ' active' : ''}`} onClick={() => setProfileOpen(true)} aria-haspopup="dialog" aria-expanded={profileOpen} data-testid="mobile-nav-profile"><span className="mobile-profile-avatar">{initial}<UserRound size={10} /></span><span>Profile</span></button>
     </nav>
     {profileOpen && <div className="mobile-sheet-backdrop" onClick={() => setProfileOpen(false)}>
       <section className="mobile-profile-sheet" role="dialog" aria-modal="true" aria-labelledby="mobile-profile-title" onClick={(event) => event.stopPropagation()} data-testid="mobile-profile-sheet">
