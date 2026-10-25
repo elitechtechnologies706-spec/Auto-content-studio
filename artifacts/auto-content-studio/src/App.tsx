@@ -581,24 +581,18 @@ function MobileWorkspaceBar({ initial, profile, planLabel, onSignOut, logoutPend
 }) {
   const [location] = useLocation();
   const [profileOpen, setProfileOpen] = useState(false);
-  const [clientsOpen, setClientsOpen] = useState(false);
   const navigation = useWorkspaceNavigation(Boolean(profile?.isAdmin));
   const serviceItems = navigation.filter(({ path }) => !['/dashboard', '/calendar', '/posts', '/create'].includes(path));
   const [installEvent, setInstallEvent] = useState<(Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> }) | null>(null);
   const { theme, setTheme } = useWorkspaceTheme();
   useEffect(() => {
-    if (!profileOpen && !clientsOpen) return;
+    if (!profileOpen) return;
     const close = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') { setProfileOpen(false); setClientsOpen(false); }
+      if (event.key === 'Escape') setProfileOpen(false);
     };
     window.addEventListener('keydown', close);
     return () => window.removeEventListener('keydown', close);
-  }, [clientsOpen, profileOpen]);
-  useEffect(() => {
-    const closeClientSheet = () => setClientsOpen(false);
-    window.addEventListener('acs:client-changed', closeClientSheet);
-    return () => window.removeEventListener('acs:client-changed', closeClientSheet);
-  }, []);
+  }, [profileOpen]);
   useEffect(() => {
     const onInstallPrompt = (event: Event) => {
       event.preventDefault();
@@ -624,15 +618,8 @@ function MobileWorkspaceBar({ initial, profile, planLabel, onSignOut, logoutPend
       <Link href="/posts" className={`mobile-bar-link${['/posts', '/queue', '/approvals'].includes(location) ? ' active' : ''}`} aria-current={['/posts', '/queue', '/approvals'].includes(location) ? 'page' : undefined} data-testid="mobile-nav-content"><FileText size={18} /><span>Content</span></Link>
       <Link href="/create" className={`mobile-bar-link mobile-generate${['/create', '/video-studio'].includes(location) ? ' active' : ''}`} aria-current={location === '/create' ? 'page' : undefined} data-testid="mobile-nav-generate"><Plus size={21} /><span>Generate</span></Link>
       <Link href="/calendar" className={`mobile-bar-link${location === '/calendar' ? ' active' : ''}`} aria-current={location === '/calendar' ? 'page' : undefined} data-testid="mobile-nav-schedule"><CalendarDays size={18} /><span>Schedule</span></Link>
-      <button type="button" className={`mobile-bar-link${clientsOpen ? ' active' : ''}`} onClick={() => { setProfileOpen(false); setClientsOpen(true); }} aria-haspopup="dialog" aria-expanded={clientsOpen} data-testid="mobile-nav-clients"><Store size={18} /><span>Clients</span></button>
-      <button type="button" className={`mobile-bar-link${profileOpen ? ' active' : ''}`} onClick={() => { setClientsOpen(false); setProfileOpen(true); }} aria-haspopup="dialog" aria-expanded={profileOpen} data-testid="mobile-nav-profile"><span className="mobile-profile-avatar">{initial}<UserRound size={10} /></span><span>Profile</span></button>
+      <button type="button" className={`mobile-bar-link${profileOpen ? ' active' : ''}`} onClick={() => setProfileOpen(true)} aria-haspopup="dialog" aria-expanded={profileOpen} data-testid="mobile-nav-profile"><span className="mobile-profile-avatar">{initial}<UserRound size={10} /></span><span>Profile</span></button>
     </nav>
-    {clientsOpen && <div className="mobile-sheet-backdrop" onClick={() => setClientsOpen(false)}>
-      <section className="mobile-profile-sheet mobile-clients-sheet" role="dialog" aria-modal="true" aria-labelledby="mobile-clients-title" onClick={(event) => event.stopPropagation()} data-testid="mobile-clients-sheet">
-        <div className="sheet-handle" /><div className="sheet-title-row"><div><span className="sheet-kicker">CLIENT WORKSPACES</span><h2 id="mobile-clients-title">Choose a client</h2></div><button type="button" autoFocus aria-label="Close client workspaces" onClick={() => setClientsOpen(false)} data-testid="close-clients-sheet"><X size={18} /></button></div>
-        <ClientSwitcher />
-      </section>
-    </div>}
     {profileOpen && <div className="mobile-sheet-backdrop" onClick={() => setProfileOpen(false)}>
       <section className="mobile-profile-sheet" role="dialog" aria-modal="true" aria-labelledby="mobile-profile-title" onClick={(event) => event.stopPropagation()} data-testid="mobile-profile-sheet">
         <div className="sheet-handle" /><div className="sheet-title-row"><div><span className="sheet-kicker">YOUR WORKSPACE</span><h2 id="mobile-profile-title">Profile & tools</h2></div><button type="button" autoFocus aria-label="Close profile panel" onClick={() => setProfileOpen(false)} data-testid="close-profile-sheet"><X size={18} /></button></div>
