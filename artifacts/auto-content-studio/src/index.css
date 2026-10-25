@@ -884,6 +884,9 @@ body { background: #f2f6f8; color: #1b2b42; }
 .app-layout > .workspace-topbar { grid-column: 2; grid-row: 1; }
 .app-layout > .workspace { grid-column: 2; grid-row: 2; max-width: none; padding-top: 30px; }
 .app-layout > .side-nav { grid-column: 1; grid-row: 1 / 3; z-index: 8; order: initial; height: 100dvh; padding: 24px 15px 18px; border-right: 1px solid #e1e8eb; background: #fff; }
+@media (min-width: 901px) {
+  .workspace-topbar .topbar-brand { display: none; }
+}
 .side-nav .p2-desktop-nav { display: grid; gap: 4px; margin-top: 13px; }
 .side-nav .side-link { min-height: 41px; height: auto; padding: 0 12px; border-radius: 9px; color: #657489; font-size: 12px; font-weight: 600; transition: color .16s, background .16s, transform .16s; }
 .side-nav .side-link svg { color: #8794a6; }
