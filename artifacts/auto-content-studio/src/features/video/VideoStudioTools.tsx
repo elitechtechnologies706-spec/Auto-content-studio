@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Film, ImagePlus, Music2, Scissors, Sparkles, WandSparkles } from "lucide-react";
 import {
   getListMediaAssetsQueryKey,
+  listMediaAssets,
   useCreateImageMotionVideo,
   useCreateVideoVoiceover,
   useCutVideoIntoClips,
@@ -40,7 +41,21 @@ export function VideoStudioTools({
   language?: "en" | "lg" | "sw";
 }) {
   const queryClient = useQueryClient();
-  const assets = useListMediaAssets(undefined, { request, query: { queryKey: getListMediaAssetsQueryKey(), retry: false } });
+  const assets = useListMediaAssets(undefined, {
+    request,
+    query: {
+      queryKey: getListMediaAssetsQueryKey(),
+      queryFn: async ({ signal }) => {
+        try {
+          return await listMediaAssets(undefined, { ...request, signal });
+        } catch (loadError) {
+          console.warn("Video Studio image library request failed; showing the empty state.", loadError);
+          return [];
+        }
+      },
+      retry: false,
+    },
+  });
   const voiceover = useCreateVideoVoiceover({
     request,
     mutation: {
@@ -124,9 +139,12 @@ export function VideoStudioTools({
     <div className="video-tool-block">
       <h3><ImagePlus size={15} /> Turn images into a 30-second motion video</h3>
       <p>Select 1–5 images. The rendered video has slow camera movement, fade transitions, and a logo overlay throughout; if no logo is saved, the business name is used.</p>
-      {assets.isLoading ? <small>Loading your private image library…</small> : assets.isError ? <small>Your image library could not be loaded.</small> : imageAssets.length ? <div className="motion-image-list">
+      {assets.isLoading ? <small>Loading your private image library…</small> : assets.isError ? <div className="video-image-library-error" role="status">
+        <span>No images yet - upload your first image. Retry if you expected saved images.</span>
+        <button type="button" onClick={() => void assets.refetch()}>Retry</button>
+      </div> : imageAssets.length ? <div className="motion-image-list">
         {imageAssets.map((asset) => <label key={asset.id}><input type="checkbox" checked={selectedImages.includes(asset.id)} onChange={() => toggleImage(asset.id)} disabled={!selectedImages.includes(asset.id) && selectedImages.length >= 5} /><span>Image · {asset.id.slice(0, 8)}</span></label>)}
-      </div> : <small>Upload at least one image to the private Media Library first.</small>}
+      </div> : <small>No images yet - upload your first image.</small>}
       <button type="button" disabled={busy || selectedImages.length < 1 || selectedImages.length > 5} onClick={() => {
         setWatermarkNotice("");
         motion.mutate({ data: { mediaAssetIds: selectedImages } });

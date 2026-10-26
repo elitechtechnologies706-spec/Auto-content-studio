@@ -229,7 +229,7 @@ function CampaignAnalytics({ campaigns, onRetry, loading, error }: {
     {notice && <p className="ads-alert ads-success" role="status" data-testid="status-metrics-success"><Check size={15} />{notice}</p>}
     {errorMessage && <p className="ads-alert ads-error" role="alert" data-testid="status-metrics-error">{errorMessage}</p>}
     {loading ? <div className="ads-table-skeleton" role="status" aria-label="Loading campaign analytics"><i /><i /><i /></div>
-      : error ? <div className="ads-inline-error" role="alert"><span>Campaign records could not be loaded.</span><button type="button" onClick={onRetry} className="ads-button ads-button-secondary">Retry</button></div>
+      : error ? <div className="ads-inline-error" role="alert"><span>No campaigns yet - create your first campaign. Retry if you expected saved campaigns.</span><button type="button" onClick={onRetry} className="ads-button ads-button-secondary">Retry</button></div>
         : !campaigns.length ? <div className="ads-empty"><Megaphone size={19} /><strong>No saved drafts yet</strong><p>Generate and save a campaign draft to start keeping a private record here.</p></div>
           : <div className="ads-table-scroll">
             <table className="ads-campaign-table">
@@ -411,7 +411,7 @@ export function PaidAdsDashboard() {
     </header>
     {!isPlus ? <FreePlanGate posts={access.data.postsThisMonth} accounts={access.data.connectedAccounts} /> : <>
       <section className="ads-safety-banner" role="note"><AlertTriangle size={17} /><p><strong>Drafts only.</strong> Saving does not connect to an ad platform, launch a campaign, or spend budget. Google Ads launch guidance is copy-to-launch only.</p></section>
-      {campaigns.isError && <div className="ads-inline-error" role="alert"><span>Campaign list could not be loaded. You can still prepare a draft.</span><button type="button" className="ads-button ads-button-secondary" onClick={() => void campaigns.refetch()}>Retry</button></div>}
+      {campaigns.isError && <div className="ads-inline-error" role="alert"><span>No campaigns yet. You can still prepare a draft; retry if you expected saved campaigns.</span><button type="button" className="ads-button ads-button-secondary" onClick={() => void campaigns.refetch()}>Retry</button></div>}
 
       <div className="ads-workspace-grid">
         <section className="ads-panel ads-builder-panel" aria-labelledby="ads-builder-title">

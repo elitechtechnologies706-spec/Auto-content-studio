@@ -31,3 +31,6 @@ VITE_SUPABASE_URL = "https://qtaqheadmggwnqqbswli.supabase.co"
 [nix]
 channel = "stable-25_05"
 packages = ["ffmpeg"]
+
+[objectStorage]
+defaultBucketID = "replit-objstore-5e72d948-c71f-48ed-b1dc-92eb7fb760ef"

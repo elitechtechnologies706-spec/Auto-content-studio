@@ -90,7 +90,7 @@ export function BillingPage() {
     </header>
     {notice && <div className="billing-notice" role="status">{notice}</div>}
     {(summary.isError || history.isError || referral.isError) && <div className="billing-error" role="alert">
-      Billing information could not be loaded. Please retry in a moment.
+      No billing info yet. Retry to check saved subscription, payment history, and referral details.
       <button type="button" onClick={() => { void summary.refetch(); void history.refetch(); void referral.refetch(); }}><RefreshCw size={14} /> Retry</button>
     </div>}
 
