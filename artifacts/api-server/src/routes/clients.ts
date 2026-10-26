@@ -178,6 +178,10 @@ router.post("/clients/initialize", async (req, res): Promise<void> => {
 router.post("/clients", async (req, res): Promise<void> => {
   const authUser = await requireAuthenticatedUser(req, res);
   if (!authUser) return;
+  if (!authUser.isAdmin) {
+    res.status(403).json({ error: "Only administrators can add client workspaces." });
+    return;
+  }
   const parsed = CreateClientBody.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: "Enter the business name, niche, and at least one service." });

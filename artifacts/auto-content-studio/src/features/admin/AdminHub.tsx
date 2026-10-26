@@ -13,6 +13,7 @@ import type { AdminClient } from '@workspace/api-client-react';
 import { useLocation } from 'wouter';
 import { useAuthSession } from '@/lib/auth-session';
 import { AdminAgentsPanel } from '@/features/owner/OwnerFeatures';
+import { AdminServiceAccess } from '@/features/admin/AdminServiceAccess';
 import fullLogo from '@/assets/logo-full-transparent.webp';
 
 const request = { credentials: 'include' as RequestCredentials };
@@ -71,16 +72,17 @@ export function AdminHub() {
   const queryClient = useQueryClient();
   const session = useAuthSession();
   const profile = useGetProfile({ query: { queryKey: getGetProfileQueryKey(), retry: false }, request });
-  const overview = useGetAdminOverview({ query: { queryKey: getGetAdminOverviewQueryKey(), retry: false, refetchOnMount: 'always' }, request });
-  const clients = useListAdminClients({ query: { queryKey: getListAdminClientsQueryKey(), retry: false, refetchOnMount: 'always' }, request });
-  const activity = useListAdminActivity({ query: { queryKey: getListAdminActivityQueryKey(), retry: false, refetchOnMount: 'always' }, request });
+  const overview = useGetAdminOverview({ query: { queryKey: getGetAdminOverviewQueryKey(), enabled: profile.data?.isAdmin === true, retry: false, refetchOnMount: 'always' }, request });
+  const clients = useListAdminClients({ query: { queryKey: getListAdminClientsQueryKey(), enabled: profile.data?.isAdmin === true, retry: false, refetchOnMount: 'always' }, request });
+  const activity = useListAdminActivity({ query: { queryKey: getListAdminActivityQueryKey(), enabled: profile.data?.isAdmin === true, retry: false, refetchOnMount: 'always' }, request });
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: getGetAdminOverviewQueryKey() });
     void queryClient.invalidateQueries({ queryKey: getListAdminClientsQueryKey() });
     void queryClient.invalidateQueries({ queryKey: getListAdminActivityQueryKey() });
   };
-  if (profile.isLoading || overview.isLoading || clients.isLoading || activity.isLoading) return <div className="admin-page"><AdminLoading /></div>;
+  if (profile.isLoading) return <div className="admin-page"><AdminLoading /></div>;
   if (!profile.data?.isAdmin) return <div className="admin-page"><div className="admin-denied"><Shield size={22} /><h1>Admin access required</h1><p>This workspace is only available to approved administrators.</p></div></div>;
+  if (overview.isLoading || clients.isLoading || activity.isLoading) return <div className="admin-page"><AdminLoading /></div>;
   return <div className="admin-page">
     <header className="admin-heading"><div><img className="admin-system-logo" src={fullLogo} alt="Auto Content Studio — Create. Post. Sell." /><span className="admin-eyebrow"><span /> OPERATIONS / GLOBAL OVERVIEW</span><h1>Admin hub</h1><p>Accounts, publishing activity, and access across the studio.</p></div><div className="admin-live"><i /> Live workspace</div></header>
     {(overview.isError || clients.isError || activity.isError) && <ErrorNotice retry={refresh}>Some admin data could not be loaded. Retry to refresh the workspace.</ErrorNotice>}
@@ -127,6 +129,7 @@ export function AdminHub() {
           : <p className="admin-no-payments">{overview.data?.billingSchemaReady ? "No demo checkouts recorded yet." : "Apply the billing migration to load checkout records."}</p>}
       </div>
     </section>
+    <AdminServiceAccess />
     <div className="admin-main-grid">
       <section className="admin-panel admin-clients-panel">
         <div className="admin-panel-head"><div><span className="admin-kicker">ACCOUNT DIRECTORY</span><h2>Businesses</h2></div><span className="admin-count">{clients.data?.clients.length ?? 0} accounts</span></div>

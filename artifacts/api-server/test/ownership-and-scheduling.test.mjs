@@ -679,6 +679,27 @@ test("client initialization persists the four starter clients per workspace with
   assert.equal((await otherWorkspace.json()).length, 4);
 });
 
+test("ordinary clients cannot add managed client workspaces", async () => {
+  const previousAdminEmails = process.env.ADMIN_EMAILS;
+  delete process.env.ADMIN_EMAILS;
+  try {
+    const response = await request("/clients", "owner-token", {
+      method: "POST",
+      body: JSON.stringify({
+        name: "Unauthorized client",
+        niche: "Retail",
+        services: ["Products"],
+      }),
+    });
+    assert.equal(response.status, 403);
+    assert.equal((await response.json()).error, "Only administrators can add client workspaces.");
+    assert.equal(rows.clients.some((client) => client.name === "Unauthorized client"), false);
+  } finally {
+    if (previousAdminEmails === undefined) delete process.env.ADMIN_EMAILS;
+    else process.env.ADMIN_EMAILS = previousAdminEmails;
+  }
+});
+
 test("client post reads reject a client owned by another workspace", async () => {
   const foreignClientId = "66666666-6666-4666-8666-666666666666";
   rows.clients.push({

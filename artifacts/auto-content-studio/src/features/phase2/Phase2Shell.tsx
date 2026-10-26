@@ -7,7 +7,7 @@ import {
   Instagram, LayoutDashboard, Megaphone, Plus, Settings2, Shield, Sparkles, Video, Lightbulb,
 } from 'lucide-react';
 import {
-  getListClientsQueryKey, useInitializeClients, useListClients,
+  getGetProfileQueryKey, getListClientsQueryKey, useGetProfile, useInitializeClients, useListClients,
 } from '@workspace/api-client-react';
 import type { Client } from '@workspace/api-client-react';
 import { useAuthSession } from '@/lib/auth-session';
@@ -54,6 +54,10 @@ export function useWorkspaceNavigation(isAdmin = false) {
 export function useClientScope(initializeIfEmpty = false) {
   const session = useAuthSession();
   const queryClient = useQueryClient();
+  const profile = useGetProfile({
+    query: { queryKey: getGetProfileQueryKey(), enabled: !!session.data?.user, retry: false },
+    request: cookieRequest,
+  });
   const list = useListClients({
     query: { queryKey: getListClientsQueryKey(), enabled: !!session.data?.user },
     request: cookieRequest,
@@ -74,8 +78,9 @@ export function useClientScope(initializeIfEmpty = false) {
   }, [initializeIfEmpty, initialize, list.data, list.isSuccess, queryClient, session.data?.user?.id]);
 
   useEffect(() => {
-    if (!list.isSuccess) return;
-    const rows = list.data || [];
+    if (!list.isSuccess || (!profile.isSuccess && !profile.isError)) return;
+    const allRows = list.data || [];
+    const rows = profile.data?.isAdmin ? allRows : allRows.slice(0, 1);
     if (rows.some((client) => client.id === selectedClientId)) return;
     const fallback = rows[0]?.id || '';
     setSelectedClientId(fallback);
@@ -83,7 +88,7 @@ export function useClientScope(initializeIfEmpty = false) {
       if (fallback) window.localStorage.setItem('acs:selected-client', fallback);
       else window.localStorage.removeItem('acs:selected-client');
     } catch { /* Storage may be unavailable in private browsing. */ }
-  }, [list.data, list.isSuccess, selectedClientId]);
+  }, [list.data, list.isSuccess, profile.data?.isAdmin, profile.isError, profile.isSuccess, selectedClientId]);
 
   useEffect(() => {
     const syncSelection = () => {
@@ -93,7 +98,9 @@ export function useClientScope(initializeIfEmpty = false) {
     return () => window.removeEventListener('acs:client-changed', syncSelection);
   }, []);
 
-  const clients = list.data || [];
+  const allClients = list.data || [];
+  const isAdmin = profile.data?.isAdmin === true;
+  const clients = isAdmin ? allClients : allClients.slice(0, 1);
   const selectedClient = clients.find((client) => client.id === selectedClientId);
   const selectClient = (id: string) => {
     if (!clients.some((client) => client.id === id)) return;
@@ -101,12 +108,13 @@ export function useClientScope(initializeIfEmpty = false) {
     try { window.localStorage.setItem('acs:selected-client', id); } catch { /* Keep in-memory selection. */ }
     window.dispatchEvent(new Event('acs:client-changed'));
   };
-  return { clients, list, selectedClient, selectedClientId: selectedClient?.id || '', selectClient };
+  return { clients, list, selectedClient, selectedClientId: selectedClient?.id || '', selectClient, isAdmin };
 }
 
-export function ClientSwitcher() {
+export function ClientSwitcher({ isAdmin: isAdminProp }: { isAdmin?: boolean }) {
   const queryClient = useQueryClient();
-  const { clients, list, selectedClient, selectClient } = useClientScope(true);
+  const { clients, list, selectedClient, selectClient, isAdmin: scopeIsAdmin } = useClientScope(true);
+  const isAdmin = isAdminProp ?? scopeIsAdmin;
   const [showCreate, setShowCreate] = useState(false);
   const [name, setName] = useState('');
   const [niche, setNiche] = useState('');
@@ -117,13 +125,21 @@ export function ClientSwitcher() {
   const [generating, setGenerating] = useState(false);
 
   useEffect(() => {
-    const openCreate = () => { setShowCreate(true); setError(''); };
+    const openCreate = () => {
+      if (!isAdmin) return;
+      setShowCreate(true);
+      setError('');
+    };
     window.addEventListener('acs:add-client-requested', openCreate);
     return () => window.removeEventListener('acs:add-client-requested', openCreate);
-  }, []);
+  }, [isAdmin]);
 
   const createClient = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (!isAdmin) {
+      setError('Only administrators can add client workspaces.');
+      return;
+    }
     setError('');
     setNotice('');
     setPending(true);
@@ -185,17 +201,19 @@ export function ClientSwitcher() {
     <span className="p2-overline">Client workspace</span>
     {list.isLoading ? <span className="p2-select-loading">Loading clients…</span> : list.isError
       ? <span className="p2-select-error">Client list unavailable</span>
-      : clients.length ? <select value={selectedClient?.id || ''} onChange={(event) => selectClient(event.target.value)} aria-label="Select client workspace">
-        {clients.map((client) => <option key={client.id} value={client.id}>{client.name}</option>)}
-      </select>
+      : clients.length ? isAdmin
+        ? <select value={selectedClient?.id || ''} onChange={(event) => selectClient(event.target.value)} aria-label="Select client workspace">
+          {clients.map((client) => <option key={client.id} value={client.id}>{client.name}</option>)}
+        </select>
+        : <span className="p2-select-loading" data-testid="current-business-workspace">{selectedClient?.name || clients[0]?.name}</span>
       : <span className="p2-select-loading">{list.isFetching ? 'Setting up workspace…' : 'No client workspaces'}</span>}
     <div className="p2-client-actions">
       {selectedClient && <button type="button" className="p2-button subtle" disabled={generating} onClick={() => void generateWeek()}>
         <Sparkles size={13} /> {generating ? 'Creating drafts…' : 'Generate 7 posts'}
       </button>}
-      <button type="button" className="p2-button subtle" onClick={() => { setShowCreate((open) => !open); setError(''); }}>{showCreate ? 'Close' : '+ Add client'}</button>
+      {isAdmin && <button type="button" className="p2-button subtle" onClick={() => { setShowCreate((open) => !open); setError(''); }}>{showCreate ? 'Close' : '+ Add client'}</button>}
     </div>
-    {showCreate && <form className="p2-client-create" onSubmit={(event) => void createClient(event)}>
+    {showCreate && isAdmin && <form className="p2-client-create" onSubmit={(event) => void createClient(event)}>
       <label>Business name<input required minLength={2} maxLength={120} value={name} onChange={(event) => setName(event.target.value)} /></label>
       <label>Business niche<input required minLength={2} maxLength={120} value={niche} onChange={(event) => setNiche(event.target.value)} placeholder="e.g. Restaurant" /></label>
       <label>Services or products<input required value={services} onChange={(event) => setServices(event.target.value)} placeholder="Separate items with commas" /></label>

@@ -4,7 +4,7 @@ import {
   Activity, ArrowDownRight, ArrowRight, ArrowUpRight, BarChart3, CalendarDays,
   AlertTriangle, Bell, Check, CheckCircle2, ChevronDown, ChevronRight, CircleHelp, CreditCard, FileText,
   ImagePlus, LayoutDashboard, LogOut, MapPin, Megaphone, MessageCircle, Moon, Palette, Plus, Search, Settings2, Sun, Video, X,
-  Send, ShieldCheck, Sparkles, Store, Unlink, WandSparkles, type LucideIcon,
+  Send, ShieldCheck, Sparkles, Store, Unlink, Users, WandSparkles, type LucideIcon,
 } from 'lucide-react';
 import {
   getGetDashboardActivityQueryKey, getGetDashboardContentQueryKey, getGetDashboardSummaryQueryKey,
@@ -453,9 +453,6 @@ function AppNavigation({ profile }: { profile?: { businessName?: string | null; 
     queryClient.clear();
     setLocation('/admin');
   };
-  const focusClientSwitcher = () => {
-    document.querySelector<HTMLSelectElement>('.workspace-topbar .p2-client-switcher select')?.focus();
-  };
   const requestClientAction = (name: 'acs:add-client-requested' | 'acs:generate-week-requested') => {
     window.dispatchEvent(new Event(name));
   };
@@ -498,10 +495,10 @@ function AppNavigation({ profile }: { profile?: { businessName?: string | null; 
         <span className="nav-section-label">Quick actions</span>
         <Link className="sidebar-action sidebar-action-primary" href="/create" data-testid="sidebar-action-create"><Plus size={15} /> Create post</Link>
         <button className="sidebar-action sidebar-action-accent" type="button" onClick={() => requestClientAction('acs:generate-week-requested')} data-testid="sidebar-action-generate-week"><Sparkles size={15} /> Generate 7 posts</button>
-        <button className="sidebar-action" type="button" onClick={() => requestClientAction('acs:add-client-requested')} data-testid="sidebar-action-add-client"><Plus size={15} /> Add client</button>
-        <button className="sidebar-action" type="button" onClick={focusClientSwitcher} data-testid="sidebar-action-clients"><Store size={15} /> Clients</button>
+        {profile?.isAdmin && <button className="sidebar-action" type="button" onClick={() => requestClientAction('acs:add-client-requested')} data-testid="sidebar-action-add-client"><Plus size={15} /> Add client</button>}
+        {profile?.isAdmin && <Link className="sidebar-action" href="/admin" data-testid="sidebar-action-clients"><Store size={15} /> Clients</Link>}
         <Link className="sidebar-action" href="/integrations" data-testid="sidebar-action-social-accounts"><Store size={15} /> Social accounts</Link>
-        <Link className="sidebar-action" href="/dashboard#workspace-activity" data-testid="sidebar-action-workspace-activity"><Activity size={15} /> Workspace activity</Link>
+        {profile?.isAdmin && <Link className="sidebar-action" href="/dashboard#workspace-activity" data-testid="sidebar-action-workspace-activity"><Activity size={15} /> Workspace activity</Link>}
         <button className="sidebar-action" type="button" onClick={openSupport} data-testid="sidebar-action-support"><CircleHelp size={15} /> Support</button>
       </section>
       <div className="nav-bottom">
@@ -555,7 +552,7 @@ function WorkspaceTopbar({ profile, planLabel, workspaceId, exitClientWorkspace,
   return <header className="workspace-topbar">
     <Link href="/dashboard" className="topbar-brand" aria-label="Auto Content Studio dashboard"><Brand /></Link>
     <div className="topbar-workspace">
-      {workspaceId ? <div className="admin-scope-indicator topbar-admin-scope"><span>ADMIN VIEW</span><strong>{profile?.businessName || 'Client workspace'}</strong><button type="button" onClick={exitClientWorkspace}>Return to Admin</button></div> : <ClientSwitcher />}
+      {workspaceId ? <div className="admin-scope-indicator topbar-admin-scope"><span>ADMIN VIEW</span><strong>{profile?.businessName || 'Client workspace'}</strong><button type="button" onClick={exitClientWorkspace}>Return to Admin</button></div> : <ClientSwitcher isAdmin={profile?.isAdmin} />}
     </div>
     <div className="topbar-search-wrap">
       <label className="topbar-search" htmlFor="quick-navigation-search"><Search size={16} /><input id="quick-navigation-search" type="search" value={query} placeholder="Search pages…" aria-label="Quick navigation search" onFocus={() => setSearchOpen(true)} onChange={(event) => { setQuery(event.target.value); setSearchOpen(true); }} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); navigateFirst(); } if (event.key === 'Escape') setSearchOpen(false); }} /><kbd>↵</kbd></label>
@@ -578,7 +575,7 @@ function WorkspaceTopbar({ profile, planLabel, workspaceId, exitClientWorkspace,
       }} data-testid="button-profile-menu"><span className="profile-avatar">{initial}</span><span className="topbar-profile-copy"><strong>{profile?.businessName || 'Your business'}</strong><small>{profile?.isAdmin ? 'Administrator' : 'Workspace account'}</small></span><ChevronDown size={13} /></button>
       {profileOpen && <section className="topbar-popover profile-popover" aria-label="Profile menu" data-testid="popover-profile"><div className="profile-menu-identity"><span className="profile-avatar">{initial}</span><div><strong>{profile?.businessName || 'Your business'}</strong><small>{profile?.email || profile?.phone || 'Account details unavailable'}</small><em>{profile?.isAdmin ? 'Admin' : planLabel}</em></div></div><div className="profile-menu-grid">{([
         ['Business Profile', '/settings', Store], ['Account Settings', '/settings', Settings2], ['Billing', '/billing', CreditCard], ['Connected Accounts', '/integrations', Unlink], ['Support', '/agent', CircleHelp],
-      ] as [string, string, LucideIcon][]).map(([label, path, Icon]) => <Link key={label} href={path} onClick={(event) => { if (label === 'Support') { event.preventDefault(); document.querySelector<HTMLButtonElement>('.support-launcher')?.click(); } closeMenus(); }} data-testid={`profile-link-${label.toLowerCase().replaceAll(' ', '-')}`}><Icon size={15} /><span>{label}</span></Link>)}<button type="button" onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')} data-testid="profile-theme-toggle">{theme === 'light' ? <Moon size={15} /> : <Sun size={15} />}<span>Theme · {theme}</span></button><button type="button" className="profile-menu-card-link" onClick={() => { closeMenus(); document.querySelector<HTMLButtonElement>('.icon-topbar-button')?.click(); }} data-testid="profile-link-notifications"><Bell size={15} /><span>Notifications</span></button><button type="button" onClick={() => { closeMenus(); window.dispatchEvent(new Event('acs:add-client-requested')); }} data-testid="profile-add-client"><Plus size={15} /><span>Add Client</span></button>{profile?.isAdmin && <Link href="/admin" onClick={closeMenus} data-testid="profile-link-admin"><ShieldCheck size={15} /><span>Admin hub</span></Link>}</div><button type="button" className="profile-signout" onClick={onSignOut} disabled={logoutPending} data-testid="profile-sign-out"><LogOut size={15} />{logoutPending ? 'Signing out…' : 'Sign Out'}</button></section>}
+      ] as [string, string, LucideIcon][]).map(([label, path, Icon]) => <Link key={label} href={path} onClick={(event) => { if (label === 'Support') { event.preventDefault(); document.querySelector<HTMLButtonElement>('.support-launcher')?.click(); } closeMenus(); }} data-testid={`profile-link-${label.toLowerCase().replaceAll(' ', '-')}`}><Icon size={15} /><span>{label}</span></Link>)}<button type="button" onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')} data-testid="profile-theme-toggle">{theme === 'light' ? <Moon size={15} /> : <Sun size={15} />}<span>Theme · {theme}</span></button><button type="button" className="profile-menu-card-link" onClick={() => { closeMenus(); document.querySelector<HTMLButtonElement>('.icon-topbar-button')?.click(); }} data-testid="profile-link-notifications"><Bell size={15} /><span>Notifications</span></button>{profile?.isAdmin && <><Link href="/admin" onClick={closeMenus} data-testid="profile-link-clients"><Users size={15} /><span>Clients</span></Link><button type="button" onClick={() => { closeMenus(); window.dispatchEvent(new Event('acs:add-client-requested')); }} data-testid="profile-add-client"><Plus size={15} /><span>Add Client</span></button><Link href="/admin" onClick={closeMenus} data-testid="profile-link-admin"><ShieldCheck size={15} /><span>Admin hub</span></Link></>}</div><button type="button" className="profile-signout" onClick={onSignOut} disabled={logoutPending} data-testid="profile-sign-out"><LogOut size={15} />{logoutPending ? 'Signing out…' : 'Sign Out'}</button></section>}
     </div>
   </header>;
 }
@@ -624,23 +621,31 @@ function MobileWorkspaceBar({ initial, profile, planLabel, onSignOut, logoutPend
     await installEvent.userChoice;
     setInstallEvent(null);
   };
+  const profileLinks = [
+    ['Business Profile', '/settings', Store],
+    ['Account Settings', '/settings', Settings2],
+    ['Billing', '/billing', CreditCard],
+    ['Connected Accounts', '/integrations', Unlink],
+    ['Support', '/agent', CircleHelp],
+    ['Notifications', '/settings', Bell],
+    ...(profile?.isAdmin ? [['Clients', '/admin', Users], ['Add Client', '/dashboard', Plus]] : []),
+  ] as [string, string, LucideIcon][];
   return <>
     <nav className="mobile-bottom-bar" aria-label="Primary mobile navigation" data-testid="mobile-bottom-bar">
       <Link href="/dashboard" className={`mobile-bar-link${location === '/dashboard' ? ' active' : ''}`} aria-current={location === '/dashboard' ? 'page' : undefined} data-testid="mobile-nav-home"><LayoutDashboard size={18} /><span>Home</span></Link>
       <Link href="/posts" className={`mobile-bar-link${['/posts', '/queue', '/approvals'].includes(location) ? ' active' : ''}`} aria-current={['/posts', '/queue', '/approvals'].includes(location) ? 'page' : undefined} data-testid="mobile-nav-content"><FileText size={18} /><span>Content</span></Link>
       <Link href="/create" className={`mobile-bar-link mobile-generate${['/create', '/video-studio'].includes(location) ? ' active' : ''}`} aria-current={location === '/create' ? 'page' : undefined} data-testid="mobile-nav-generate"><Plus size={21} /><span>Generate</span></Link>
       <Link href="/calendar" className={`mobile-bar-link${location === '/calendar' ? ' active' : ''}`} aria-current={location === '/calendar' ? 'page' : undefined} data-testid="mobile-nav-schedule"><CalendarDays size={18} /><span>Schedule</span></Link>
+      <button type="button" className={`mobile-bar-link${profileOpen ? ' active' : ''}`} onClick={() => setProfileOpen(true)} aria-expanded={profileOpen} aria-label="Open profile and tools" data-testid="mobile-nav-profile"><span className="mobile-profile-avatar">{initial}</span><span>Profile</span></button>
     </nav>
     {profileOpen && <div className="mobile-sheet-backdrop" onClick={() => setProfileOpen(false)}>
       <section className="mobile-profile-sheet" role="dialog" aria-modal="true" aria-labelledby="mobile-profile-title" onClick={(event) => event.stopPropagation()} data-testid="mobile-profile-sheet">
         <div className="sheet-handle" /><div className="sheet-title-row"><div><span className="sheet-kicker">YOUR WORKSPACE</span><h2 id="mobile-profile-title">Profile & tools</h2></div><button type="button" autoFocus aria-label="Close profile panel" onClick={() => setProfileOpen(false)} data-testid="close-profile-sheet"><X size={18} /></button></div>
         <div className="profile-menu-identity"><span className="profile-avatar">{initial}</span><div><strong>{profile?.businessName || 'Your business'}</strong><small>{profile?.email || profile?.phone || 'Account details unavailable'}</small><em>{profile?.isAdmin ? 'Admin' : planLabel}</em></div></div>
-        <div className="profile-menu-grid">{([
-          ['Business Profile', '/settings', Store], ['Account Settings', '/settings', Settings2], ['Billing', '/billing', CreditCard], ['Connected Accounts', '/integrations', Unlink], ['Support', '/agent', CircleHelp], ['Notifications', '/settings', Bell], ['Add Client', '/dashboard', Plus],
-        ] as [string, string, LucideIcon][]).map(([label, path, Icon]) => <Link key={label} href={path} onClick={(event) => { if (label === 'Support') { event.preventDefault(); document.querySelector<HTMLButtonElement>('.support-launcher')?.click(); } if (label === 'Notifications') { event.preventDefault(); document.querySelector<HTMLButtonElement>('.icon-topbar-button')?.click(); } if (label === 'Add Client') { event.preventDefault(); window.dispatchEvent(new Event('acs:add-client-requested')); } setProfileOpen(false); }} data-testid={`mobile-profile-${label.toLowerCase().replaceAll(' ', '-')}`}><Icon size={17} /><span>{label}</span><ChevronRight size={14} /></Link>)}{profile?.isAdmin && <Link href="/admin" onClick={() => setProfileOpen(false)} data-testid="mobile-profile-admin"><ShieldCheck size={17} /><span>Admin hub</span><ChevronRight size={14} /></Link>}</div>
+        <div className="profile-menu-grid">{profileLinks.map(([label, path, Icon]) => <Link key={label} href={path} onClick={(event) => { if (label === 'Support') { event.preventDefault(); document.querySelector<HTMLButtonElement>('.support-launcher')?.click(); } if (label === 'Notifications') { event.preventDefault(); document.querySelector<HTMLButtonElement>('.icon-topbar-button')?.click(); } if (label === 'Add Client') { event.preventDefault(); window.dispatchEvent(new Event('acs:add-client-requested')); } setProfileOpen(false); }} data-testid={`mobile-profile-${label.toLowerCase().replaceAll(' ', '-')}`}><Icon size={17} /><span>{label}</span><ChevronRight size={14} /></Link>)}{profile?.isAdmin && <Link href="/admin" onClick={() => setProfileOpen(false)} data-testid="mobile-profile-admin"><ShieldCheck size={17} /><span>Admin hub</span><ChevronRight size={14} /></Link>}</div>
         <nav className="mobile-secondary-links" aria-label="All workspace services">
           {serviceItems.map(({ label, path, icon: Icon }) => <Link key={path} href={path} onClick={() => setProfileOpen(false)} data-testid={`mobile-service-${label.toLowerCase().replaceAll(' ', '-')}`}><Icon size={14} />{path === '/integrations' ? 'Social accounts' : label}</Link>)}
-          <Link href="/dashboard#workspace-activity" onClick={() => setProfileOpen(false)} data-testid="mobile-service-workspace-activity"><Activity size={14} />Workspace activity</Link>
+          {profile?.isAdmin && <Link href="/dashboard#workspace-activity" onClick={() => setProfileOpen(false)} data-testid="mobile-service-workspace-activity"><Activity size={14} />Workspace activity</Link>}
         </nav>
         <button type="button" className="sheet-theme-button" onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')} data-testid="mobile-theme-toggle">{theme === 'light' ? <Moon size={16} /> : <Sun size={16} />} Theme · {theme}</button>
         {installEvent && <button type="button" className="sheet-theme-button" onClick={() => { void installApp(); }} data-testid="button-install-app"><Plus size={16} /> Install Auto Content Studio</button>}
@@ -673,9 +678,9 @@ function relativeTime(value: string) {
 function DashboardContent() {
   const session = useAuthSession();
   const summary = useGetDashboardSummary(undefined, { query: { queryKey: getGetDashboardSummaryQueryKey(), enabled: !!session.data?.user, retry: false }, request: cookieRequest });
-  const activity = useGetDashboardActivity({ query: { queryKey: getGetDashboardActivityQueryKey(), enabled: !!session.data?.user, retry: false }, request: cookieRequest });
-  const content = useGetDashboardContent(undefined, { query: { queryKey: getGetDashboardContentQueryKey(), enabled: !!session.data?.user, retry: false, refetchInterval: 30000 }, request: cookieRequest });
   const profile = useGetProfile({ query: { queryKey: getGetProfileQueryKey(), enabled: !!session.data?.user, retry: false }, request: cookieRequest });
+  const activity = useGetDashboardActivity({ query: { queryKey: getGetDashboardActivityQueryKey(), enabled: !!session.data?.user && profile.data?.isAdmin === true, retry: false }, request: cookieRequest });
+  const content = useGetDashboardContent(undefined, { query: { queryKey: getGetDashboardContentQueryKey(), enabled: !!session.data?.user, retry: false, refetchInterval: 30000 }, request: cookieRequest });
   const plusAccess = useGetPlusAccess({ query: { queryKey: getGetPlusAccessQueryKey(), enabled: !!session.data?.user, retry: false }, request: cookieRequest });
   const [, setLocation] = useLocation();
   const first = profile.data?.businessName?.trim().split(/\s+/)[0];
@@ -700,10 +705,10 @@ function DashboardContent() {
     <section className="summary-grid" aria-label="Content summary">
       {cards.map(({ label, number, detail, icon: Icon }) => <article className="summary-card" key={label} data-testid={`summary-${label.toLowerCase().replaceAll(' ', '-')}`}><div className="summary-top"><span>{label}</span><span className="summary-icon"><Icon size={14} /></span></div><div className={loading ? 'skeleton' : 'summary-value'} style={loading ? { height: 29, width: 48, marginTop: 15 } : undefined}>{loading ? '' : number ?? '—'}</div><div className="summary-detail">{detail}</div></article>)}
     </section>
-    <div className="dash-columns">
-      <section className="panel"><div className="panel-head"><h2>Recently happening</h2><span>Latest activity</span></div>
+    <div className={`dash-columns${profile.data?.isAdmin ? '' : ' client-dash-columns'}`}>
+      {profile.data?.isAdmin && <section className="panel"><div className="panel-head"><h2>Recently happening</h2><span>Latest activity</span></div>
         {activity.isLoading ? <div className="activity-list"><div className="skeleton" style={{ height: 48, marginBottom: 10 }} /><div className="skeleton" style={{ height: 48 }} /></div> : activity.isError ? <div className="error-state"><span>{errorMessage(activity.error, 'Activity could not be loaded.')}</span><button onClick={() => activity.refetch()} data-testid="button-retry-activity">Try again</button></div> : (activity.data || []).length ? <ActivityList items={activity.data || []} /> : <div className="empty-state"><div><span className="empty-mark"><Activity size={16} /></span><strong>It’s calm for now.</strong><br />When something happens in your workspace, you’ll see it here.</div></div>}
-      </section>
+      </section>}
       <aside className="profile-progress"><div className="progress-head"><h3>Finish setting up your business</h3><span>{profile.data?.businessName && profile.data?.location ? 'Profile ready' : 'A few details'}</span></div><p>A few details help us keep ideas relevant to your business and your customers.</p><div className="progress-track"><span style={profile.data?.businessName && profile.data?.location ? { width: '100%' } : undefined} /></div><button className="btn btn-secondary btn-wide" onClick={() => setLocation('/settings')} data-testid="button-complete-profile">{profile.data?.businessName && profile.data?.location ? 'Review your profile' : 'Finish your profile'} <ChevronRight size={13} /></button></aside>
     </div>
     <ContentWorkspacePanels content={content} />

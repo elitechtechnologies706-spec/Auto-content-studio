@@ -25,6 +25,7 @@ import type {
   AdminClient,
   AdminClientsResponse,
   AdminOverview,
+  AdminServiceAccess,
   AudienceTestResult,
   BillingHistoryResponse,
   BillingSummary,
@@ -3860,6 +3861,83 @@ export function useGetAdminOverview<TData = Awaited<ReturnType<typeof getAdminOv
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
   const queryOptions = getGetAdminOverviewQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetAdminServiceAccessUrl = () => {
+
+
+
+
+  return `/api/admin/service-access`
+}
+
+/**
+ * @summary Get cross-client billing, social account, campaign, and ad records
+ */
+export const getAdminServiceAccess = async ( options?: Parameters<typeof customFetch>[1]): Promise<AdminServiceAccess> => {
+
+  return customFetch<AdminServiceAccess>(getGetAdminServiceAccessUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminServiceAccessQueryKey = () => {
+    return [
+    `/api/admin/service-access`
+    ] as const;
+    }
+
+
+export const getGetAdminServiceAccessQueryOptions = <TData = Awaited<ReturnType<typeof getAdminServiceAccess>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAdminServiceAccess>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminServiceAccessQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminServiceAccess>>> = ({ signal }) => getAdminServiceAccess({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminServiceAccess>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetAdminServiceAccessQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminServiceAccess>>>
+export type GetAdminServiceAccessQueryError = ErrorType<void>
+
+
+/**
+ * @summary Get cross-client billing, social account, campaign, and ad records
+ */
+
+export function useGetAdminServiceAccess<TData = Awaited<ReturnType<typeof getAdminServiceAccess>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAdminServiceAccess>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetAdminServiceAccessQueryOptions(options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 

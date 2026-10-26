@@ -944,6 +944,22 @@ paths:
           description: Authentication required
         "403":
           description: Administrator access required
+  /admin/service-access:
+    get:
+      operationId: getAdminServiceAccess
+      tags: [admin]
+      summary: Get cross-client billing, social account, campaign, and ad records
+      responses:
+        "200":
+          description: Cross-client service records for administrators, with credentials excluded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminServiceAccess"
+        "401":
+          description: Authentication required
+        "403":
+          description: Administrator access required
   /plus/access:
     get:
       operationId: getPlusAccess
@@ -3009,6 +3025,166 @@ components:
           items:
             $ref: "#/components/schemas/AdminRecentPayment"
       required: [accounts, lifetimeMembers, demoAccounts, totalPosts, drafts, awaitingApproval, scheduled, published, failed, simulatedSalesUsdCents, paymentsThisMonth, expiringWithin7Days, billingSchemaReady, plusWaitlistCount, recentPayments]
+    AdminServiceAccess:
+      type: object
+      properties:
+        subscriptions:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminSubscriptionRecord"
+        payments:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminPaymentRecord"
+        socialAccounts:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminSocialAccountRecord"
+        campaigns:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminCampaignRecord"
+        paidCampaigns:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminPaidCampaignRecord"
+      required: [subscriptions, payments, socialAccounts, campaigns, paidCampaigns]
+    AdminSubscriptionRecord:
+      type: object
+      properties:
+        userId:
+          type: string
+          format: uuid
+        businessName:
+          type: ["string", "null"]
+        email:
+          type: ["string", "null"]
+        plan:
+          type: ["string", "null"]
+        status:
+          type: string
+        lifetimeAccess:
+          type: boolean
+        currentPeriodEnd:
+          type: ["string", "null"]
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required: [userId, businessName, email, plan, status, lifetimeAccess, currentPeriodEnd, updatedAt]
+    AdminPaymentRecord:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        userId:
+          type: string
+          format: uuid
+        businessName:
+          type: ["string", "null"]
+        email:
+          type: ["string", "null"]
+        plan:
+          type: string
+        amountUsdCents:
+          type: integer
+        currency:
+          type: string
+        status:
+          type: string
+        paymentMethod:
+          type: string
+        paidUntil:
+          type: ["string", "null"]
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+      required: [id, userId, businessName, email, plan, amountUsdCents, currency, status, paymentMethod, paidUntil, createdAt]
+    AdminSocialAccountRecord:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        userId:
+          type: string
+          format: uuid
+        businessName:
+          type: ["string", "null"]
+        email:
+          type: ["string", "null"]
+        platform:
+          type: string
+        accountName:
+          type: string
+        status:
+          type: string
+        connectedAt:
+          type: ["string", "null"]
+          format: date-time
+      required: [id, userId, businessName, email, platform, accountName, status, connectedAt]
+    AdminCampaignRecord:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        userId:
+          type: string
+          format: uuid
+        businessName:
+          type: ["string", "null"]
+        email:
+          type: ["string", "null"]
+        name:
+          type: string
+        objective:
+          type: string
+        status:
+          type: string
+        startsAt:
+          type: ["string", "null"]
+          format: date-time
+        endsAt:
+          type: ["string", "null"]
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+      required: [id, userId, businessName, email, name, objective, status, startsAt, endsAt, createdAt]
+    AdminPaidCampaignRecord:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        userId:
+          type: string
+          format: uuid
+        businessName:
+          type: ["string", "null"]
+        email:
+          type: ["string", "null"]
+        campaignName:
+          type: string
+        platform:
+          type: string
+        objective:
+          type: string
+        status:
+          type: string
+        dailyBudgetCents:
+          type: integer
+        clicks:
+          type: integer
+        spendCents:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+      required: [id, userId, businessName, email, campaignName, platform, objective, status, dailyBudgetCents, clicks, spendCents, createdAt]
     PlusAccess:
       type: object
       properties:

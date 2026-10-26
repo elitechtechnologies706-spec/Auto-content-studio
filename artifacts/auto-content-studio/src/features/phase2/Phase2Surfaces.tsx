@@ -44,6 +44,10 @@ const platformChoices: PostItem['platforms'] = ['instagram', 'facebook', 'tiktok
 export function useClientScope(initializeIfEmpty = false) {
   const session = useAuthSession();
   const queryClient = useQueryClient();
+  const profile = useGetProfile({
+    query: { queryKey: getGetProfileQueryKey(), enabled: !!session.data?.user, retry: false },
+    request: cookieRequest,
+  });
   const list = useListClients({
     query: { queryKey: getListClientsQueryKey(), enabled: !!session.data?.user },
     request: cookieRequest,
@@ -64,8 +68,9 @@ export function useClientScope(initializeIfEmpty = false) {
   }, [initializeIfEmpty, initialize, list.data, list.isSuccess, queryClient, session.data?.user?.id]);
 
   useEffect(() => {
-    if (!list.isSuccess) return;
-    const rows = list.data || [];
+    if (!list.isSuccess || (!profile.isSuccess && !profile.isError)) return;
+    const allRows = list.data || [];
+    const rows = profile.data?.isAdmin ? allRows : allRows.slice(0, 1);
     const valid = rows.some((client) => client.id === selectedClientId);
     if (valid) return;
     const fallback = rows[0]?.id || '';
@@ -74,7 +79,7 @@ export function useClientScope(initializeIfEmpty = false) {
       if (fallback) window.localStorage.setItem('acs:selected-client', fallback);
       else window.localStorage.removeItem('acs:selected-client');
     } catch { /* Storage may be unavailable in private browsing. */ }
-  }, [list.data, list.isSuccess, selectedClientId]);
+  }, [list.data, list.isSuccess, profile.data?.isAdmin, selectedClientId]);
 
   useEffect(() => {
     const syncSelection = () => {
@@ -84,7 +89,9 @@ export function useClientScope(initializeIfEmpty = false) {
     return () => window.removeEventListener('acs:client-changed', syncSelection);
   }, []);
 
-  const clients = list.data || [];
+  const allClients = list.data || [];
+  const isAdmin = profile.data?.isAdmin === true;
+  const clients = isAdmin ? allClients : allClients.slice(0, 1);
   const selectedClient = clients.find((client) => client.id === selectedClientId);
   const selectClient = (id: string) => {
     if (!clients.some((client) => client.id === id)) return;
@@ -92,12 +99,13 @@ export function useClientScope(initializeIfEmpty = false) {
     try { window.localStorage.setItem('acs:selected-client', id); } catch { /* Keep in-memory selection. */ }
     window.dispatchEvent(new Event('acs:client-changed'));
   };
-  return { clients, list, selectedClient, selectedClientId: selectedClient?.id || '', selectClient };
+  return { clients, list, selectedClient, selectedClientId: selectedClient?.id || '', selectClient, isAdmin };
 }
 
-export function ClientSwitcher() {
+export function ClientSwitcher({ isAdmin: isAdminProp }: { isAdmin?: boolean }) {
   const queryClient = useQueryClient();
-  const { clients, list, selectedClient, selectClient } = useClientScope(true);
+  const { clients, list, selectedClient, selectClient, isAdmin: scopeIsAdmin } = useClientScope(true);
+  const isAdmin = isAdminProp ?? scopeIsAdmin;
   const [showCreate, setShowCreate] = useState(false);
   const [name, setName] = useState('');
   const [niche, setNiche] = useState('');
@@ -108,13 +116,21 @@ export function ClientSwitcher() {
   const [generating, setGenerating] = useState(false);
 
   useEffect(() => {
-    const openCreate = () => { setShowCreate(true); setError(''); };
+    const openCreate = () => {
+      if (!isAdmin) return;
+      setShowCreate(true);
+      setError('');
+    };
     window.addEventListener('acs:add-client-requested', openCreate);
     return () => window.removeEventListener('acs:add-client-requested', openCreate);
-  }, []);
+  }, [isAdmin]);
 
   const createClient = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (!isAdmin) {
+      setError('Only administrators can add client workspaces.');
+      return;
+    }
     setError('');
     setNotice('');
     setPending(true);
@@ -170,17 +186,19 @@ export function ClientSwitcher() {
     <span className="p2-overline">Client workspace</span>
     {list.isLoading ? <span className="p2-select-loading">Loading clients…</span> : list.isError
       ? <span className="p2-select-error">Client list unavailable</span>
-      : clients.length ? <select value={selectedClient?.id || ''} onChange={(event) => selectClient(event.target.value)} aria-label="Select client workspace">
-        {clients.map((client) => <option key={client.id} value={client.id}>{client.name}</option>)}
-      </select>
+      : clients.length ? isAdmin
+        ? <select value={selectedClient?.id || ''} onChange={(event) => selectClient(event.target.value)} aria-label="Select client workspace">
+          {clients.map((client) => <option key={client.id} value={client.id}>{client.name}</option>)}
+        </select>
+        : <span className="p2-select-loading" data-testid="current-business-workspace">{selectedClient?.name || clients[0]?.name}</span>
       : <span className="p2-select-loading">{list.isFetching ? 'Setting up workspace…' : 'No client workspaces'}</span>}
     <div className="p2-client-actions">
       {selectedClient && <button type="button" className="p2-button subtle" disabled={generating} onClick={() => void generateWeek()}>
         <Sparkles size={13} /> {generating ? 'Creating drafts…' : 'Generate 7 posts'}
       </button>}
-      <button type="button" className="p2-button subtle" onClick={() => { setShowCreate((open) => !open); setError(''); }}>{showCreate ? 'Close' : '+ Add client'}</button>
+      {isAdmin && <button type="button" className="p2-button subtle" onClick={() => { setShowCreate((open) => !open); setError(''); }}>{showCreate ? 'Close' : '+ Add client'}</button>}
     </div>
-    {showCreate && <form className="p2-client-create" onSubmit={(event) => void createClient(event)}>
+    {showCreate && isAdmin && <form className="p2-client-create" onSubmit={(event) => void createClient(event)}>
       <label>Business name<input required minLength={2} maxLength={120} value={name} onChange={(event) => setName(event.target.value)} /></label>
       <label>Business niche<input required minLength={2} maxLength={120} value={niche} onChange={(event) => setNiche(event.target.value)} placeholder="e.g. Restaurant" /></label>
       <label>Services or products<input required value={services} onChange={(event) => setServices(event.target.value)} placeholder="Separate items with commas" /></label>
@@ -373,14 +391,14 @@ export function Phase2Dashboard() {
   const profile = useGetProfile({ query: { queryKey: getGetProfileQueryKey(), enabled: !!clientId }, request: cookieRequest });
   const summary = useGetDashboardSummary({ clientId }, { query: { queryKey: getGetDashboardSummaryQueryKey({ clientId }), enabled: !!clientId }, request: cookieRequest });
   const content = useGetDashboardContent({ clientId }, { query: { queryKey: getGetDashboardContentQueryKey({ clientId }), enabled: !!clientId }, request: cookieRequest });
-  const activity = useGetDashboardActivity({ query: { queryKey: getGetDashboardActivityQueryKey(), enabled: !!clientId }, request: cookieRequest });
+  const activity = useGetDashboardActivity({ query: { queryKey: getGetDashboardActivityQueryKey(), enabled: !!clientId && profile.data?.isAdmin === true }, request: cookieRequest });
   const results = useGetPlatformResults({ clientId }, { query: { queryKey: getGetPlatformResultsQueryKey({ clientId }), enabled: !!clientId }, request: cookieRequest });
   const accounts = useListSocialAccounts({ query: { queryKey: getListSocialAccountsQueryKey(), enabled: !!clientId }, request: cookieRequest });
   useEffect(() => {
-    if (window.location.hash !== '#workspace-activity' || scope.list.isLoading || scope.list.isError) return;
+    if (profile.data?.isAdmin !== true || window.location.hash !== '#workspace-activity' || scope.list.isLoading || scope.list.isError) return;
     const timer = window.setTimeout(() => document.getElementById('workspace-activity')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 0);
     return () => window.clearTimeout(timer);
-  }, [scope.list.isError, scope.list.isLoading, clientId]);
+  }, [profile.data?.isAdmin, scope.list.isError, scope.list.isLoading, clientId]);
   if (scope.list.isLoading || scope.list.isError || (scope.list.isSuccess && !scope.clients.length)) {
     return <PageFrame title="Dashboard" intro="The pulse of your content workspace"><WorkspaceDataState scope={scope} /></PageFrame>;
   }
@@ -388,9 +406,9 @@ export function Phase2Dashboard() {
   return <PageFrame title="Dashboard" intro={`A clear view of ${scope.selectedClient?.name || 'your client'} and what is moving.`} action={<ClientBadge name={scope.selectedClient?.name || ''} />}>
     <SmartReminder />
     {profile.data?.isLifetimeMember && <div className="lifetime-member-badge" data-testid="badge-lifetime-member"><Shield size={13} /> Lifetime member</div>}
-    <div className="p2-client-pills" role="group" aria-label="Choose a client workspace">
+    {scope.isAdmin && <div className="p2-client-pills" role="group" aria-label="Choose a client workspace">
       {scope.clients.map((client) => <button type="button" className={scope.selectedClientId === client.id ? 'active' : ''} aria-pressed={scope.selectedClientId === client.id} onClick={() => scope.selectClient(client.id)} key={client.id}>{client.name}</button>)}
-    </div>
+    </div>}
     <section className="p2-welcome"><div><span className="p2-overline">KAMPALA TIME · AFRICA/KAMPALA</span><h2>Good work travels when it shows up.</h2><p>Your content, review, and publishing activity in one place.</p></div><Link href="/create" className="p2-button primary"><Plus size={15} /> Create post</Link></section>
     {summary.isLoading ? <div className="p2-kpi-grid">{[0,1,2,3].map((item) => <div className="p2-kpi" key={item}><span className="p2-skeleton" /><span className="p2-skeleton wide" /></div>)}</div>
       : summary.isError ? <ErrorBlock text="Summary metrics could not be loaded." retry={() => void summary.refetch()} />
@@ -415,11 +433,11 @@ export function Phase2Dashboard() {
             ? <div className="p2-account-list">{accounts.data.slice(0, 4).map((account) => <AccountLine key={account.id} account={account} />)}</div>
             : <EmptyBlock title="No accounts connected" detail="Connect a social account before sending approved posts." link="/integrations" />}
         </section>
-        <section className="p2-panel" id="workspace-activity" tabIndex={-1}><div className="p2-section-head"><div><span className="p2-overline">LATEST ACTIVITY</span><h2>Workspace activity</h2></div><Activity size={16} /></div>
+        {scope.isAdmin && <section className="p2-panel" id="workspace-activity" tabIndex={-1}><div className="p2-section-head"><div><span className="p2-overline">LATEST ACTIVITY</span><h2>Workspace activity</h2></div><Activity size={16} /></div>
           {activity.isLoading ? <LoadingBlock /> : activity.isError ? <ErrorBlock text="Activity could not be loaded." retry={() => void activity.refetch()} /> : activity.data?.length
             ? <div className="p2-activity-list">{activity.data.slice(0, 5).map((item) => <div className="p2-activity" key={item.id}><span /><div><strong>{item.message}</strong><small>{formatDate(item.createdAt, true)}</small></div></div>)}</div>
             : <div className="p2-inline-empty">No recent activity to show.</div>}
-        </section>
+        </section>}
       </aside>
     </div>
     <section className="p2-panel p2-plan-panel"><div className="p2-section-head"><div><span className="p2-overline">CLIENT CONTENT PLAN</span><h2>{content.data?.plan?.title || 'Content direction'}</h2></div><Sparkles size={16} /></div>

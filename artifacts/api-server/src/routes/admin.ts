@@ -2,6 +2,7 @@ import { and, count, desc, eq, gte, inArray, lte, sum } from "drizzle-orm";
 import { Router, type IRouter } from "express";
 import {
   GetAdminOverviewResponse,
+  GetAdminServiceAccessResponse,
   ListAdminActivityResponse,
   ListAdminClientsResponse,
   UpdateAdminClientLifetimeAccessBody,
@@ -11,10 +12,13 @@ import {
 } from "@workspace/api-zod";
 import {
   activityLogsTable,
+  campaignsTable,
   contentPiecesTable,
   db,
+  paidCampaignsTable,
   paymentsTable,
   plusWaitlistTable,
+  socialAccountsTable,
   subscriptionsTable,
   usersTable,
 } from "@workspace/db";
@@ -209,6 +213,101 @@ router.get("/admin/overview", async (req, res): Promise<void> => {
       recentPayments: payments.recentPayments,
     }),
   );
+});
+
+router.get("/admin/service-access", async (req, res): Promise<void> => {
+  const authUser = await requireAdmin(req, res);
+  if (!authUser) return;
+
+  const [subscriptions, payments, socialAccounts, campaigns, paidCampaigns] = await Promise.all([
+    db
+      .select({
+        userId: usersTable.id,
+        businessName: usersTable.businessName,
+        email: usersTable.email,
+        plan: subscriptionsTable.plan,
+        status: subscriptionsTable.status,
+        lifetimeAccess: subscriptionsTable.lifetimeAccess,
+        currentPeriodEnd: subscriptionsTable.currentPeriodEnd,
+        updatedAt: subscriptionsTable.updatedAt,
+      })
+      .from(subscriptionsTable)
+      .innerJoin(usersTable, eq(usersTable.id, subscriptionsTable.userId))
+      .orderBy(desc(subscriptionsTable.updatedAt)),
+    db
+      .select({
+        id: paymentsTable.id,
+        userId: usersTable.id,
+        businessName: usersTable.businessName,
+        email: usersTable.email,
+        plan: paymentsTable.plan,
+        amountUsdCents: paymentsTable.amountUsdCents,
+        currency: paymentsTable.currency,
+        status: paymentsTable.status,
+        paymentMethod: paymentsTable.paymentMethod,
+        paidUntil: paymentsTable.paidUntil,
+        createdAt: paymentsTable.createdAt,
+      })
+      .from(paymentsTable)
+      .innerJoin(usersTable, eq(usersTable.id, paymentsTable.userId))
+      .orderBy(desc(paymentsTable.createdAt)),
+    db
+      .select({
+        id: socialAccountsTable.id,
+        userId: usersTable.id,
+        businessName: usersTable.businessName,
+        email: usersTable.email,
+        platform: socialAccountsTable.platform,
+        accountName: socialAccountsTable.accountName,
+        status: socialAccountsTable.status,
+        connectedAt: socialAccountsTable.connectedAt,
+      })
+      .from(socialAccountsTable)
+      .innerJoin(usersTable, eq(usersTable.id, socialAccountsTable.userId))
+      .orderBy(desc(socialAccountsTable.updatedAt)),
+    db
+      .select({
+        id: campaignsTable.id,
+        userId: usersTable.id,
+        businessName: usersTable.businessName,
+        email: usersTable.email,
+        name: campaignsTable.name,
+        objective: campaignsTable.objective,
+        status: campaignsTable.status,
+        startsAt: campaignsTable.startsAt,
+        endsAt: campaignsTable.endsAt,
+        createdAt: campaignsTable.createdAt,
+      })
+      .from(campaignsTable)
+      .innerJoin(usersTable, eq(usersTable.id, campaignsTable.userId))
+      .orderBy(desc(campaignsTable.createdAt)),
+    db
+      .select({
+        id: paidCampaignsTable.id,
+        userId: usersTable.id,
+        businessName: usersTable.businessName,
+        email: usersTable.email,
+        campaignName: paidCampaignsTable.campaignName,
+        platform: paidCampaignsTable.platform,
+        objective: paidCampaignsTable.objective,
+        status: paidCampaignsTable.status,
+        dailyBudgetCents: paidCampaignsTable.dailyBudgetCents,
+        clicks: paidCampaignsTable.clicks,
+        spendCents: paidCampaignsTable.spendCents,
+        createdAt: paidCampaignsTable.createdAt,
+      })
+      .from(paidCampaignsTable)
+      .innerJoin(usersTable, eq(usersTable.id, paidCampaignsTable.userId))
+      .orderBy(desc(paidCampaignsTable.createdAt)),
+  ]);
+
+  res.json(GetAdminServiceAccessResponse.parse({
+    subscriptions,
+    payments,
+    socialAccounts,
+    campaigns,
+    paidCampaigns,
+  }));
 });
 
 router.get("/admin/activity", async (req, res): Promise<void> => {

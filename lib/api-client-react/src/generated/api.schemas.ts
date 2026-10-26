@@ -1045,6 +1045,94 @@ export interface AdminOverview {
   recentPayments: AdminRecentPayment[];
 }
 
+export interface AdminSubscriptionRecord {
+  userId: string;
+  /** @nullable */
+  businessName: string | null;
+  /** @nullable */
+  email: string | null;
+  /** @nullable */
+  plan: string | null;
+  status: string;
+  lifetimeAccess: boolean;
+  /** @nullable */
+  currentPeriodEnd: string | null;
+  updatedAt: string;
+}
+
+export interface AdminPaymentRecord {
+  id: string;
+  userId: string;
+  /** @nullable */
+  businessName: string | null;
+  /** @nullable */
+  email: string | null;
+  plan: string;
+  amountUsdCents: number;
+  currency: string;
+  status: string;
+  paymentMethod: string;
+  /** @nullable */
+  paidUntil: string | null;
+  createdAt: string;
+}
+
+export interface AdminSocialAccountRecord {
+  id: string;
+  userId: string;
+  /** @nullable */
+  businessName: string | null;
+  /** @nullable */
+  email: string | null;
+  platform: string;
+  accountName: string;
+  status: string;
+  /** @nullable */
+  connectedAt: string | null;
+}
+
+export interface AdminCampaignRecord {
+  id: string;
+  userId: string;
+  /** @nullable */
+  businessName: string | null;
+  /** @nullable */
+  email: string | null;
+  name: string;
+  objective: string;
+  status: string;
+  /** @nullable */
+  startsAt: string | null;
+  /** @nullable */
+  endsAt: string | null;
+  createdAt: string;
+}
+
+export interface AdminPaidCampaignRecord {
+  id: string;
+  userId: string;
+  /** @nullable */
+  businessName: string | null;
+  /** @nullable */
+  email: string | null;
+  campaignName: string;
+  platform: string;
+  objective: string;
+  status: string;
+  dailyBudgetCents: number;
+  clicks: number;
+  spendCents: number;
+  createdAt: string;
+}
+
+export interface AdminServiceAccess {
+  subscriptions: AdminSubscriptionRecord[];
+  payments: AdminPaymentRecord[];
+  socialAccounts: AdminSocialAccountRecord[];
+  campaigns: AdminCampaignRecord[];
+  paidCampaigns: AdminPaidCampaignRecord[];
+}
+
 export interface PlusAccess {
   isPlus: boolean;
   stripeConnected: boolean;

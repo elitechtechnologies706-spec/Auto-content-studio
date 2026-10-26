@@ -1175,6 +1175,72 @@ export const GetAdminOverviewResponse = zod.object({
 
 
 /**
+ * @summary Get cross-client billing, social account, campaign, and ad records
+ */
+export const GetAdminServiceAccessResponse = zod.object({
+  "subscriptions": zod.array(zod.object({
+  "userId": zod.string().uuid(),
+  "businessName": zod.string().nullable(),
+  "email": zod.string().nullable(),
+  "plan": zod.string().nullable(),
+  "status": zod.string(),
+  "lifetimeAccess": zod.boolean(),
+  "currentPeriodEnd": zod.coerce.date().nullable(),
+  "updatedAt": zod.coerce.date()
+})),
+  "payments": zod.array(zod.object({
+  "id": zod.string().uuid(),
+  "userId": zod.string().uuid(),
+  "businessName": zod.string().nullable(),
+  "email": zod.string().nullable(),
+  "plan": zod.string(),
+  "amountUsdCents": zod.number().int(),
+  "currency": zod.string(),
+  "status": zod.string(),
+  "paymentMethod": zod.string(),
+  "paidUntil": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date()
+})),
+  "socialAccounts": zod.array(zod.object({
+  "id": zod.string().uuid(),
+  "userId": zod.string().uuid(),
+  "businessName": zod.string().nullable(),
+  "email": zod.string().nullable(),
+  "platform": zod.string(),
+  "accountName": zod.string(),
+  "status": zod.string(),
+  "connectedAt": zod.coerce.date().nullable()
+})),
+  "campaigns": zod.array(zod.object({
+  "id": zod.string().uuid(),
+  "userId": zod.string().uuid(),
+  "businessName": zod.string().nullable(),
+  "email": zod.string().nullable(),
+  "name": zod.string(),
+  "objective": zod.string(),
+  "status": zod.string(),
+  "startsAt": zod.coerce.date().nullable(),
+  "endsAt": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date()
+})),
+  "paidCampaigns": zod.array(zod.object({
+  "id": zod.string().uuid(),
+  "userId": zod.string().uuid(),
+  "businessName": zod.string().nullable(),
+  "email": zod.string().nullable(),
+  "campaignName": zod.string(),
+  "platform": zod.string(),
+  "objective": zod.string(),
+  "status": zod.string(),
+  "dailyBudgetCents": zod.number().int(),
+  "clicks": zod.number().int(),
+  "spendCents": zod.number().int(),
+  "createdAt": zod.coerce.date()
+}))
+})
+
+
+/**
  * @summary Get Plus entitlement and free-plan usage for the current user
  */
 export const GetPlusAccessResponse = zod.object({

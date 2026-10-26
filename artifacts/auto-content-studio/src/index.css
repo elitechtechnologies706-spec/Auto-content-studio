@@ -1493,7 +1493,7 @@ body { background: #f3f7f8; color: #21354a; }
   .topbar-profile-copy { display:none; }
   .topbar-profile > svg { display:none; }
   .theme-toggle { display:none; }
-  .mobile-bottom-bar { position:fixed; z-index:40; right:0; bottom:0; left:0; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); align-items:end; height:calc(66px + env(safe-area-inset-bottom)); padding:5px 8px calc(5px + env(safe-area-inset-bottom)); border-top:1px solid #dfe7eb; background:rgba(255,255,255,.97); box-shadow:0 -8px 25px rgba(31,55,73,.07); backdrop-filter:blur(15px); }
+  .mobile-bottom-bar { position:fixed; z-index:40; right:0; bottom:0; left:0; display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); align-items:end; height:calc(66px + env(safe-area-inset-bottom)); padding:5px 8px calc(5px + env(safe-area-inset-bottom)); border-top:1px solid #dfe7eb; background:rgba(255,255,255,.97); box-shadow:0 -8px 25px rgba(31,55,73,.07); backdrop-filter:blur(15px); }
   .mobile-bar-link { min-width:0; min-height:49px; display:flex; flex-direction:column; justify-content:center; align-items:center; gap:4px; border:0; border-radius:10px; color:#78899a; background:transparent; font:700 8px var(--app-font-sans); cursor:pointer; text-decoration:none; }
   .mobile-bar-link.active { color:#147f79; }
   .mobile-bar-link svg { width:17px; height:17px; }
@@ -2221,4 +2221,31 @@ html.dark .auth-panel :is(input.field, input[type="email"], input[type="password
   background: #111827 !important;
   opacity: 1 !important;
   filter: none !important;
+}
+
+.admin-service-access { margin-top: 16px; }
+.admin-service-note { margin: -4px 0 14px; color: var(--text-secondary, #64748b); font-size: 12px; line-height: 1.55; }
+.admin-service-tabs { display: flex; gap: 8px; overflow-x: auto; padding: 2px 0 12px; }
+.admin-service-tab { display: inline-flex; align-items: center; gap: 7px; flex: 0 0 auto; padding: 9px 11px; border: 1px solid var(--border, #e5e7eb); border-radius: 10px; color: var(--text-primary, #0f172a); background: var(--bg-page, #f7f7f5); font: inherit; font-size: 12px; font-weight: 650; cursor: pointer; }
+.admin-service-tab.active { border-color: #0f766e; color: #0f766e; background: rgba(15,118,110,.09); }
+.admin-service-tab small { min-width: 20px; padding: 2px 5px; border-radius: 999px; background: rgba(100,116,139,.13); color: inherit; font-size: 10px; text-align: center; }
+.admin-service-refresh { display: grid; width: 34px; height: 34px; place-items: center; border: 1px solid var(--border, #e5e7eb); border-radius: 9px; color: var(--text-primary, #0f172a); background: var(--bg-card, #fff); cursor: pointer; }
+.admin-service-refresh:disabled { opacity: .55; cursor: wait; }
+.admin-service-billing h3 { margin: 15px 0 9px; font-size: 13px; }
+.admin-service-owner { display: flex; min-width: 145px; flex-direction: column; gap: 3px; }
+.admin-service-owner strong { font-size: 11px; }
+.admin-service-owner small { color: var(--text-secondary, #64748b); font-size: 10px; }
+.admin-service-empty { padding: 16px 10px; color: var(--text-secondary, #64748b); font-size: 12px; text-align: center; }
+.admin-service-error { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px; border: 1px solid #e5bdb7; border-radius: 10px; color: #9b4038; background: #fff2ef; font-size: 12px; }
+.admin-service-error button { padding: 7px 10px; border: 1px solid currentColor; border-radius: 8px; color: inherit; background: transparent; }
+.client-dash-columns { grid-template-columns: minmax(0, 1fr); }
+html.dark .admin-service-tab { color: var(--text-primary, #e2e8f0); background: var(--bg-page, #0f172a); }
+html.dark .admin-service-tab.active { border-color: #5fc9bb; color: #8ed8cf; background: rgba(15,118,110,.2); }
+html.dark .admin-service-refresh { color: var(--text-primary, #e2e8f0); background: var(--bg-card, #172638); }
+html.dark .admin-service-error { border-color: #754b4a; color: #f5b7af; background: #2e2025; }
+
+@media (max-width: 640px) {
+  .admin-service-access { padding: 14px; }
+  .admin-service-tab { padding: 8px 9px; }
+  .admin-service-owner { min-width: 120px; }
 }

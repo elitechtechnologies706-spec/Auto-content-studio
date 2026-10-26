@@ -8,6 +8,7 @@ import {
   getContentAccess,
   statusAfterLifetimeRevocation,
 } from "../src/lib/subscription-access.ts";
+import { GetAdminServiceAccessResponse } from "../../../lib/api-zod/src/generated/api.ts";
 
 function withAdminEmails(callback) {
   const previous = process.env.ADMIN_EMAILS;
@@ -66,6 +67,29 @@ test("identity and admin routes cannot be switched through the workspace header"
     assert.equal(scope.allowed, true);
     if (scope.allowed) assert.equal(scope.workspaceUserId, adminId);
   });
+});
+
+test("cross-client admin service response schema strips social credentials", () => {
+  const result = GetAdminServiceAccessResponse.parse({
+    subscriptions: [],
+    payments: [],
+    socialAccounts: [{
+      id: "7d5e4a11-9fbc-4c5b-8aaf-334a11363f10",
+      userId: "cb4a1b70-f0d5-4c0d-9429-7dd6de2d75ac",
+      businessName: "Example business",
+      email: "client@example.com",
+      platform: "instagram",
+      accountName: "Example profile",
+      status: "connected",
+      connectedAt: "2026-10-26T08:00:00.000Z",
+      accessToken: "must-not-be-returned",
+      pageId: "private-page-id",
+    }],
+    campaigns: [],
+    paidCampaigns: [],
+  });
+  assert.equal(Object.hasOwn(result.socialAccounts[0], "accessToken"), false);
+  assert.equal(Object.hasOwn(result.socialAccounts[0], "pageId"), false);
 });
 
 test("lifetime membership bypasses trial and post limits", () => {
