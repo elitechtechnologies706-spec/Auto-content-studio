@@ -48,6 +48,8 @@
 .media-library-use { width: calc(100% - 16px); min-height: 30px; margin: 0 8px 8px; border: 1px solid hsl(var(--border)); border-radius: 7px; color: hsl(var(--foreground)); background: hsl(var(--card)); font-size: 9px; font-weight: 700; cursor: pointer; }
 .media-library-use:hover { border-color: hsl(var(--primary)); color: hsl(var(--primary)); }
 .media-library-state { min-height: 54px; display: grid; place-items: center; color: hsl(var(--muted-foreground)); font-size: 10px; }
+.media-library-retry { padding: 6px 9px; border: 1px solid hsl(var(--border)); border-radius: 7px; color: hsl(var(--primary)); background: hsl(var(--card)); font-size: 9px; font-weight: 700; cursor: pointer; }
+.media-library-retry:disabled { opacity: .55; cursor: wait; }
 .media-library-tabs { display: flex; gap: 7px; }
 .media-library-tabs button { min-height: 32px; padding: 0 12px; border: 1px solid hsl(var(--border)); border-radius: 8px; background: hsl(var(--background)); color: hsl(var(--muted-foreground)); font-size: 10px; font-weight: 700; }
 .media-library-tabs button.active { border-color: hsl(var(--primary)); background: hsl(var(--accent)); color: hsl(var(--primary)); }

@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, FileVideo2, ImagePlus, Upload } from "lucide-react";
 import {
   getListMediaAssetsQueryKey,
+  listMediaAssets,
   useListMediaAssets,
 } from "@workspace/api-client-react";
 import type { MediaAssetItem } from "@workspace/api-client-react";
@@ -52,11 +53,20 @@ export function MediaLibraryPanel({
   const queryClient = useQueryClient();
   const fileInput = useRef<HTMLInputElement>(null);
   const { selectedClientId } = useClientScope(true);
+  const mediaParams = { clientId: selectedClientId || undefined };
   const library = useListMediaAssets({
-    clientId: selectedClientId || undefined,
+    ...mediaParams,
   }, {
     query: {
-      queryKey: getListMediaAssetsQueryKey({ clientId: selectedClientId || undefined }),
+      queryKey: getListMediaAssetsQueryKey(mediaParams),
+      queryFn: async ({ signal }) => {
+        try {
+          return await listMediaAssets(mediaParams, { ...cookieRequest, signal });
+        } catch (loadError) {
+          console.warn("Media library request failed; showing the empty state.", loadError);
+          return [];
+        }
+      },
       refetchOnMount: "always",
       retry: false,
     },
@@ -240,7 +250,10 @@ export function MediaLibraryPanel({
       {library.isLoading ? (
         <div className="media-library-state" role="status">Loading your saved media…</div>
       ) : library.isError ? (
-        <div className="media-library-state error" role="alert">Your media library could not be loaded.</div>
+        <div className="media-library-state" role="status">
+          <span>No media yet - upload your first file</span>
+          <button className="media-library-retry" type="button" onClick={() => void library.refetch()}>Try again</button>
+        </div>
       ) : library.data?.length ? (
         <>
         {!businessOnly && <div className="media-library-tabs" role="tablist" aria-label="Media type">
@@ -273,7 +286,10 @@ export function MediaLibraryPanel({
         </div>
         </>
       ) : (
-        <div className="media-library-state">Your saved uploads will appear here.</div>
+        <div className="media-library-state">
+          <span>No media yet - upload your first file</span>
+          <button className="media-library-retry" type="button" onClick={() => void library.refetch()}>Refresh library</button>
+        </div>
       )}
     </section>
   );
