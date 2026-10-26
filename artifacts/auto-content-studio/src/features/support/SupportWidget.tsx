@@ -1,5 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { useAskSupport, type SupportChatMessage } from '@workspace/api-client-react';
+import {
+  getGetSupportConversationQueryKey,
+  useAskSupport,
+  useGetSupportConversation,
+  type SupportChatMessage,
+} from '@workspace/api-client-react';
 import { ArrowUpRight, Headphones, MessageCircle, RotateCcw, Send, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import './support-widget.css';
@@ -20,21 +25,36 @@ export function SupportWidget() {
   const [requestError, setRequestError] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const askSupport = useAskSupport({ request: { credentials: 'include' } });
+  const savedConversation = useGetSupportConversation({
+    query: {
+      queryKey: getGetSupportConversationQueryKey(),
+      enabled: isOpen,
+      retry: false,
+      refetchOnMount: 'always',
+    },
+    request: { credentials: 'include' },
+  });
+
+  useEffect(() => {
+    if (savedConversation.data) {
+      setMessages(savedConversation.data.messages.map(({ role, content }) => ({ role, content })));
+    }
+  }, [savedConversation.data]);
 
   useEffect(() => {
     if (isOpen) messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-  }, [isOpen, messages, askSupport.isPending]);
+  }, [isOpen, messages, askSupport.isPending, savedConversation.isLoading]);
 
-  const sendMessage = (content: string) => {
+  const sendMessage = (content: string, clientMessageId: string = crypto.randomUUID()) => {
     const cleanContent = content.trim().slice(0, MAX_MESSAGE_LENGTH);
-    if (!cleanContent || askSupport.isPending) return;
+    if (!cleanContent || askSupport.isPending || savedConversation.isLoading) return;
 
     const priorMessages = messages.at(-1)?.role === 'user' && requestError
       ? messages.slice(0, -1)
       : messages;
     const nextMessages: SupportChatMessage[] = [
       ...priorMessages.slice(-(MAX_HISTORY - 1)),
-      { role: 'user', content: cleanContent },
+      { role: 'user', content: cleanContent, clientMessageId },
     ];
     setMessages(nextMessages);
     setDraft('');
@@ -50,8 +70,12 @@ export function SupportWidget() {
           }
           const assistantReply: SupportChatMessage = { role: 'assistant', content: response.reply };
           setMessages((current) => [...current, assistantReply].slice(-MAX_HISTORY));
+          void savedConversation.refetch();
         },
-        onError: () => setRequestError(true),
+        onError: () => {
+          setRequestError(true);
+          void savedConversation.refetch();
+        },
       },
     );
   };
@@ -63,7 +87,7 @@ export function SupportWidget() {
 
   const retryLastMessage = () => {
     const lastUserMessage = [...messages].reverse().find((message) => message.role === 'user');
-    if (lastUserMessage) sendMessage(lastUserMessage.content);
+    if (lastUserMessage) sendMessage(lastUserMessage.content, lastUserMessage.clientMessageId);
   };
 
   const lastUserMessage = [...messages].reverse().find((message) => message.role === 'user')?.content;
@@ -76,7 +100,7 @@ export function SupportWidget() {
             <span className="support-avatar" aria-hidden="true"><Headphones size={17} /></span>
             <div className="support-heading">
               <h2 id="support-title">Studio support</h2>
-              <p>Help for your business workspace</p>
+              <p>Saved for you and the support team</p>
             </div>
             <Button
               type="button"
@@ -95,7 +119,7 @@ export function SupportWidget() {
               <div className="support-welcome">
                 <span className="support-welcome-mark"><MessageCircle size={18} /></span>
                 <strong>What can we help with?</strong>
-                <p>Ask about creating sales content or managing your workspace.</p>
+                <p>Ask about your workspace. Messages are saved and visible only to you and the support admin.</p>
               </div>
             ) : (
               <div className="support-message-list">
@@ -105,6 +129,15 @@ export function SupportWidget() {
                     <p>{message.content}</p>
                   </div>
                 ))}
+              </div>
+            )}
+
+            {savedConversation.isError && (
+              <div className="support-error" role="alert">
+                <p>Your saved support history could not be loaded.</p>
+                <Button type="button" variant="outline" size="sm" onClick={() => void savedConversation.refetch()}>
+                  <RotateCcw size={14} /> Try again
+                </Button>
               </div>
             )}
 
@@ -151,11 +184,11 @@ export function SupportWidget() {
               placeholder="Write a message…"
               rows={2}
               maxLength={MAX_MESSAGE_LENGTH}
-              disabled={askSupport.isPending}
+              disabled={askSupport.isPending || savedConversation.isLoading}
             />
             <div className="support-composer-footer">
               <span>{draft.length}/{MAX_MESSAGE_LENGTH}</span>
-              <Button type="submit" size="sm" aria-label="Send message" disabled={!draft.trim() || askSupport.isPending}>
+              <Button type="submit" size="sm" aria-label="Send message" disabled={!draft.trim() || askSupport.isPending || savedConversation.isLoading}>
                 Send <Send size={14} />
               </Button>
             </div>

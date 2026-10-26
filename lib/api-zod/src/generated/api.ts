@@ -1241,6 +1241,96 @@ export const GetAdminServiceAccessResponse = zod.object({
 
 
 /**
+ * @summary Get the signed-in user's private support conversation
+ */
+export const GetSupportConversationResponse = zod.object({
+  "conversation": zod.union([zod.object({
+  "id": zod.string().uuid(),
+  "status": zod.enum(['open', 'resolved']),
+  "updatedAt": zod.coerce.date()
+}),zod.null()]),
+  "messages": zod.array(zod.object({
+  "id": zod.string().uuid(),
+  "role": zod.enum(['user', 'assistant']),
+  "content": zod.string(),
+  "createdAt": zod.coerce.date()
+}))
+})
+
+
+/**
+ * @summary List all client support conversations for administrators
+ */
+export const GetAdminSupportConversationsResponse = zod.object({
+  "conversations": zod.array(zod.object({
+  "id": zod.string().uuid(),
+  "userId": zod.string().uuid(),
+  "businessName": zod.string().nullable(),
+  "email": zod.string().nullable(),
+  "status": zod.enum(['open', 'resolved']),
+  "lastMessage": zod.string(),
+  "lastMessageRole": zod.union([zod.literal('user'),zod.literal('assistant'),zod.literal(null)]).nullable(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+}))
+})
+
+
+/**
+ * @summary Read one client support conversation as an administrator
+ */
+export const GetAdminSupportConversationParams = zod.object({
+  "conversationId": zod.coerce.string().uuid()
+})
+
+export const GetAdminSupportConversationResponse = zod.object({
+  "conversation": zod.object({
+  "id": zod.string().uuid(),
+  "userId": zod.string().uuid(),
+  "businessName": zod.string().nullable(),
+  "email": zod.string().nullable(),
+  "status": zod.enum(['open', 'resolved']),
+  "lastMessage": zod.string(),
+  "lastMessageRole": zod.union([zod.literal('user'),zod.literal('assistant'),zod.literal(null)]).nullable(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+}),
+  "messages": zod.array(zod.object({
+  "id": zod.string().uuid(),
+  "role": zod.enum(['user', 'assistant']),
+  "content": zod.string(),
+  "createdAt": zod.coerce.date()
+}))
+})
+
+
+/**
+ * @summary Resolve or reopen a client support conversation
+ */
+export const UpdateAdminSupportConversationParams = zod.object({
+  "conversationId": zod.coerce.string().uuid()
+})
+
+export const UpdateAdminSupportConversationBody = zod.object({
+  "status": zod.enum(['open', 'resolved'])
+})
+
+export const UpdateAdminSupportConversationResponse = zod.object({
+  "conversation": zod.object({
+  "id": zod.string().uuid(),
+  "userId": zod.string().uuid(),
+  "businessName": zod.string().nullable(),
+  "email": zod.string().nullable(),
+  "status": zod.enum(['open', 'resolved']),
+  "lastMessage": zod.string(),
+  "lastMessageRole": zod.union([zod.literal('user'),zod.literal('assistant'),zod.literal(null)]).nullable(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})
+})
+
+
+/**
  * @summary Get Plus entitlement and free-plan usage for the current user
  */
 export const GetPlusAccessResponse = zod.object({
@@ -2260,6 +2350,8 @@ export const ReceiveWhatsAppWebhookResponse = zod.unknown()
  */
 export const askSupportBodyMessagesItemContentMax = 1200;
 
+export const askSupportBodyMessagesItemClientMessageIdMax = 80;
+
 export const askSupportBodyMessagesMax = 12;
 
 
@@ -2267,7 +2359,8 @@ export const askSupportBodyMessagesMax = 12;
 export const AskSupportBody = zod.object({
   "messages": zod.array(zod.object({
   "role": zod.enum(['user', 'assistant']),
-  "content": zod.string().min(1).max(askSupportBodyMessagesItemContentMax)
+  "content": zod.string().min(1).max(askSupportBodyMessagesItemContentMax),
+  "clientMessageId": zod.string().max(askSupportBodyMessagesItemClientMessageIdMax).optional()
 })).min(1).max(askSupportBodyMessagesMax)
 })
 

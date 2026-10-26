@@ -10,3 +10,9 @@ Customer-support AI must use a free-tier provider only. Do not fall back to paid
 **Why:** the user chose free-to-use AI after being told the existing OpenAI integration can spend workspace credits.
 
 **How to apply:** keep support provider selection separate from other AI features, test the active free-tier model with a short request, and do not enable paid fallbacks without a new explicit choice.
+
+Support conversations may be saved. Each client can read only their own thread; global inbox access is restricted to server-side allowlisted admins. Do not hardcode admin emails or trust workspace headers for admin access.
+
+**Why:** the user explicitly requested persistent support chats with client-only visibility and an admin-only inbox.
+
+**How to apply:** scope client read/write routes to the authenticated account, enforce the email allowlist on every global admin route, and never include AI/provider credentials in inbox responses.

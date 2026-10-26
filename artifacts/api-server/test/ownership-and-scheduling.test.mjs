@@ -79,6 +79,21 @@ const tables = {
     "lifetimeGrantedAt", "lifetimeGrantedBy", "currentPeriodEnd", "createdAt", "updatedAt",
   ]),
   activityLogsTable: makeTable("activity_logs", ["id", "userId", "action", "message"]),
+  supportConversationsTable: makeTable("support_conversations", [
+    "id", "userId", "status", "lastMessage", "lastMessageRole", "createdAt", "updatedAt",
+  ]),
+  supportMessagesTable: makeTable("support_messages", [
+    "id", "conversationId", "userId", "role", "content", "clientMessageId",
+    "replyToClientMessageId", "createdAt",
+  ]),
+  paymentsTable: makeTable("payments", [
+    "id", "userId", "plan", "amountUsdCents", "currency", "status", "paymentMethod", "paidUntil", "createdAt",
+  ]),
+  plusWaitlistTable: makeTable("plus_waitlist", ["id", "userId", "plan", "status", "createdAt"]),
+  paidCampaignsTable: makeTable("paid_campaigns", [
+    "id", "userId", "mediaAssetId", "campaignName", "platform", "objective", "dailyBudgetCents",
+    "location", "targetAudience", "creative", "status", "clicks", "spendCents", "createdAt", "updatedAt",
+  ]),
   contentPlansTable: makeTable("content_plans", ["id", "userId", "title", "summary", "items", "createdAt"]),
   analyticsTable: makeTable("analytics", [
     "id", "userId", "socialAccountId", "externalPostId", "contentPieceId", "status",
@@ -140,6 +155,24 @@ function project(row, projection) {
 
 function defaults(table, values) {
   const now = new Date();
+  if (table.__tableName === "support_conversations") {
+    return {
+      id: randomUUID(),
+      createdAt: now,
+      updatedAt: now,
+      status: "open",
+      lastMessage: "",
+      lastMessageRole: null,
+      ...values,
+    };
+  }
+  if (table.__tableName === "support_messages") {
+    return {
+      id: randomUUID(),
+      createdAt: new Date(now.getTime() + (rows.support_messages?.length ?? 0)),
+      ...values,
+    };
+  }
   if (table.__tableName === "content_pieces") {
     return {
       id: randomUUID(),
@@ -177,11 +210,25 @@ class SelectQuery {
   leftJoin() { return this; }
   limit() { return this; }
   for() { return this; }
-  orderBy() { return this; }
+  orderBy(...ordering) { this.ordering = ordering; return this; }
   then(resolve, reject) {
-    const result = (rows[this.table.__tableName] ?? [])
-      .filter((row) => matches(row, this.condition))
-      .map((row) => project(row, this.projection));
+    const source = (rows[this.table.__tableName] ?? []).filter((row) => matches(row, this.condition));
+    if (this.ordering?.length) {
+      source.sort((left, right) => {
+        for (const item of this.ordering) {
+          const column = item?.column ?? item;
+          const direction = item?.direction ?? "asc";
+          const a = left[column.name];
+          const b = right[column.name];
+          const result = a instanceof Date && b instanceof Date
+            ? a.getTime() - b.getTime()
+            : String(a ?? "").localeCompare(String(b ?? ""));
+          if (result) return direction === "desc" ? -result : result;
+        }
+        return 0;
+      });
+    }
+    const result = source.map((row) => project(row, this.projection));
     return Promise.resolve(result).then(resolve, reject);
   }
 }
@@ -259,6 +306,9 @@ function gt(column, value) { return { op: "gt", column, value }; }
 function sql(strings) {
   return { __operation: strings.join(" ").toLowerCase().includes("greatest") ? "decrement" : "increment" };
 }
+class MockFreeAiUnavailableError extends Error {
+  status = 503;
+}
 
 mock.module(import.meta.resolve("@workspace/db"), {
   namedExports: {
@@ -274,12 +324,13 @@ mock.module(import.meta.resolve("drizzle-orm"), {
     and,
     count: () => ({ name: "count" }),
     inArray,
-    asc: (column) => column,
-    desc: (column) => column,
+    asc: (column) => ({ direction: "asc", column }),
+    desc: (column) => ({ direction: "desc", column }),
     lte,
     lt,
     gt,
     sql,
+    sum: () => ({ name: "sum" }),
     gte: (column, value) => ({ op: "gte", column, value }),
   },
 });
@@ -332,6 +383,12 @@ mock.module(new URL("../src/lib/ai-provider.ts", import.meta.url).href, {
     },
   },
 });
+mock.module(new URL("../src/lib/support-ai.ts", import.meta.url).href, {
+  namedExports: {
+    FreeAiUnavailableError: MockFreeAiUnavailableError,
+    generateSupportReply: async (messages) => `Support reply to: ${messages.at(-1)?.content ?? ""}`,
+  },
+});
 mock.module(new URL("../src/lib/social-account-tokens.ts", import.meta.url).href, {
   namedExports: {
     accountWithUsableToken: async (account) => ({ ...account, accessToken: "owner-account-token" }),
@@ -356,7 +413,7 @@ mock.module(new URL("../src/lib/platform-publisher.ts", import.meta.url).href, {
     },
   },
 });
-const [{ default: profileRouter }, { default: clientsRouter }, { default: contentRouter }, { default: storageRouter }, { default: socialAccountsRouter }, { default: productsRouter }, { default: smartEngineRouter }] =
+const [{ default: profileRouter }, { default: clientsRouter }, { default: contentRouter }, { default: storageRouter }, { default: socialAccountsRouter }, { default: productsRouter }, { default: smartEngineRouter }, { default: supportRouter }, { default: adminRouter }] =
   await Promise.all([
     import("../src/routes/profile.ts"),
     import("../src/routes/clients.ts"),
@@ -365,6 +422,8 @@ const [{ default: profileRouter }, { default: clientsRouter }, { default: conten
     import("../src/routes/social-accounts.ts"),
     import("../src/routes/products.ts"),
     import("../src/routes/smart-engine.ts"),
+    import("../src/routes/support.ts"),
+    import("../src/routes/admin.ts"),
   ]);
 const { nextKampalaSlot, processDuePublishJobs } = await import("../src/lib/content-scheduler.ts");
 const { selectPublishAccounts } = await import("../src/lib/social-account-selection.ts");
@@ -376,7 +435,7 @@ app.use((req, _res, next) => {
   req.log = { error() {}, warn() {} };
   next();
 });
-app.use("/api", profileRouter, clientsRouter, contentRouter, storageRouter, socialAccountsRouter, productsRouter, smartEngineRouter);
+app.use("/api", profileRouter, clientsRouter, contentRouter, storageRouter, socialAccountsRouter, productsRouter, smartEngineRouter, supportRouter, adminRouter);
 
 const originalFetch = globalThis.fetch;
 globalThis.fetch = async (input, init) => {
@@ -677,6 +736,76 @@ test("client initialization persists the four starter clients per workspace with
   const otherWorkspace = await request("/clients", "other-token");
   assert.equal(otherWorkspace.status, 200);
   assert.equal((await otherWorkspace.json()).length, 4);
+});
+
+test("support chats are private to clients and visible to the allowlisted admin inbox", async () => {
+  const previousAdminEmails = process.env.ADMIN_EMAILS;
+  try {
+    process.env.ADMIN_EMAILS = "not-the-owner@example.test";
+    const ownerReply = await request("/support/chat", "owner-token", {
+      method: "POST",
+      body: JSON.stringify({
+        messages: [{ role: "user", content: "Please help with scheduling.", clientMessageId: "owner-message-1" }],
+      }),
+    });
+    assert.equal(ownerReply.status, 200);
+    assert.equal((await ownerReply.json()).reply, "Support reply to: Please help with scheduling.");
+    const retriedOwnerReply = await request("/support/chat", "owner-token", {
+      method: "POST",
+      body: JSON.stringify({
+        messages: [{ role: "user", content: "Please help with scheduling.", clientMessageId: "owner-message-1" }],
+      }),
+    });
+    assert.equal(retriedOwnerReply.status, 200);
+    assert.equal(rows.support_messages.length, 2);
+
+    const otherReply = await request("/support/chat", "other-token", {
+      method: "POST",
+      body: JSON.stringify({
+        messages: [{ role: "user", content: "How do I update my profile?", clientMessageId: "other-message-1" }],
+      }),
+    });
+    assert.equal(otherReply.status, 200);
+
+    const ownerHistory = await request("/support/conversation", "owner-token");
+    const ownerData = await ownerHistory.json();
+    assert.equal(ownerHistory.status, 200);
+    assert.equal(ownerData.messages.length, 2);
+    assert.deepEqual(ownerData.messages.map((message) => message.role), ["user", "assistant"]);
+    assert.ok(ownerData.messages.every((message) => message.content !== "How do I update my profile?"));
+
+    const otherHistory = await request("/support/conversation", "other-token");
+    const otherData = await otherHistory.json();
+    assert.equal(otherHistory.status, 200);
+    assert.equal(otherData.messages.length, 2);
+    assert.ok(otherData.messages.every((message) => message.content !== "Please help with scheduling."));
+
+    const deniedAdminInbox = await request("/admin/support/conversations", "owner-token");
+    assert.equal(deniedAdminInbox.status, 403);
+
+    process.env.ADMIN_EMAILS = `${ownerId}@test.invalid`;
+    const adminInbox = await request("/admin/support/conversations", "owner-token");
+    const inboxData = await adminInbox.json();
+    assert.equal(adminInbox.status, 200);
+    assert.equal(inboxData.conversations.length, 2);
+    const otherConversation = inboxData.conversations.find((item) => item.userId === otherId);
+    assert.ok(otherConversation);
+
+    const adminDetail = await request(`/admin/support/conversations/${otherConversation.id}`, "owner-token");
+    const detailData = await adminDetail.json();
+    assert.equal(adminDetail.status, 200);
+    assert.ok(detailData.messages.some((message) => message.content === "How do I update my profile?"));
+
+    const resolveResponse = await request(`/admin/support/conversations/${otherConversation.id}`, "owner-token", {
+      method: "PATCH",
+      body: JSON.stringify({ status: "resolved" }),
+    });
+    assert.equal(resolveResponse.status, 200);
+    assert.equal((await resolveResponse.json()).conversation.status, "resolved");
+  } finally {
+    if (previousAdminEmails === undefined) delete process.env.ADMIN_EMAILS;
+    else process.env.ADMIN_EMAILS = previousAdminEmails;
+  }
 });
 
 test("ordinary clients cannot add managed client workspaces", async () => {

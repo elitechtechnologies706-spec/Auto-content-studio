@@ -8,7 +8,7 @@
 - [Client-scoped product facts](product-facts-scope.md) — keep saved product prices and descriptions isolated to the business they belong to.
 - [Admin workspace scope](admin-workspace-scope.md) — verify admin access server-side, keep credentials hidden, and preserve client-specific entitlements when switching workspaces.
 - [Existing UI preservation](existing-ui-preservation.md) — preserve Auto Content Studio's existing screens and visual system unless a visual change is explicitly requested.
-- [Free support AI](free-support-ai.md) — customer support must use a free-tier AI provider only; show WhatsApp handoff when the provider is unavailable.
+- [Free support AI](free-support-ai.md) — use free-tier AI; save client-scoped chats and expose the inbox only to the server allowlist.
 - [Supabase database URLs](supabase-db-connection.md) — normalize database URIs in memory and verify the project before any production migration.
 - [Owner sales features](owner-sales-features.md) — use the supplied full logo in product UI, icon in documents, and keep agent/reminder flows honest about Demo Mode.
 - [Netlify runtime target](netlify-runtime-target.md) — host Auto Content Studio APIs and scheduled tasks on Netlify instead of proxying API traffic to Replit.

@@ -1,13 +1,19 @@
-import { and, count, desc, eq, gte, inArray, lte, sum } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, inArray, lte, sum } from "drizzle-orm";
 import { Router, type IRouter } from "express";
 import {
   GetAdminOverviewResponse,
+  GetAdminSupportConversationParams,
+  GetAdminSupportConversationResponse,
+  GetAdminSupportConversationsResponse,
   GetAdminServiceAccessResponse,
   ListAdminActivityResponse,
   ListAdminClientsResponse,
   UpdateAdminClientLifetimeAccessBody,
   UpdateAdminClientLifetimeAccessParams,
   UpdateAdminClientLifetimeAccessResponse,
+  UpdateAdminSupportConversationBody,
+  UpdateAdminSupportConversationParams,
+  UpdateAdminSupportConversationResponse,
   type AdminClient,
 } from "@workspace/api-zod";
 import {
@@ -19,6 +25,8 @@ import {
   paymentsTable,
   plusWaitlistTable,
   socialAccountsTable,
+  supportConversationsTable,
+  supportMessagesTable,
   subscriptionsTable,
   usersTable,
 } from "@workspace/db";
@@ -103,6 +111,31 @@ async function requireAdmin(req: Parameters<typeof requireAuthenticatedUser>[0],
     return null;
   }
   return authUser;
+}
+
+function toAdminSupportConversation(
+  row: {
+    id: string;
+    userId: string;
+    status: string;
+    lastMessage: string;
+    lastMessageRole: string | null;
+    createdAt: Date;
+    updatedAt: Date;
+  },
+  owner: { businessName: string | null; email: string | null } | undefined,
+) {
+  return {
+    id: row.id,
+    userId: row.userId,
+    businessName: owner?.businessName ?? null,
+    email: owner?.email ?? null,
+    status: row.status,
+    lastMessage: row.lastMessage,
+    lastMessageRole: row.lastMessageRole,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  };
 }
 
 function adminClient(row: {
@@ -308,6 +341,118 @@ router.get("/admin/service-access", async (req, res): Promise<void> => {
     campaigns,
     paidCampaigns,
   }));
+});
+
+router.get("/admin/support/conversations", async (req, res): Promise<void> => {
+  const authUser = await requireAdmin(req, res);
+  if (!authUser) return;
+
+  const conversationRows = await db
+    .select({
+      id: supportConversationsTable.id,
+      userId: supportConversationsTable.userId,
+      status: supportConversationsTable.status,
+      lastMessage: supportConversationsTable.lastMessage,
+      lastMessageRole: supportConversationsTable.lastMessageRole,
+      createdAt: supportConversationsTable.createdAt,
+      updatedAt: supportConversationsTable.updatedAt,
+    })
+    .from(supportConversationsTable)
+    .orderBy(desc(supportConversationsTable.updatedAt));
+  const userIds = [...new Set(conversationRows.map((conversation) => conversation.userId))];
+  const owners = userIds.length
+    ? await db
+      .select({ id: usersTable.id, businessName: usersTable.businessName, email: usersTable.email })
+      .from(usersTable)
+      .where(inArray(usersTable.id, userIds))
+    : [];
+  const ownersById = new Map(owners.map((owner) => [owner.id, owner]));
+  res.json(GetAdminSupportConversationsResponse.parse({
+    conversations: conversationRows.map((row) => toAdminSupportConversation(row, ownersById.get(row.userId))),
+  }));
+});
+
+async function readAdminSupportConversation(conversationId: string) {
+  const [row] = await db
+    .select({
+      id: supportConversationsTable.id,
+      userId: supportConversationsTable.userId,
+      status: supportConversationsTable.status,
+      lastMessage: supportConversationsTable.lastMessage,
+      lastMessageRole: supportConversationsTable.lastMessageRole,
+      createdAt: supportConversationsTable.createdAt,
+      updatedAt: supportConversationsTable.updatedAt,
+    })
+    .from(supportConversationsTable)
+    .where(eq(supportConversationsTable.id, conversationId))
+    .limit(1);
+  if (!row) return null;
+
+  const [[owner], messages] = await Promise.all([
+    db
+      .select({ id: usersTable.id, businessName: usersTable.businessName, email: usersTable.email })
+      .from(usersTable)
+      .where(eq(usersTable.id, row.userId))
+      .limit(1),
+    db
+      .select({
+        id: supportMessagesTable.id,
+        role: supportMessagesTable.role,
+        content: supportMessagesTable.content,
+        createdAt: supportMessagesTable.createdAt,
+      })
+      .from(supportMessagesTable)
+      .where(and(
+        eq(supportMessagesTable.conversationId, row.id),
+        eq(supportMessagesTable.userId, row.userId),
+      ))
+      .orderBy(asc(supportMessagesTable.createdAt)),
+  ]);
+  return {
+    conversation: toAdminSupportConversation(row, owner),
+    messages,
+  };
+}
+
+router.get("/admin/support/conversations/:conversationId", async (req, res): Promise<void> => {
+  const authUser = await requireAdmin(req, res);
+  if (!authUser) return;
+  const params = GetAdminSupportConversationParams.safeParse(req.params);
+  if (!params.success) {
+    res.status(400).json({ error: "Conversation ID is invalid." });
+    return;
+  }
+  const data = await readAdminSupportConversation(params.data.conversationId);
+  if (!data) {
+    res.status(404).json({ error: "Support conversation not found." });
+    return;
+  }
+  res.json(GetAdminSupportConversationResponse.parse(data));
+});
+
+router.patch("/admin/support/conversations/:conversationId", async (req, res): Promise<void> => {
+  const authUser = await requireAdmin(req, res);
+  if (!authUser) return;
+  const params = UpdateAdminSupportConversationParams.safeParse(req.params);
+  const body = UpdateAdminSupportConversationBody.safeParse(req.body);
+  if (!params.success || !body.success) {
+    res.status(400).json({ error: "Conversation ID or status is invalid." });
+    return;
+  }
+  const updated = await db.update(supportConversationsTable).set({
+    status: body.data.status,
+    updatedAt: new Date(),
+  }).where(eq(supportConversationsTable.id, params.data.conversationId)).returning();
+  if (!updated[0]) {
+    res.status(404).json({ error: "Support conversation not found." });
+    return;
+  }
+  const data = await readAdminSupportConversation(params.data.conversationId);
+  if (!data) {
+    res.status(404).json({ error: "Support conversation not found." });
+    return;
+  }
+  res.json(UpdateAdminSupportConversationResponse.parse({ conversation: data.conversation }));
 });
 
 router.get("/admin/activity", async (req, res): Promise<void> => {

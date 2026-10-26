@@ -14,6 +14,7 @@ import { useLocation } from 'wouter';
 import { useAuthSession } from '@/lib/auth-session';
 import { AdminAgentsPanel } from '@/features/owner/OwnerFeatures';
 import { AdminServiceAccess } from '@/features/admin/AdminServiceAccess';
+import { AdminSupportInbox } from '@/features/admin/AdminSupportInbox';
 import fullLogo from '@/assets/logo-full-transparent.webp';
 
 const request = { credentials: 'include' as RequestCredentials };
@@ -130,6 +131,7 @@ export function AdminHub() {
       </div>
     </section>
     <AdminServiceAccess />
+    <AdminSupportInbox />
     <div className="admin-main-grid">
       <section className="admin-panel admin-clients-panel">
         <div className="admin-panel-head"><div><span className="admin-kicker">ACCOUNT DIRECTORY</span><h2>Businesses</h2></div><span className="admin-count">{clients.data?.clients.length ?? 0} accounts</span></div>

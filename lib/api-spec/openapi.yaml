@@ -960,6 +960,86 @@ paths:
           description: Authentication required
         "403":
           description: Administrator access required
+  /support/conversation:
+    get:
+      operationId: getSupportConversation
+      tags: [support]
+      summary: Get the signed-in user's private support conversation
+      responses:
+        "200":
+          description: The current user's saved support conversation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SupportConversationResponse"
+        "401":
+          description: Authentication required
+  /admin/support/conversations:
+    get:
+      operationId: getAdminSupportConversations
+      tags: [admin]
+      summary: List all client support conversations for administrators
+      responses:
+        "200":
+          description: Cross-client support inbox for administrators
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminSupportInboxResponse"
+        "401":
+          description: Authentication required
+        "403":
+          description: Administrator access required
+  /admin/support/conversations/{conversationId}:
+    parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getAdminSupportConversation
+      tags: [admin]
+      summary: Read one client support conversation as an administrator
+      responses:
+        "200":
+          description: Saved conversation and messages
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminSupportConversationResponse"
+        "401":
+          description: Authentication required
+        "403":
+          description: Administrator access required
+        "404":
+          description: Conversation not found
+    patch:
+      operationId: updateAdminSupportConversation
+      tags: [admin]
+      summary: Resolve or reopen a client support conversation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminSupportConversationUpdateInput"
+      responses:
+        "200":
+          description: Conversation status updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminSupportConversationStatusResponse"
+        "400":
+          description: Invalid conversation status
+        "401":
+          description: Authentication required
+        "403":
+          description: Administrator access required
+        "404":
+          description: Conversation not found
   /plus/access:
     get:
       operationId: getPlusAccess
@@ -1884,6 +1964,9 @@ components:
           type: string
           minLength: 1
           maxLength: 1200
+        clientMessageId:
+          type: string
+          maxLength: 80
       required: [role, content]
     SupportChatInput:
       type: object
@@ -1901,6 +1984,105 @@ components:
         reply:
           type: string
       required: [reply]
+    SupportConversationResponse:
+      type: object
+      properties:
+        conversation:
+          oneOf:
+            - $ref: "#/components/schemas/SupportConversationSummary"
+            - type: "null"
+        messages:
+          type: array
+          items:
+            $ref: "#/components/schemas/SupportMessageRecord"
+      required: [conversation, messages]
+    SupportConversationSummary:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [open, resolved]
+        updatedAt:
+          type: string
+          format: date-time
+      required: [id, status, updatedAt]
+    SupportMessageRecord:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        role:
+          type: string
+          enum: [user, assistant]
+        content:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+      required: [id, role, content, createdAt]
+    AdminSupportInboxResponse:
+      type: object
+      properties:
+        conversations:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminSupportConversationSummary"
+      required: [conversations]
+    AdminSupportConversationSummary:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        userId:
+          type: string
+          format: uuid
+        businessName:
+          type: ["string", "null"]
+        email:
+          type: ["string", "null"]
+        status:
+          type: string
+          enum: [open, resolved]
+        lastMessage:
+          type: string
+        lastMessageRole:
+          type: ["string", "null"]
+          enum: [user, assistant, null]
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required: [id, userId, businessName, email, status, lastMessage, lastMessageRole, createdAt, updatedAt]
+    AdminSupportConversationResponse:
+      type: object
+      properties:
+        conversation:
+          $ref: "#/components/schemas/AdminSupportConversationSummary"
+        messages:
+          type: array
+          items:
+            $ref: "#/components/schemas/SupportMessageRecord"
+      required: [conversation, messages]
+    AdminSupportConversationStatusResponse:
+      type: object
+      properties:
+        conversation:
+          $ref: "#/components/schemas/AdminSupportConversationSummary"
+      required: [conversation]
+    AdminSupportConversationUpdateInput:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [open, resolved]
+      required: [status]
     PhoneOtpRequest:
       type: object
       properties:

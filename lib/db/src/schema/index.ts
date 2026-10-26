@@ -30,3 +30,4 @@ export * from "./analytics-cache";
 export * from "./user-templates";
 export * from "./paid-ads";
 export * from "./content-tools";
+export * from "./support";

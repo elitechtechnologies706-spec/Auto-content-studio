@@ -14,4 +14,6 @@ export interface SupportChatMessage {
      * @maxLength 1200
      */
   content: string;
+  /** @maxLength 80 */
+  clientMessageId?: string;
 }

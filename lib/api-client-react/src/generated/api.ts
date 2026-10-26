@@ -26,6 +26,10 @@ import type {
   AdminClientsResponse,
   AdminOverview,
   AdminServiceAccess,
+  AdminSupportConversationResponse,
+  AdminSupportConversationStatusResponse,
+  AdminSupportConversationUpdateInput,
+  AdminSupportInboxResponse,
   AudienceTestResult,
   BillingHistoryResponse,
   BillingSummary,
@@ -110,6 +114,7 @@ import type {
   StockAlerts,
   SupportChatInput,
   SupportChatResponse,
+  SupportConversationResponse,
   UploadUrlRequest,
   UploadUrlResponse,
   UserProfile,
@@ -3949,6 +3954,326 @@ export function useGetAdminServiceAccess<TData = Awaited<ReturnType<typeof getAd
 
 
 
+
+export const getGetSupportConversationUrl = () => {
+
+
+
+
+  return `/api/support/conversation`
+}
+
+/**
+ * @summary Get the signed-in user's private support conversation
+ */
+export const getSupportConversation = async ( options?: Parameters<typeof customFetch>[1]): Promise<SupportConversationResponse> => {
+
+  return customFetch<SupportConversationResponse>(getGetSupportConversationUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetSupportConversationQueryKey = () => {
+    return [
+    `/api/support/conversation`
+    ] as const;
+    }
+
+
+export const getGetSupportConversationQueryOptions = <TData = Awaited<ReturnType<typeof getSupportConversation>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getSupportConversation>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetSupportConversationQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getSupportConversation>>> = ({ signal }) => getSupportConversation({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getSupportConversation>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetSupportConversationQueryResult = NonNullable<Awaited<ReturnType<typeof getSupportConversation>>>
+export type GetSupportConversationQueryError = ErrorType<void>
+
+
+/**
+ * @summary Get the signed-in user's private support conversation
+ */
+
+export function useGetSupportConversation<TData = Awaited<ReturnType<typeof getSupportConversation>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getSupportConversation>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetSupportConversationQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetAdminSupportConversationsUrl = () => {
+
+
+
+
+  return `/api/admin/support/conversations`
+}
+
+/**
+ * @summary List all client support conversations for administrators
+ */
+export const getAdminSupportConversations = async ( options?: Parameters<typeof customFetch>[1]): Promise<AdminSupportInboxResponse> => {
+
+  return customFetch<AdminSupportInboxResponse>(getGetAdminSupportConversationsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminSupportConversationsQueryKey = () => {
+    return [
+    `/api/admin/support/conversations`
+    ] as const;
+    }
+
+
+export const getGetAdminSupportConversationsQueryOptions = <TData = Awaited<ReturnType<typeof getAdminSupportConversations>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAdminSupportConversations>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminSupportConversationsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminSupportConversations>>> = ({ signal }) => getAdminSupportConversations({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminSupportConversations>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetAdminSupportConversationsQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminSupportConversations>>>
+export type GetAdminSupportConversationsQueryError = ErrorType<void>
+
+
+/**
+ * @summary List all client support conversations for administrators
+ */
+
+export function useGetAdminSupportConversations<TData = Awaited<ReturnType<typeof getAdminSupportConversations>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAdminSupportConversations>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetAdminSupportConversationsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetAdminSupportConversationUrl = (conversationId: string,) => {
+
+
+
+
+  return `/api/admin/support/conversations/${conversationId}`
+}
+
+/**
+ * @summary Read one client support conversation as an administrator
+ */
+export const getAdminSupportConversation = async (conversationId: string, options?: Parameters<typeof customFetch>[1]): Promise<AdminSupportConversationResponse> => {
+
+  return customFetch<AdminSupportConversationResponse>(getGetAdminSupportConversationUrl(conversationId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminSupportConversationQueryKey = (conversationId: string,) => {
+    return [
+    `/api/admin/support/conversations/${conversationId}`
+    ] as const;
+    }
+
+
+export const getGetAdminSupportConversationQueryOptions = <TData = Awaited<ReturnType<typeof getAdminSupportConversation>>, TError = ErrorType<void>>(conversationId: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAdminSupportConversation>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminSupportConversationQueryKey(conversationId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminSupportConversation>>> = ({ signal }) => getAdminSupportConversation(conversationId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: conversationId !== null && conversationId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminSupportConversation>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetAdminSupportConversationQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminSupportConversation>>>
+export type GetAdminSupportConversationQueryError = ErrorType<void>
+
+
+/**
+ * @summary Read one client support conversation as an administrator
+ */
+
+export function useGetAdminSupportConversation<TData = Awaited<ReturnType<typeof getAdminSupportConversation>>, TError = ErrorType<void>>(
+ conversationId: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAdminSupportConversation>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetAdminSupportConversationQueryOptions(conversationId,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getUpdateAdminSupportConversationUrl = (conversationId: string,) => {
+
+
+
+
+  return `/api/admin/support/conversations/${conversationId}`
+}
+
+/**
+ * @summary Resolve or reopen a client support conversation
+ */
+export const updateAdminSupportConversation = async (conversationId: string,
+    adminSupportConversationUpdateInput: AdminSupportConversationUpdateInput, options?: Parameters<typeof customFetch>[1]): Promise<AdminSupportConversationStatusResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<AdminSupportConversationStatusResponse>(getUpdateAdminSupportConversationUrl(conversationId),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(adminSupportConversationUpdateInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateAdminSupportConversationMutationKey = () => ['updateAdminSupportConversation'] as const;
+
+export const getUpdateAdminSupportConversationMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAdminSupportConversation>>, TError,UpdateAdminSupportConversationMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateAdminSupportConversation>>, TError,UpdateAdminSupportConversationMutationVariables, TContext> => {
+
+const mutationKey = getUpdateAdminSupportConversationMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateAdminSupportConversation>>, UpdateAdminSupportConversationMutationVariables> = (props) => {
+          const {conversationId,data} = props ?? {};
+
+          return  updateAdminSupportConversation(conversationId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateAdminSupportConversationMutationResult = NonNullable<Awaited<ReturnType<typeof updateAdminSupportConversation>>>
+    export type UpdateAdminSupportConversationMutationBody = BodyType<AdminSupportConversationUpdateInput>
+    export type UpdateAdminSupportConversationMutationError = ErrorType<void>
+    export type UpdateAdminSupportConversationMutationVariables = {conversationId: string;data: BodyType<AdminSupportConversationUpdateInput>}
+
+    /**
+ * @summary Resolve or reopen a client support conversation
+ */
+export const useUpdateAdminSupportConversation = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAdminSupportConversation>>, TError,UpdateAdminSupportConversationMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateAdminSupportConversation>>,
+        TError,
+        UpdateAdminSupportConversationMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateAdminSupportConversationMutationOptions(options));
+    }
 
 export const getGetPlusAccessUrl = () => {
 

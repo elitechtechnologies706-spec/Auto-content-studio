@@ -94,6 +94,8 @@ export interface SupportChatMessage {
      * @maxLength 1200
      */
   content: string;
+  /** @maxLength 80 */
+  clientMessageId?: string;
 }
 
 export interface SupportChatInput {
@@ -106,6 +108,99 @@ export interface SupportChatInput {
 
 export interface SupportChatResponse {
   reply: string;
+}
+
+export type SupportConversationSummaryStatus = typeof SupportConversationSummaryStatus[keyof typeof SupportConversationSummaryStatus];
+
+
+export const SupportConversationSummaryStatus = {
+  open: 'open',
+  resolved: 'resolved',
+} as const;
+
+export interface SupportConversationSummary {
+  id: string;
+  status: SupportConversationSummaryStatus;
+  updatedAt: string;
+}
+
+export type SupportMessageRecordRole = typeof SupportMessageRecordRole[keyof typeof SupportMessageRecordRole];
+
+
+export const SupportMessageRecordRole = {
+  user: 'user',
+  assistant: 'assistant',
+} as const;
+
+export interface SupportMessageRecord {
+  id: string;
+  role: SupportMessageRecordRole;
+  content: string;
+  createdAt: string;
+}
+
+export interface SupportConversationResponse {
+  conversation: SupportConversationSummary | null;
+  messages: SupportMessageRecord[];
+}
+
+export type AdminSupportConversationSummaryStatus = typeof AdminSupportConversationSummaryStatus[keyof typeof AdminSupportConversationSummaryStatus];
+
+
+export const AdminSupportConversationSummaryStatus = {
+  open: 'open',
+  resolved: 'resolved',
+} as const;
+
+/**
+ * @nullable
+ */
+export type AdminSupportConversationSummaryLastMessageRole = typeof AdminSupportConversationSummaryLastMessageRole[keyof typeof AdminSupportConversationSummaryLastMessageRole] | null;
+
+
+export const AdminSupportConversationSummaryLastMessageRole = {
+  user: 'user',
+  assistant: 'assistant',
+} as const;
+
+export interface AdminSupportConversationSummary {
+  id: string;
+  userId: string;
+  /** @nullable */
+  businessName: string | null;
+  /** @nullable */
+  email: string | null;
+  status: AdminSupportConversationSummaryStatus;
+  lastMessage: string;
+  /** @nullable */
+  lastMessageRole: AdminSupportConversationSummaryLastMessageRole;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdminSupportInboxResponse {
+  conversations: AdminSupportConversationSummary[];
+}
+
+export interface AdminSupportConversationResponse {
+  conversation: AdminSupportConversationSummary;
+  messages: SupportMessageRecord[];
+}
+
+export interface AdminSupportConversationStatusResponse {
+  conversation: AdminSupportConversationSummary;
+}
+
+export type AdminSupportConversationUpdateInputStatus = typeof AdminSupportConversationUpdateInputStatus[keyof typeof AdminSupportConversationUpdateInputStatus];
+
+
+export const AdminSupportConversationUpdateInputStatus = {
+  open: 'open',
+  resolved: 'resolved',
+} as const;
+
+export interface AdminSupportConversationUpdateInput {
+  status: AdminSupportConversationUpdateInputStatus;
 }
 
 export interface PhoneOtpRequest {
