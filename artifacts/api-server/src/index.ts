@@ -23,5 +23,12 @@ app.listen(port, (err) => {
   }
 
   logger.info({ port }, "Server listening");
-  startContentScheduler();
+  const isolatedDevSandbox = process.env["NODE_ENV"] === "development" &&
+    process.env["ACS_DEV_SANDBOX_ENABLED"] === "true" &&
+    process.env["NETLIFY"] !== "true";
+  if (isolatedDevSandbox) {
+    logger.info("Content scheduler disabled while isolated development sandbox is active");
+  } else {
+    startContentScheduler();
+  }
 });

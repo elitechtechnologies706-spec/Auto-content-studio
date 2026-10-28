@@ -505,11 +505,14 @@ router.get("/dev-sandbox/files/:fileId", async (req, res, next) => {
       return;
     }
     const safeName = basename(file.storedName);
+    const filePath = resolve(uploadsPath, safeName);
+    if (!filePath.startsWith(`${uploadsPath}/`)) {
+      res.status(400).json({ error: "Invalid file path." });
+      return;
+    }
     res.setHeader("Content-Type", file.mimeType);
     res.setHeader("Cache-Control", "private, no-store");
-    res.sendFile(resolve(uploadsPath, safeName), (error) => {
-      if (error) next(error);
-    });
+    res.send(readFileSync(filePath));
   } catch (error) {
     next(error);
   }
