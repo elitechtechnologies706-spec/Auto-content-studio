@@ -15,3 +15,4 @@
 - [Netlify custom-domain TLS](netlify-custom-domain-tls.md) — the site’s generated Netlify certificate may not cover its custom domain; verify certificate names before declaring it live.
 - [Patch hunk positioning](apply-patch-hunks.md) — treat V4A context markers as search anchors; keep edits compact and hunks ordered.
 - [Content tools priority](content-tools-priority.md) — prioritize idea generation and content improvement before automation, store, or empire features.
+- [Development sandbox isolation](development-sandbox-isolation.md) — synthetic dev sessions may use only the isolated local test store, never the live authenticated APIs.

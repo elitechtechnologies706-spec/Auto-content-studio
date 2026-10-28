@@ -17,6 +17,7 @@ import productsRouter from "./products";
 import smartEngineRouter from "./smart-engine";
 import paidAdsRouter from "./paid-ads";
 import contentToolsRouter from "./content-tools";
+import devSandboxRouter from "./dev-sandbox";
 
 const router: IRouter = Router();
 
@@ -38,5 +39,6 @@ router.use(productsRouter);
 router.use(smartEngineRouter);
 router.use(paidAdsRouter);
 router.use(contentToolsRouter);
+router.use(devSandboxRouter);
 
 export default router;
