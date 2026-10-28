@@ -33,6 +33,10 @@ import { ErrorBoundary } from '@/components/error-boundary';
 import { FlowPromptsPage, IdeasPage, RepurposePage } from '@/features/content-tools/ContentTools';
 const AdminHub = lazy(() => import('@/features/admin/AdminHub').then((module) => ({ default: module.AdminHub })));
 const BillingPage = lazy(() => import('@/features/billing/BillingPage').then((module) => ({ default: module.BillingPage })));
+const DevBillingPage = lazy(() => import('@/features/dev/DevBusinessFeatures').then((module) => ({ default: module.DevBillingPage })));
+const DevPaymentPage = lazy(() => import('@/features/dev/DevBusinessFeatures').then((module) => ({ default: module.DevPaymentPage })));
+const DevPaymentsAdminPage = lazy(() => import('@/features/dev/DevBusinessFeatures').then((module) => ({ default: module.DevPaymentsAdminPage })));
+const DevWorkspaceSettingsPage = lazy(() => import('@/features/dev/DevBusinessFeatures').then((module) => ({ default: module.DevWorkspaceSettingsPage })));
 const PaidAdsDashboard = lazy(() => import('@/features/ads/PaidAdsDashboard').then((module) => ({ default: module.PaidAdsDashboard })));
 import { ReferralAttribution } from '@/features/billing/ReferralAttribution';
 const CampaignsPage = lazy(() => import('@/features/campaigns/CampaignsPage').then((module) => ({ default: module.CampaignsPage })));
@@ -1911,14 +1915,16 @@ function AppRouter() {
     <Route path="/campaigns"><Workspace><CampaignsPage /></Workspace></Route>
     <Route path="/ads"><Workspace><PaidAdsDashboard /></Workspace></Route>
     <Route path="/admin"><Workspace><AdminHub /></Workspace></Route>
+    <Route path="/admin/payments">{DEV_AUTH_BYPASS ? <Workspace><DevPaymentsAdminPage /></Workspace> : <NotFound />}</Route>
     <Route path="/agent"><Workspace><AgentDashboard /></Workspace></Route>
-    <Route path="/billing"><Workspace><BillingPage /></Workspace></Route>
+    <Route path="/billing">{DEV_AUTH_BYPASS ? <Workspace><DevBillingPage /></Workspace> : <Workspace><BillingPage /></Workspace>}</Route>
+    <Route path="/billing/payment">{DEV_AUTH_BYPASS ? <Workspace><DevPaymentPage /></Workspace> : <NotFound />}</Route>
     <Route path="/ideas"><Workspace><IdeasPage /></Workspace></Route>
     <Route path="/flow"><Workspace><FlowPromptsPage /></Workspace></Route>
     <Route path="/repurpose/:postId"><Workspace><RepurposePage /></Workspace></Route>
     <Route path="/create" component={CreatePostContent} />
     <Route path="/video-studio" component={CreatePostContent} />
-    <Route path="/settings" component={SettingsContent} />
+    <Route path="/settings">{DEV_AUTH_BYPASS ? <Workspace><DevWorkspaceSettingsPage /></Workspace> : <SettingsContent />}</Route>
     <Route component={NotFound} />
   </Switch></Suspense></ErrorBoundary></>;
 }

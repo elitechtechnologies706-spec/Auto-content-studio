@@ -22,6 +22,7 @@ import type { Client, PlatformPublishResult, PostItem, SmartGenerateResult, Soci
 import { useAuthSession } from '@/lib/auth-session';
 import { SmartReminder } from '@/features/owner/OwnerFeatures';
 import { PrivateMediaImage, PrivateVideoPreview } from '@/components/private-media';
+import { DevDashboardHome } from '@/features/dev/DevBusinessFeatures';
 
 const cookieRequest = { credentials: 'include' as RequestCredentials };
 const initializedUsers = new Set<string>();
@@ -454,101 +455,8 @@ export function Phase2Dashboard() {
   </PageFrame>;
 }
 
-type DevSandboxPost = {
-  id: string;
-  title: string;
-  caption: string;
-  status: string;
-  scheduledAt: string;
-  createdAt: string;
-};
-
-type DevSandboxDashboardData = {
-  userId: string;
-  workspaceId: string;
-  workspaceName: string;
-  summary: {
-    drafts: number;
-    needsReview: number;
-    scheduled: number;
-    publishedThisMonth: number;
-    failed: number;
-  };
-  posts: DevSandboxPost[];
-};
-
 function DevDashboardPreview() {
-  const queryClient = useQueryClient();
-  const [formOpen, setFormOpen] = useState(false);
-  const [title, setTitle] = useState('Development test post');
-  const [caption, setCaption] = useState('Testing a scheduled post in the isolated development workspace.');
-  const dashboard = useQuery({
-    queryKey: ['dev-sandbox-dashboard'],
-    queryFn: async (): Promise<DevSandboxDashboardData> => {
-      const response = await fetch('/api/dev-sandbox/dashboard', {
-        headers: { 'x-acs-dev-session': 'dev-user-1' },
-      });
-      const result = await response.json() as DevSandboxDashboardData & { error?: string };
-      if (!response.ok) throw new Error(result.error || 'Development data could not be loaded.');
-      return result;
-    },
-    refetchOnWindowFocus: false,
-  });
-  const savePost = useMutation({
-    mutationFn: async () => {
-      const response = await fetch('/api/dev-sandbox/posts', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-acs-dev-session': 'dev-user-1' },
-        body: JSON.stringify({ title, caption }),
-      });
-      const result = await response.json() as DevSandboxPost & { error?: string };
-      if (!response.ok) throw new Error(result.error || 'Test post could not be saved.');
-      return result;
-    },
-    onSuccess: async () => {
-      setFormOpen(false);
-      await queryClient.invalidateQueries({ queryKey: ['dev-sandbox-dashboard'] });
-    },
-  });
-  const summary = dashboard.data?.summary;
-
-  return <PageFrame title="My Business" intro="A local preview workspace for checking the dashboard and navigation.">
-    <section className="p2-welcome">
-      <div><span className="p2-overline">ISOLATED DEVELOPMENT WORKSPACE</span><h2>Welcome to My Business.</h2><p>Test posts are saved to a local SQLite database, separate from client and production data.</p></div>
-      <button type="button" className="p2-button primary" onClick={() => setFormOpen((open) => !open)}><Plus size={15} /> Create post</button>
-    </section>
-    {formOpen && <form className="dev-post-form" onSubmit={(event) => { event.preventDefault(); savePost.mutate(); }}>
-      <label>Post title<input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={120} required /></label>
-      <label>Caption<textarea value={caption} onChange={(event) => setCaption(event.target.value)} maxLength={4000} rows={4} required /></label>
-      {savePost.isError && <p className="dev-post-error" role="alert">{savePost.error.message}</p>}
-      <div className="dev-post-form-actions"><button type="submit" className="p2-button primary" disabled={savePost.isPending}>{savePost.isPending ? 'Saving…' : 'Save test post'}</button><span>Saved as scheduled in this local test database.</span></div>
-    </form>}
-    {dashboard.isError && <div className="dev-post-error" role="alert">{dashboard.error.message}</div>}
-    <section className="p2-kpi-grid" aria-label="Development workspace content summary">
-      {[
-        { label: 'Awaiting approval', value: summary?.needsReview ?? (dashboard.isSuccess ? 0 : '…'), detail: 'From isolated dev data' },
-        { label: 'Scheduled', value: summary?.scheduled ?? (dashboard.isSuccess ? 0 : '…'), detail: 'From isolated dev data' },
-        { label: 'Published this month', value: summary?.publishedThisMonth ?? (dashboard.isSuccess ? 0 : '…'), detail: 'From isolated dev data' },
-        { label: 'Failed', value: summary?.failed ?? (dashboard.isSuccess ? 0 : '…'), detail: 'From isolated dev data' },
-      ].map((item) => <article className="p2-kpi" key={item.label}><span className="p2-kpi-label">{item.label}</span><strong>{item.value}</strong><small>{item.detail}</small></article>)}
-    </section>
-    <section className="p2-panel dev-posts-panel">
-      <div className="p2-section-head"><div><span className="p2-overline">LOCAL SQLITE DATA</span><h2>Recent test posts</h2></div><button type="button" className="p2-button secondary" onClick={() => void dashboard.refetch()} disabled={dashboard.isFetching}>Refresh</button></div>
-      {!dashboard.data?.posts.length ? <div className="p2-inline-empty">No test posts yet. Create one to verify it persists after refresh.</div> : <div className="dev-post-list">{dashboard.data.posts.map((post) => <article className="dev-post-card" key={post.id}><div><strong>{post.title}</strong><span>{post.status} · {formatDate(post.scheduledAt, true)}</span></div><p>{post.caption}</p></article>)}</div>}
-    </section>
-    <section className="p2-panel dev-preview-tools">
-      <div className="p2-section-head"><div><span className="p2-overline">WORKSPACE TOOLS</span><h2>Open a feature</h2></div></div>
-      <div className="dev-preview-links">
-        {[
-          ['/calendar', 'Calendar'], ['/posts', 'Posts'], ['/queue', 'Queue'], ['/approvals', 'Approvals'],
-          ['/analytics', 'Analytics'], ['/ideas', 'Ideas'], ['/flow', 'Flow prompts'], ['/video-studio', 'Video Studio'],
-          ['/integrations', 'Integrations'], ['/campaigns', 'Campaigns'], ['/ads', 'Ads Plus'],
-          ['/billing', 'Billing'], ['/settings', 'Business settings'],
-        ].map(([href, label]) => <Link className="p2-button secondary" href={href} key={href}>{label}</Link>)}
-      </div>
-      <p className="dev-preview-note">These links navigate to the existing feature pages. Only the dashboard test-post flow uses this isolated dev database; publishing and client data remain authenticated.</p>
-    </section>
-  </PageFrame>;
+  return <DevDashboardHome />;
 }
 
 function SmartEnginePanel({ clientId }: { clientId: string }) {
