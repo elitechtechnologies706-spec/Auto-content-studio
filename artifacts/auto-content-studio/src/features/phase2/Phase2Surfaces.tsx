@@ -387,6 +387,7 @@ function WorkspaceDataState({ scope }: { scope: ReturnType<typeof useClientScope
 
 export function Phase2Dashboard() {
   const scope = useClientScope();
+  const session = useAuthSession();
   const clientId = scope.selectedClientId;
   const profile = useGetProfile({ query: { queryKey: getGetProfileQueryKey(), enabled: !!clientId }, request: cookieRequest });
   const summary = useGetDashboardSummary({ clientId }, { query: { queryKey: getGetDashboardSummaryQueryKey({ clientId }), enabled: !!clientId }, request: cookieRequest });
@@ -399,6 +400,7 @@ export function Phase2Dashboard() {
     const timer = window.setTimeout(() => document.getElementById('workspace-activity')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 0);
     return () => window.clearTimeout(timer);
   }, [profile.data?.isAdmin, scope.list.isError, scope.list.isLoading, clientId]);
+  if (import.meta.env.DEV && !session.data?.user) return <DevDashboardPreview />;
   if (scope.list.isLoading || scope.list.isError || (scope.list.isSuccess && !scope.clients.length)) {
     return <PageFrame title="Dashboard" intro="The pulse of your content workspace"><WorkspaceDataState scope={scope} /></PageFrame>;
   }
@@ -449,6 +451,35 @@ export function Phase2Dashboard() {
       <Results data={results.data || []} loading={results.isLoading} error={results.isError} retry={() => void results.refetch()} />
     </section>
     <SmartEnginePanel clientId={clientId} />
+  </PageFrame>;
+}
+
+function DevDashboardPreview() {
+  return <PageFrame title="My Business" intro="A local preview workspace for checking the dashboard and navigation.">
+    <section className="p2-welcome">
+      <div><span className="p2-overline">DEVELOPMENT PREVIEW</span><h2>Welcome to My Business.</h2><p>Sign-in screens are hidden in this local development build. Live client data and changes remain protected by the API.</p></div>
+      <Link href="/create" className="p2-button primary"><Plus size={15} /> Create post</Link>
+    </section>
+    <section className="p2-kpi-grid" aria-label="Preview content summary">
+      {[
+        { label: 'Awaiting approval', value: '—', detail: 'Preview data only' },
+        { label: 'Scheduled', value: '—', detail: 'Preview data only' },
+        { label: 'Published this month', value: '—', detail: 'Preview data only' },
+        { label: 'Failed', value: '—', detail: 'Preview data only' },
+      ].map((item) => <article className="p2-kpi" key={item.label}><span className="p2-kpi-label">{item.label}</span><strong>{item.value}</strong><small>{item.detail}</small></article>)}
+    </section>
+    <section className="p2-panel dev-preview-tools">
+      <div className="p2-section-head"><div><span className="p2-overline">WORKSPACE TOOLS</span><h2>Open a feature</h2></div></div>
+      <div className="dev-preview-links">
+        {[
+          ['/calendar', 'Calendar'], ['/posts', 'Posts'], ['/queue', 'Queue'], ['/approvals', 'Approvals'],
+          ['/analytics', 'Analytics'], ['/ideas', 'Ideas'], ['/flow', 'Flow prompts'], ['/video-studio', 'Video Studio'],
+          ['/integrations', 'Integrations'], ['/campaigns', 'Campaigns'], ['/ads', 'Ads Plus'],
+          ['/billing', 'Billing'], ['/settings', 'Business settings'],
+        ].map(([href, label]) => <Link className="p2-button secondary" href={href} key={href}>{label}</Link>)}
+      </div>
+      <p className="dev-preview-note">This mode is for visual and navigation testing. API-backed data, publishing, and saved changes still require a valid sign-in.</p>
+    </section>
   </PageFrame>;
 }
 

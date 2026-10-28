@@ -1388,6 +1388,14 @@ body { background: #f3f7f8; color: #21354a; }
 .demo-view-only span { display:grid; gap:3px; }
 .demo-view-only strong { font-size:11px; }
 .demo-view-only small { color:#8e6a32; font-size:9px; }
+.dev-mode-banner { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px 14px; margin:0 0 16px; padding:10px 14px; border:1px solid #e7c64a; border-radius:10px; background:#fff3b8; color:#4b3a00; font-size:12px; }
+.dev-mode-banner strong { font-size:12px; letter-spacing:.02em; }
+.dev-mode-banner span { color:#6c5600; font-size:11px; }
+.dev-business-label { display:inline-flex; align-items:center; min-height:34px; padding:0 12px; border:1px solid #dce5e9; border-radius:9px; color:#26394f; background:#fff; font-size:11px; font-weight:700; white-space:nowrap; }
+.dark .dev-business-label { border-color:#304258; color:#dce6ef; background:#18283a; }
+.dev-preview-tools { margin-top:16px; }
+.dev-preview-links { display:flex; flex-wrap:wrap; gap:9px; }
+.dev-preview-note { margin:14px 0 0; color:var(--muted-foreground); font-size:12px; line-height:1.55; }
 .topbar-popover-wrap { position:relative; flex:0 0 auto; }
 .icon-topbar-button { position:relative; width:37px; height:37px; display:grid; place-items:center; border:1px solid #dfe7eb; border-radius:9px; color:#637488; background:#fff; cursor:pointer; }
 .icon-topbar-button:hover { color:#147d77; background:#eff7f6; }

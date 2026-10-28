@@ -64,6 +64,16 @@ const CreatePipeline = lazy(() => import('@/features/phase2/Phase2Surfaces').the
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
 });
+// TODO: Re-enable login after all features are working
+// This bypass is compiled into Vite development builds only; production auth stays enabled.
+const DEV_AUTH_BYPASS = import.meta.env.DEV;
+const DEV_PREVIEW_PROFILE = {
+  businessName: 'My Business',
+  email: 'dev-mode@localhost',
+  phone: null,
+  isAdmin: false,
+  isLifetimeMember: false,
+};
 const cookieRequest = { credentials: 'include' as RequestCredentials };
 const paletteOptions = ['#FF6B00', '#7C5CFF', '#F3B84B', '#55B58B', '#E77386'];
 type SocialPlatform = NonNullable<UserProfileUpdate['platforms']>[number];
@@ -414,7 +424,14 @@ function AuthRequired() {
   return <LoadingScreen />;
 }
 
+function DevModeRedirect() {
+  const [, setLocation] = useLocation();
+  useEffect(() => { setLocation('/dashboard'); }, [setLocation]);
+  return <LoadingScreen />;
+}
+
 function RootRedirect() {
+  if (DEV_AUTH_BYPASS) return <DevModeRedirect />;
   return <LandingRoute />;
 }
 
@@ -552,7 +569,7 @@ function WorkspaceTopbar({ profile, planLabel, workspaceId, exitClientWorkspace,
   return <header className="workspace-topbar">
     <Link href="/dashboard" className="topbar-brand" aria-label="Auto Content Studio dashboard"><Brand /></Link>
     <div className="topbar-workspace">
-      {workspaceId ? <div className="admin-scope-indicator topbar-admin-scope"><span>ADMIN VIEW</span><strong>{profile?.businessName || 'Client workspace'}</strong><button type="button" onClick={exitClientWorkspace}>Return to Admin</button></div> : <ClientSwitcher isAdmin={profile?.isAdmin} />}
+      {workspaceId ? <div className="admin-scope-indicator topbar-admin-scope"><span>ADMIN VIEW</span><strong>{profile?.businessName || 'Client workspace'}</strong><button type="button" onClick={exitClientWorkspace}>Return to Admin</button></div> : DEV_AUTH_BYPASS && profile?.email === DEV_PREVIEW_PROFILE.email ? <span className="dev-business-label">My Business</span> : <ClientSwitcher isAdmin={profile?.isAdmin} />}
     </div>
     <div className="topbar-search-wrap">
       <label className="topbar-search" htmlFor="quick-navigation-search"><Search size={16} /><input id="quick-navigation-search" type="search" value={query} placeholder="Search pages…" aria-label="Quick navigation search" onFocus={() => setSearchOpen(true)} onChange={(event) => { setQuery(event.target.value); setSearchOpen(true); }} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); navigateFirst(); } if (event.key === 'Escape') setSearchOpen(false); }} /><kbd>↵</kbd></label>
@@ -658,10 +675,13 @@ function MobileWorkspaceBar({ initial, profile, planLabel, onSignOut, logoutPend
 function Workspace({ children }: { children: ReactNode }) {
   const session = useAuthSession();
   const profile = useGetProfile({ query: { queryKey: getGetProfileQueryKey(), enabled: !!session.data?.user, retry: false }, request: cookieRequest });
-  if (session.isLoading) return <LoadingScreen />;
-  if (!session.data?.user) return <AuthRequired />;
-  const accountEmail = (profile.data?.email || session.data.user.email || '').toLowerCase();
-  return <div className="app-layout"><AppNavigation profile={profile.data || session.data.user} /><main className="workspace"><div className="workspace-content">{accountEmail === 'demo@autocontentstudio.site' && <div className="demo-view-only" role="status" data-testid="banner-demo-view-only"><ShieldCheck size={15} /><span><strong>Demo Mode — View Only</strong><small>Changes in this account are for preview and training.</small></span></div>}{children}</div><div className="workspace-brand-credit">Powered by ELITECH TECHNOLOGIES</div></main><Suspense fallback={null}><SupportWidget /></Suspense></div>;
+  if (session.isLoading && !DEV_AUTH_BYPASS) return <LoadingScreen />;
+  if (!session.data?.user && !DEV_AUTH_BYPASS) return <AuthRequired />;
+  const activeProfile = DEV_AUTH_BYPASS && !session.data?.user
+    ? DEV_PREVIEW_PROFILE
+    : profile.data || session.data?.user;
+  const accountEmail = (activeProfile?.email || '').toLowerCase();
+  return <div className="app-layout"><AppNavigation profile={activeProfile} /><main className="workspace"><div className="workspace-content">{DEV_AUTH_BYPASS && !session.data?.user && <div className="dev-mode-banner" role="status" data-testid="banner-dev-mode"><strong>DEV MODE — Login Disabled For Testing</strong><span>Preview only. Protected API data and writes still require a real session.</span></div>}{accountEmail === 'demo@autocontentstudio.site' && <div className="demo-view-only" role="status" data-testid="banner-demo-view-only"><ShieldCheck size={15} /><span><strong>Demo Mode — View Only</strong><small>Changes in this account are for preview and training.</small></span></div>}{children}</div><div className="workspace-brand-credit">Powered by ELITECH TECHNOLOGIES</div></main><Suspense fallback={null}><SupportWidget /></Suspense></div>;
 }
 
 function relativeTime(value: string) {
@@ -1874,8 +1894,8 @@ function AppRouter() {
     <Route path="/terms"><PublicInfoRoute kind="terms" /></Route>
     <Route path="/pricing"><PublicInfoRoute kind="pricing" /></Route>
     <Route path="/blog"><PublicInfoRoute kind="blog" /></Route>
-    <Route path="/signup"><AuthPage mode="signup" /></Route>
-    <Route path="/login"><AuthPage mode="login" /></Route>
+    <Route path="/signup">{DEV_AUTH_BYPASS ? <DevModeRedirect /> : <AuthPage mode="signup" />}</Route>
+    <Route path="/login">{DEV_AUTH_BYPASS ? <DevModeRedirect /> : <AuthPage mode="login" />}</Route>
     <Route path="/forgot-password" component={PasswordRecoveryRoute} />
     <Route path="/reset-password" component={PasswordRecoveryRoute} />
     <Route path="/auth/forgot-password" component={PasswordRecoveryRoute} />
