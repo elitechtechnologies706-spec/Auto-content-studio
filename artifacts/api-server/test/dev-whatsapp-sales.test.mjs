@@ -1,0 +1,177 @@
+import assert from "node:assert/strict";
+import { after, before, test } from "node:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import express from "express";
+
+const sandboxDir = mkdtempSync(join(tmpdir(), "acs-whatsapp-sales-"));
+const databasePath = join(sandboxDir, "whatsapp.sqlite");
+process.env.NODE_ENV = "development";
+process.env.ACS_DEV_SANDBOX_ENABLED = "true";
+process.env.ACS_DEV_SANDBOX_PATH = databasePath;
+delete process.env.NETLIFY;
+
+const [{ default: devSandboxRouter }, { DatabaseSync }] = await Promise.all([
+  import("../src/routes/dev-sandbox.ts"),
+  import("node:sqlite"),
+]);
+const app = express();
+app.use(express.json());
+app.use("/api", devSandboxRouter);
+let server;
+let baseUrl;
+
+before(async () => {
+  server = await new Promise((resolve) => {
+    const listener = app.listen(0, "127.0.0.1", () => resolve(listener));
+  });
+  baseUrl = `http://127.0.0.1:${server.address().port}/api`;
+  await fetch(`${baseUrl}/dev-sandbox/dashboard`, {
+    headers: { "x-acs-dev-session": "dev-user-1" },
+  });
+});
+
+after(async () => {
+  await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  rmSync(sandboxDir, { recursive: true, force: true });
+});
+
+function getDatabase() {
+  return new DatabaseSync(databasePath);
+}
+
+async function request(path, { method = "GET", body, headers = {}, redirect, session = true } = {}) {
+  const requestHeaders = { ...(session ? { "x-acs-dev-session": "dev-user-1" } : {}), ...headers };
+  if (body !== undefined && !Buffer.isBuffer(body)) requestHeaders["content-type"] = "application/json";
+  const response = await fetch(`${baseUrl}${path}`, {
+    method,
+    headers: requestHeaders,
+    ...(body !== undefined ? { body: Buffer.isBuffer(body) ? body : JSON.stringify(body) } : {}),
+    ...(redirect ? { redirect } : {}),
+  });
+  const data = response.status === 204 || response.status === 302
+    ? null
+    : await response.json().catch(() => null);
+  return { response, data };
+}
+
+test("product order links prefill WhatsApp and track source, product, catalogue, and follow-up state locally", async () => {
+  const denied = await fetch(`${baseUrl}/dev-sandbox/whatsapp/stats`);
+  assert.equal(denied.status, 401);
+
+  const brand = await request("/dev-sandbox/brand", {
+    method: "PUT",
+    body: {
+      businessName: "Kampala Shoe House",
+      phone: "",
+      whatsappNumber: "+256 700 123 456",
+      location: "Kampala",
+      productsServices: "Shoes",
+      prices: "",
+      tone: "professional",
+      targetAudience: "Local shoppers",
+    },
+  });
+  assert.equal(brand.response.status, 200);
+  assert.equal(brand.data.brand.whatsappNumber, "256700123456");
+
+  const image = await request("/dev-sandbox/files", {
+    method: "POST",
+    headers: {
+      "x-file-name": "shoes.png",
+      "x-file-kind": "post-media",
+      "content-type": "image/png",
+    },
+    body: Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 0]),
+  });
+  assert.equal(image.response.status, 201);
+
+  const products = [];
+  for (const [index, name] of ["Shoes", "Sandals", "Boots", "Slippers", "Work shoes"].entries()) {
+    const result = await request("/dev-sandbox/whatsapp/products", {
+      method: "POST",
+      body: {
+        name,
+        price: index === 1 ? "UGX 60,000" : `UGX ${80_000 + index * 1_000}`,
+        hidePrice: index === 1,
+        orderEnabled: true,
+        imageFileId: image.data.fileId,
+      },
+    });
+    assert.equal(result.response.status, 201);
+    products.push(result.data.product);
+  }
+
+  const order = await request(
+    `/dev-sandbox/whatsapp/order/${products[0].id}?source=instagram&postId=post-123&mediaFileId=${image.data.fileId}&session=dev-user-1`,
+    { redirect: "manual", session: false },
+  );
+  assert.equal(order.response.status, 302);
+  const waUrl = new URL(order.response.headers.get("location"));
+  assert.equal(waUrl.hostname, "wa.me");
+  assert.equal(waUrl.pathname, "/256700123456");
+  const orderText = waUrl.searchParams.get("text");
+  assert.match(orderText, /Hi Kampala Shoe House!/);
+  assert.match(orderText, /I want Shoes/);
+  const imageUrlMatch = orderText.match(/Image: (https?:\/\/\S+)\./);
+  assert.ok(imageUrlMatch);
+  assert.match(imageUrlMatch[1], /\/api\/dev-sandbox\/public-media\/.+signature=/);
+  assert.doesNotMatch(imageUrlMatch[1], /session=/);
+  const imageResponse = await fetch(imageUrlMatch[1]);
+  assert.equal(imageResponse.status, 200);
+  const tamperedUrl = new URL(imageUrlMatch[1]);
+  tamperedUrl.searchParams.set("signature", "A".repeat(43));
+  assert.equal((await fetch(tamperedUrl)).status, 403);
+  assert.match(orderText, /delivery to Kampala/);
+  assert.match(orderText, /Listed price: UGX 80000/);
+
+  const stats = await request("/dev-sandbox/whatsapp/stats");
+  assert.equal(stats.data.clicksThisMonth, 1);
+  assert.equal(stats.data.topProduct, "Shoes");
+  assert.equal(stats.data.followups.length, 0);
+  assert.equal((await request("/dev-sandbox/whatsapp/products")).data.catalogueAvailable, true);
+
+  const catalogue = await request("/dev-sandbox/whatsapp/catalogue?source=facebook&session=dev-user-1", {
+    redirect: "manual",
+    session: false,
+  });
+  assert.equal(catalogue.response.status, 302);
+  const catalogueText = new URL(catalogue.response.headers.get("location")).searchParams.get("text");
+  assert.match(catalogueText, /Kampala Shoe House! Please help me with your catalogue/);
+  assert.match(catalogueText, /Shoes/);
+  assert.match(catalogueText, /Sandals/);
+  assert.doesNotMatch(catalogueText, /Sandals — UGX 60,000/);
+
+  const db = getDatabase();
+  const aged = new Date(Date.now() - 25 * 60 * 60 * 1000).toISOString();
+  db.prepare("UPDATE dev_whatsapp_clicks SET created_at = ? WHERE product_id = ?").run(aged, products[0].id);
+  db.close();
+  const due = await request("/dev-sandbox/whatsapp/stats");
+  assert.equal(due.data.followups.length, 1);
+  assert.equal(due.data.followups[0].productName, "Shoes");
+  const sold = await request(`/dev-sandbox/whatsapp/clicks/${due.data.followups[0].id}`, {
+    method: "PATCH",
+    body: { action: "sold" },
+  });
+  assert.equal(sold.response.status, 200);
+  assert.equal((await request("/dev-sandbox/whatsapp/stats")).data.followups.length, 0);
+});
+
+test("order links require a valid business WhatsApp number", async () => {
+  const result = await request("/dev-sandbox/brand", {
+    method: "PUT",
+    body: {
+      businessName: "Kampala Shoe House",
+      phone: "",
+      whatsappNumber: "not-a-number",
+      location: "Kampala",
+      productsServices: "Shoes",
+      prices: "",
+      tone: "professional",
+      targetAudience: "Local shoppers",
+    },
+  });
+  assert.equal(result.response.status, 400);
+  assert.match(result.data.error, /valid business WhatsApp number/);
+});

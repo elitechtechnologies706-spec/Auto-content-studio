@@ -3,9 +3,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useLocation } from 'wouter';
 import {
   ArrowLeft, ArrowRight, BadgeCheck, Building2, Check, CheckCircle2,
-  CircleAlert, Clock3, CreditCard, FileImage, FileText, Instagram, Link2, LockKeyhole,
+  CircleAlert, Clock3, Copy, CreditCard, ExternalLink, FileImage, FileText, Instagram, Link2, LockKeyhole,
   Palette, RefreshCw, ShieldCheck, Upload, WalletCards, X, Facebook, Youtube,
-  Linkedin, Music2, MessageCircle, BriefcaseBusiness, AtSign, Sparkles, CalendarDays,
+  Linkedin, Music2, MessageCircle, BriefcaseBusiness, AtSign, Sparkles, CalendarDays, Package,
 } from 'lucide-react';
 
 type Plan = 'silver' | 'gold' | 'platinum';
@@ -24,7 +24,7 @@ type DevDashboard = {
   usage: { used: number; limit: number };
   platforms: { connected: number; limit: number; accounts: DevAccount[] };
   summary: { drafts: number; needsReview: number; scheduled: number; publishedThisMonth: number; failed: number };
-  posts: Array<{ id: string; title: string; caption: string; status: string; scheduledAt: string; createdAt: string; platforms: string[]; formats: Record<string, string> }>;
+  posts: Array<{ id: string; title: string; caption: string; status: string; scheduledAt: string; createdAt: string; platforms: string[]; formats: Record<string, string>; mediaFileId?: string | null }>;
 };
 type DevBrand = {
   businessName: string;
@@ -33,6 +33,7 @@ type DevBrand = {
   secondaryColor: string;
   bio: string;
   phone: string;
+  whatsappNumber: string;
   location: string;
   productsServices: string;
   prices: string;
@@ -43,6 +44,15 @@ type DevAccount = { platform: string; status: 'connected' | 'needs_reconnect'; f
 type AdminPayment = { id: string; client: string; plan: Plan; billingType: BillingType; amount: number; fullAmount: number; balance: number; reference: string; proofUrl: string; createdAt: string; status: string; rejectionReason?: string; paymentMethod: string; reconciliationStatus: string };
 type ApiError = { error?: string };
 type SavedDevPost = DevDashboard['posts'][number] & { mediaFileId?: string | null };
+type DevWhatsAppProduct = { id: string; name: string; price: string; imageFileId: string; hidePrice: boolean; orderEnabled: boolean; imageUrl: string };
+type DevWhatsAppStats = {
+  clicksThisMonth: number;
+  topProduct: string | null;
+  topProductClicks: number;
+  followupCount: number;
+  followups: Array<{ id: string; productName: string; platform: string; postId: string | null; createdAt: string }>;
+  recent: Array<{ id: string; productName: string; platform: string; postId: string | null; soldAt: string | null; createdAt: string }>;
+};
 
 const DEV_HEADERS = { 'x-acs-dev-session': 'dev-user-1' };
 const ADMIN_HEADERS = { 'x-acs-dev-admin': 'dev-admin-1' };
@@ -87,6 +97,37 @@ function DevStyles() {
     .dev-inline-dashboard{display:grid;gap:14px;color:var(--ink)}.dev-inline-heading{display:flex;justify-content:space-between;align-items:end;gap:15px}.dev-inline-heading h1{margin:7px 0 5px;font:700 clamp(25px,4vw,36px)/1.05 var(--app-font-serif,Georgia,serif);letter-spacing:-1px}.dev-inline-heading p{margin:0;color:var(--muted);font-size:11px}.dev-inline-summary{padding:17px 19px;border:1px solid var(--line);border-radius:15px;background:var(--surface)}.dev-inline-plan,.dev-inline-platforms{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.dev-inline-plan > div:first-of-type{display:grid;gap:6px;flex:1;min-width:220px}.dev-inline-plan strong{font-size:12px}.dev-inline-logo{width:40px;height:40px;object-fit:contain;border:1px solid var(--line);border-radius:10px;background:var(--paper)}.dev-inline-logo-empty{display:grid;place-items:center;color:var(--green)}.dev-inline-platforms{justify-content:space-between;padding-top:13px;margin-top:13px;border-top:1px solid var(--line)}.dev-inline-platforms > div{display:grid;gap:5px}.dev-inline-platforms strong{font-size:11px}.dev-inline-icons{display:flex;gap:5px}.dev-inline-icons span{display:grid;place-items:center;width:25px;height:25px;border:1px solid var(--line);border-radius:8px;color:var(--green);background:var(--paper)}.dev-inline-pending{margin:12px 0 0;color:#966629;font-size:10px}.dev-inline-pending a{font-weight:700;text-decoration:underline}.dev-inline-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.dev-inline-stats article{display:grid;gap:6px;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}.dev-inline-stats span{color:var(--muted);font-size:10px}.dev-inline-stats strong{font-size:22px}.dev-inline-stats small{color:var(--muted);font-size:9px;line-height:1.4}.dev-brand-facts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.dev-brand-facts span{display:grid;gap:5px;color:var(--muted);font-size:10px;overflow-wrap:anywhere}.dev-brand-facts strong{color:var(--ink);font-size:9px;text-transform:uppercase;letter-spacing:.4px}.dev-create-form{display:grid;gap:13px;padding-top:10px}.dev-field>span,.dev-post-platforms legend{display:block;margin-bottom:6px;color:#5a6b60;font-size:10px;font-weight:700}.dev-post-upload{width:max-content;max-width:100%;position:relative}.dev-post-upload input{position:absolute;inset:0;width:100%;opacity:0;cursor:pointer}.dev-post-platforms{display:flex;flex-wrap:wrap;gap:8px 13px;margin:0;padding:12px;border:1px solid var(--line);border-radius:10px}.dev-post-platforms legend{padding:0 4px}.dev-post-platforms label{display:inline-flex;align-items:center;gap:5px;color:var(--ink);font-size:10px}.dev-post-platforms input{accent-color:var(--green)}.dev-post-platforms p{margin:0;color:var(--muted);font-size:10px}.dev-formats{margin-top:17px;padding-top:17px;border-top:1px solid var(--line)}.dev-formats h3{margin:0;font-size:12px}.dev-format-tabs{display:flex;flex-wrap:wrap;gap:6px}.dev-format-tabs button{border:1px solid var(--line);border-radius:8px;background:transparent;color:var(--muted);padding:8px 10px;font-size:9px;cursor:pointer}.dev-format-tabs button.active{background:#edf4e8;border-color:#9bb9a0;color:var(--green-dark)}.dev-format-copy{padding:14px;border:1px solid var(--line);border-radius:10px;background:var(--paper);font-size:11px;line-height:1.6;white-space:pre-wrap}.dev-list details{grid-column:1/-1;color:var(--muted);font-size:10px}.dev-list details p{padding:9px;border-radius:8px;background:var(--paper);line-height:1.5;white-space:pre-wrap}.dev-list summary{cursor:pointer}.dev-inline-dashboard .dev-panel{background:var(--surface);border-color:var(--line);color:var(--ink)}.dev-inline-dashboard .dev-account,.dev-inline-dashboard .dev-row{background:var(--surface);border-color:var(--line)}.dev-inline-dashboard .dev-status{color:#42634b}
     .dark .dev-feature{--ink:#e4ece7;--muted:#a0aca4;--line:#33443b;--paper:#101a17;--surface:#17231e;--green:#62b991;--green-dark:#9dd9b4;--amber:#dab071;--red:#e29a8e;background:radial-gradient(ellipse at 90% 0%,#21352a 0,transparent 35%),var(--paper);color:var(--ink)}.dark .dev-plan,.dark .dev-account,.dark .dev-row,.dark .dev-summary,.dark .dev-input,.dark .dev-field textarea,.dark .dev-field select{background:#17231e;color:#e4ece7;border-color:#33443b}.dark .dev-plan.selected,.dark .dev-choice[aria-pressed=true],.dark .dev-radio.active{background:#21382b}.dark .dev-input::placeholder,.dark .dev-field textarea::placeholder{color:#96a69b}.dark .dev-plan-detail,.dark .dev-post-platforms label,.dark .dev-brand-facts strong{color:#ccd8ce}.dark .dev-inline-summary,.dark .dev-inline-stats article,.dark .dev-format-copy,.dark .dev-list details p{background:#17231e;border-color:#33443b}.dark .dev-inline-dashboard .dev-panel,.dark .dark .dev-feature .dev-panel{background:#17231e;border-color:#33443b;color:#e4ece7}.dark .dev-upload,.dark .dev-upload-inline{background:#17231e;border-color:#44564b;color:#c6d4ca}
     @keyframes dev-shimmer{to{background-position:-200% 0}}@media(max-width:720px){.dev-feature{padding:20px 15px 35px}.dev-top{margin-bottom:27px}.dev-heading{align-items:flex-start;flex-direction:column}.dev-plan-grid{grid-template-columns:1fr}.dev-plan{min-height:0}.dev-payment-grid{grid-template-columns:1fr}.dev-form-grid{grid-template-columns:1fr}.dev-field.full{grid-column:auto}.dev-row{grid-template-columns:1fr 1fr;gap:11px}.dev-row-actions{grid-column:1/-1}.dev-account-grid{grid-template-columns:1fr}.dev-actions{align-items:stretch;flex-direction:column-reverse}.dev-actions .dev-btn{width:100%}}@media(prefers-reduced-motion:reduce){.dev-feature *{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+  `}</style>;
+}
+
+function DevWhatsAppStyles() {
+  return <style>{`
+    .dev-wa-dashboard{display:grid;gap:14px}
+    .dev-wa-summary{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:14px;border:1px solid var(--line);border-radius:11px;background:var(--paper)}
+    .dev-wa-summary strong{font-size:12px}.dev-wa-summary span{color:var(--muted);font-size:10px}
+    .dev-wa-post-actions{grid-column:1/-1;display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--paper)}
+    .dev-wa-post-actions>img,.dev-wa-product>img{width:44px;height:44px;flex:0 0 auto;object-fit:cover;border-radius:9px;background:var(--surface)}
+    .dev-wa-post-actions>div:nth-child(2){display:grid;gap:4px;min-width:120px;flex:1}.dev-wa-post-actions strong,.dev-wa-product strong{font-size:10px}.dev-wa-post-actions small,.dev-wa-product small{color:var(--muted);font-size:9px;line-height:1.45}
+    .dev-wa-link-row,.dev-wa-quick-replies,.dev-wa-catalogue{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+    .dev-wa-order{min-height:36px;padding:0 11px;background:#168c69;color:#fff!important;border-color:#168c69}
+    .dev-wa-order:hover:not(:disabled){background:#0c6c52}
+    .dev-wa-setup-hint,.dev-wa-no-followups{grid-column:1/-1;margin:0;color:var(--muted);font-size:10px;line-height:1.5}
+    .dev-wa-catalogue{padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--paper)}
+    .dev-wa-catalogue>div{display:grid;gap:4px;min-width:180px;flex:1}.dev-wa-catalogue strong{font-size:10px}.dev-wa-catalogue small{color:var(--muted);font-size:9px}
+    .dev-wa-followups{display:grid;gap:8px;padding:13px;border:1px solid #e8d9b7;border-radius:10px;background:#fff8e9;color:#624f30}
+    .dev-wa-followups>strong{font-size:11px}.dev-wa-followups>span{font-size:9px;line-height:1.5}
+    .dev-wa-lead{display:flex;align-items:center;justify-content:space-between;gap:9px;padding-top:8px;border-top:1px solid #ebdfc6;font-size:9px}
+    .dev-wa-product-form{margin-bottom:17px;padding-bottom:17px;border-bottom:1px solid var(--line)}
+    .dev-wa-check{display:inline-flex;align-items:center;gap:7px;color:var(--ink);font-size:10px}
+    .dev-wa-check input{accent-color:var(--green)}
+    .dev-wa-product-list{display:grid;gap:9px}
+    .dev-wa-product{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:11px;border:1px solid var(--line);border-radius:11px;background:var(--surface)}
+    .dev-wa-product-copy{display:grid;gap:4px;min-width:120px;flex:1}
+    .dev-wa-product .dev-btn{min-height:32px;padding:0 9px;font-size:9px}
+    .dark .dev-wa-summary,.dark .dev-wa-post-actions,.dark .dev-wa-catalogue,.dark .dev-wa-product{background:#17231e;border-color:#33443b}
+    .dark .dev-wa-followups{background:#392d1d;border-color:#5d4a2d;color:#f0d49f}
+    .dark .dev-wa-lead{border-color:#5d4a2d}
+    @media(max-width:720px){.dev-wa-summary{align-items:flex-start;flex-direction:column}.dev-wa-link-row,.dev-wa-quick-replies{width:100%}.dev-wa-link-row .dev-btn,.dev-wa-quick-replies .dev-btn{flex:1}.dev-wa-catalogue{align-items:stretch;flex-direction:column}.dev-wa-catalogue .dev-btn{width:100%}.dev-wa-product{align-items:flex-start}.dev-wa-product .dev-wa-check{width:calc(50% - 6px)}.dev-wa-product .dev-btn{width:100%}.dev-wa-lead{align-items:flex-start;flex-direction:column}.dev-wa-lead .dev-btn{width:100%}}
   `}</style>;
 }
 
@@ -356,7 +397,7 @@ export function DevPaymentsAdminPage() {
   </DevFrame>;
 }
 
-const emptyBrand: DevBrand = { businessName: '', logoUrl: '', primaryColor: '#286b58', secondaryColor: '#d7edaa', bio: '', phone: '', location: '', productsServices: '', prices: '', tone: 'professional', targetAudience: '' };
+const emptyBrand: DevBrand = { businessName: '', logoUrl: '', primaryColor: '#286b58', secondaryColor: '#d7edaa', bio: '', phone: '', whatsappNumber: '', location: '', productsServices: '', prices: '', tone: 'professional', targetAudience: '' };
 
 export function ConnectedAccountsPanel() {
   const queryClient = useQueryClient();
@@ -423,6 +464,18 @@ export function DevDashboardHome() {
     queryFn: () => devRequest<{ brand: DevBrand }>('/api/dev-sandbox/brand'),
     retry: false,
   });
+  const whatsappProducts = useQuery({
+    queryKey: ['dev-sandbox-whatsapp-products'],
+    queryFn: () => devRequest<{ products: DevWhatsAppProduct[]; whatsappNumber: string; catalogueAvailable: boolean }>('/api/dev-sandbox/whatsapp/products'),
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
+  const whatsappStats = useQuery({
+    queryKey: ['dev-sandbox-whatsapp-stats'],
+    queryFn: () => devRequest<DevWhatsAppStats>('/api/dev-sandbox/whatsapp/stats'),
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
   const [formOpen, setFormOpen] = useState(false);
   const [title, setTitle] = useState('');
   const [idea, setIdea] = useState('');
@@ -431,8 +484,19 @@ export function DevDashboardHome() {
   const [saveError, setSaveError] = useState('');
   const [savedPost, setSavedPost] = useState<SavedDevPost | null>(null);
   const [activeFormat, setActiveFormat] = useState('');
+  const [copiedReply, setCopiedReply] = useState('');
   const connected = dashboard.data?.platforms.accounts.filter((account) => account.status === 'connected') || [];
   const subscription = dashboard.data?.subscription;
+  const enabledOrderProducts = whatsappProducts.data?.products.filter((product) => product.orderEnabled) || [];
+  const markSold = useMutation({
+    mutationFn: (clickId: string) => devRequest(`/api/dev-sandbox/whatsapp/clicks/${encodeURIComponent(clickId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ action: 'sold' }),
+    }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['dev-sandbox-whatsapp-stats'] });
+    },
+  });
   const savePost = useMutation({
     mutationFn: async () => {
       let mediaFileId: string | undefined;
@@ -465,6 +529,15 @@ export function DevDashboardHome() {
   const togglePlatform = (platform: string) => setSelectedPlatforms((current) =>
     current.includes(platform) ? current.filter((value) => value !== platform) : [...current, platform],
   );
+  const copyQuickReply = async (key: string, text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedReply(key);
+      window.setTimeout(() => setCopiedReply(''), 1800);
+    } catch {
+      setCopiedReply('');
+    }
+  };
   const planName = subscription?.plan ? `${subscription.plan[0].toUpperCase()}${subscription.plan.slice(1)}` : 'No package';
   const billingName = subscription?.billingType ? `${subscription.billingType[0].toUpperCase()}${subscription.billingType.slice(1)}` : 'Not selected';
   const statusLabel = subscription?.status === 'active'
@@ -475,6 +548,7 @@ export function DevDashboardHome() {
 
   return <div className="dev-inline-dashboard">
     <DevStyles />
+    <DevWhatsAppStyles />
     <header className="dev-inline-heading">
       <div><span className="dev-kicker"><Building2 size={13} /> Local development workspace</span><h1>My Business</h1><p>One brand, one content brain, one place to manage publishing.</p></div>
       <Link href="/settings" className="dev-btn secondary"><Palette size={14} /> Edit Brand Profile</Link>
@@ -532,13 +606,158 @@ export function DevDashboardHome() {
     <ConnectedAccountsPanel />
     <section className="dev-panel">
       <div className="dev-panel-head"><div><h2>Recent posts</h2><p>Saved test content from the local workspace.</p></div><Link href="/posts" className="dev-proof">All posts <ArrowRight size={12} /></Link></div>
-      {dashboard.isLoading ? <DevLoading /> : posts.length ? <div className="dev-list">{posts.map((post) => <article className="dev-row" key={post.id}><div className="dev-row-main"><strong>{post.title}</strong><small>{post.status} · {post.platforms?.map((platform) => platformNames[platform] || platform).join(', ') || 'Earlier test post'}</small></div><span className="dev-status">{new Date(post.scheduledAt).toLocaleString()}</span><details><summary>Formats</summary>{Object.entries(post.formats || {}).map(([format, copy]) => <p key={format}><strong>{format}</strong><br />{copy}</p>)}</details></article>)}</div> : <div className="dev-empty"><FileText size={20} /><strong>No posts yet</strong>Save your first branded post to begin.</div>}
+      {dashboard.isLoading ? <DevLoading /> : posts.length ? <div className="dev-list">{posts.map((post) => {
+        const postCopy = `${post.title} ${post.caption}`.toLowerCase();
+        const product = enabledOrderProducts.find((item) => postCopy.includes(item.name.toLowerCase())) || enabledOrderProducts[0];
+        const sources = [...new Set((post.platforms || []).filter((platform): platform is 'facebook' | 'instagram' | 'tiktok' =>
+          platform === 'facebook' || platform === 'instagram' || platform === 'tiktok',
+        ))];
+        const trackedSources = sources.length ? sources : ['direct'];
+        return <article className="dev-row" key={post.id} data-testid={`dev-post-${post.id}`}>
+          <div className="dev-row-main"><strong>{post.title}</strong><small>{post.status} · {post.platforms?.map((platform) => platformNames[platform] || platform).join(', ') || 'Earlier test post'}</small></div>
+          <span className="dev-status">{new Date(post.scheduledAt).toLocaleString()}</span>
+          <details><summary>Formats</summary>{Object.entries(post.formats || {}).map(([format, copy]) => <p key={format}><strong>{format}</strong><br />{copy}</p>)}</details>
+          {product ? <div className="dev-wa-post-actions" data-testid={`whatsapp-order-links-${post.id}`}>
+            <img src={post.mediaFileId ? `/api/dev-sandbox/files/${encodeURIComponent(post.mediaFileId)}?session=dev-user-1` : product.imageUrl} alt="" loading="lazy" />
+            <div><strong>{product.name}</strong><small>Open WhatsApp with this post’s product and image prefilled.</small></div>
+            <div className="dev-wa-link-row">{trackedSources.map((source) => <a
+              key={source}
+              className="dev-btn dev-wa-order"
+              href={`/api/dev-sandbox/whatsapp/order/${encodeURIComponent(product.id)}?source=${source}&postId=${encodeURIComponent(post.id)}${post.mediaFileId ? `&mediaFileId=${encodeURIComponent(post.mediaFileId)}` : ''}&session=dev-user-1`}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => window.setTimeout(() => void whatsappStats.refetch(), 900)}
+              aria-label={`${product.hidePrice ? 'WhatsApp for Price' : 'WhatsApp Us to Order'} from ${platformNames[source] || source}`}
+              title={`Track source: ${platformNames[source] || source}`}
+              data-testid={`whatsapp-order-${post.id}-${source}`}
+            ><MessageCircle size={13} />{product.hidePrice ? 'WhatsApp for Price' : 'WhatsApp Us to Order'}</a>)}</div>
+          </div> : <p className="dev-wa-setup-hint">Add an enabled product with an image and WhatsApp number in Business settings to add an order button.</p>}
+        </article>;
+      })}</div> : <div className="dev-empty"><FileText size={20} /><strong>No posts yet</strong>Save your first branded post to begin.</div>}
+    </section>
+    <section className="dev-panel dev-wa-dashboard" aria-labelledby="whatsapp-sales-title">
+      <div className="dev-panel-head"><div><span className="dev-kicker"><MessageCircle size={13} /> SALES FOLLOW-UP</span><h2 id="whatsapp-sales-title">WhatsApp sales</h2><p>Tracked order-link clicks and follow-ups from the isolated My Business workspace.</p></div><MessageCircle size={18} color="#587766" /></div>
+      {whatsappStats.isError && <DevError error={whatsappStats.error.message} retry={() => void whatsappStats.refetch()} />}
+      <div className="dev-wa-summary">
+        <strong>WhatsApp clicks this month: {whatsappStats.data?.clicksThisMonth ?? 0}</strong>
+        <span>Top product: {whatsappStats.data?.topProduct || 'No clicks yet'}</span>
+      </div>
+      {whatsappProducts.data?.catalogueAvailable && <div className="dev-wa-catalogue">
+        <div><strong>Catalogue mode is ready</strong><small>Five or more products have WhatsApp ordering enabled.</small></div>
+        {(['facebook', 'instagram', 'tiktok'] as const).map((source) => <a key={source} className="dev-btn secondary" href={`/api/dev-sandbox/whatsapp/catalogue?source=${source}&session=dev-user-1`} target="_blank" rel="noopener noreferrer" onClick={() => window.setTimeout(() => void whatsappStats.refetch(), 900)} data-testid={`whatsapp-catalogue-${source}`}><Package size={13} />View Catalogue · {platformNames[source]}</a>)}
+      </div>}
+      <div className="dev-wa-quick-replies">
+        <button type="button" className="dev-btn secondary" onClick={() => void copyQuickReply('available', 'Yes available! Price is X, delivery is Y. Want to order?')} data-testid="button-copy-whatsapp-reply-available"><Copy size={13} />{copiedReply === 'available' ? 'Copied' : 'Copy reply: availability'}</button>
+        <button type="button" className="dev-btn secondary" onClick={() => void copyQuickReply('colors', 'We have it in stock, comes in [colors]. Which one?')} data-testid="button-copy-whatsapp-reply-colors"><Copy size={13} />{copiedReply === 'colors' ? 'Copied' : 'Copy reply: colors'}</button>
+      </div>
+      {(whatsappStats.data?.followupCount ?? 0) > 0 ? <div className="dev-wa-followups" role="status">
+        <strong>Follow up with {whatsappStats.data?.followupCount} WhatsApp leads</strong>
+        <span>These order-link clicks are at least 24 hours old and are not marked sold.</span>
+        {whatsappStats.data?.followups.map((lead) => <div className="dev-wa-lead" key={lead.id}>
+          <span>{lead.productName} · {platformNames[lead.platform] || lead.platform} · {new Date(lead.createdAt).toLocaleDateString()}</span>
+          <button type="button" className="dev-btn secondary" disabled={markSold.isPending} onClick={() => markSold.mutate(lead.id)} data-testid={`button-mark-whatsapp-sold-${lead.id}`}>Mark sold</button>
+        </div>)}
+      </div> : <p className="dev-wa-no-followups">No WhatsApp follow-ups are due.</p>}
     </section>
     <section className="dev-panel">
       <div className="dev-panel-head"><div><h2>Workspace tools</h2><p>Open the existing feature routes.</p></div><CalendarDays size={17} /></div>
       <div className="dev-preview-links">{[['/calendar', 'Calendar'], ['/posts', 'Posts'], ['/queue', 'Queue'], ['/approvals', 'Approvals'], ['/analytics', 'Analytics'], ['/ideas', 'Ideas'], ['/flow', 'Flow prompts'], ['/video-studio', 'Video Studio'], ['/integrations', 'Integrations'], ['/campaigns', 'Campaigns'], ['/ads', 'Ads Plus'], ['/billing', 'Billing'], ['/settings', 'Business settings'], ['/admin', 'CEO Dashboard'], ['/admin/businesses', 'Businesses'], ['/admin/payments', 'Admin payments'], ['/admin/automation', 'Automation'], ['/admin/settings', 'System settings']].map(([href, label]) => <Link className="dev-btn secondary" href={href} key={href}>{label}</Link>)}</div>
     </section>
   </div>;
+}
+
+function DevWhatsAppProductsManager() {
+  const queryClient = useQueryClient();
+  const products = useQuery({
+    queryKey: ['dev-sandbox-whatsapp-products'],
+    queryFn: () => devRequest<{ products: DevWhatsAppProduct[]; whatsappNumber: string; catalogueAvailable: boolean }>('/api/dev-sandbox/whatsapp/products'),
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
+  const [name, setName] = useState('');
+  const [price, setPrice] = useState('');
+  const [hidePrice, setHidePrice] = useState(false);
+  const [orderEnabled, setOrderEnabled] = useState(false);
+  const [imageFile, setImageFile] = useState<File | null>(null);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const refresh = async () => {
+    await queryClient.invalidateQueries({ queryKey: ['dev-sandbox-whatsapp-products'] });
+  };
+  const create = useMutation({
+    mutationFn: async () => {
+      if (!imageFile) throw new Error('Upload a product image before saving this product.');
+      const uploaded = await devRequest<{ fileId: string }>('/api/dev-sandbox/files', {
+        method: 'POST',
+        headers: { 'x-file-name': imageFile.name, 'x-file-kind': 'post-media', 'content-type': imageFile.type },
+        body: imageFile,
+      });
+      return devRequest<{ product: DevWhatsAppProduct }>('/api/dev-sandbox/whatsapp/products', {
+        method: 'POST',
+        body: JSON.stringify({ name, price, hidePrice, orderEnabled, imageFileId: uploaded.fileId }),
+      });
+    },
+    onSuccess: async () => {
+      setName('');
+      setPrice('');
+      setHidePrice(false);
+      setOrderEnabled(false);
+      setImageFile(null);
+      setError('');
+      setNotice('Product saved to the local workspace.');
+      await refresh();
+    },
+    onError: (cause: Error) => setError(cause.message),
+  });
+  const update = useMutation({
+    mutationFn: ({ id, value }: { id: string; value: { orderEnabled?: boolean; hidePrice?: boolean } }) =>
+      devRequest(`/api/dev-sandbox/whatsapp/products/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        body: JSON.stringify(value),
+      }),
+    onSuccess: async () => {
+      setError('');
+      await refresh();
+    },
+    onError: (cause: Error) => setError(cause.message),
+  });
+  const remove = useMutation({
+    mutationFn: (id: string) => devRequest(`/api/dev-sandbox/whatsapp/products/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+    onSuccess: async () => {
+      setNotice('Product removed. Existing click history is preserved.');
+      await refresh();
+    },
+    onError: (cause: Error) => setError(cause.message),
+  });
+  return <section className="dev-panel" aria-labelledby="dev-wa-products-heading">
+    <DevWhatsAppStyles />
+    <div className="dev-panel-head"><div><h2 id="dev-wa-products-heading">WhatsApp order products</h2><p>Add products and images, then turn order links on or off for each one.</p></div><Package size={18} color="#587766" /></div>
+    {products.data && <div className="dev-note" style={{ marginBottom: 14 }}>
+      <MessageCircle size={14} />
+      {products.data.whatsappNumber ? `WhatsApp number saved: ${products.data.whatsappNumber}` : 'Add a valid WhatsApp number to Brand Brain before enabling customer order links.'}
+    </div>}
+    {products.isError && <DevError error={products.error.message} retry={() => void products.refetch()} />}
+    {error && <DevError error={error} retry={() => setError('')} />}
+    {notice && <div className="dev-notice" role="status">{notice}</div>}
+    <form className="dev-form-grid dev-wa-product-form" onSubmit={(event) => { event.preventDefault(); setError(''); setNotice(''); create.mutate(); }}>
+      <div className="dev-field"><label htmlFor="dev-wa-product-name">Product name</label><input id="dev-wa-product-name" className="dev-input" value={name} onChange={(event) => setName(event.target.value)} maxLength={120} required data-testid="input-whatsapp-product-name" /></div>
+      <div className="dev-field"><label htmlFor="dev-wa-product-price">Price (optional)</label><input id="dev-wa-product-price" className="dev-input" value={price} onChange={(event) => setPrice(event.target.value)} maxLength={60} placeholder="UGX 35,000" data-testid="input-whatsapp-product-price" /></div>
+      <div className="dev-field full"><label htmlFor="dev-wa-product-image">Product image (required for order links)</label><input id="dev-wa-product-image" className="dev-input" type="file" accept="image/jpeg,image/png,image/webp" required onChange={(event) => setImageFile(event.target.files?.[0] || null)} data-testid="input-whatsapp-product-image" /><small>JPG, PNG or WebP, up to 4 MB. Stored only in the local DEV sandbox.</small></div>
+      <label className="dev-wa-check"><input type="checkbox" checked={hidePrice} onChange={(event) => setHidePrice(event.target.checked)} data-testid="toggle-whatsapp-hide-price" /> Hide price in WhatsApp links and catalogue</label>
+      <label className="dev-wa-check"><input type="checkbox" checked={orderEnabled} onChange={(event) => setOrderEnabled(event.target.checked)} data-testid="toggle-whatsapp-product-enabled" /> Enable WhatsApp Order</label>
+      <div className="dev-field full"><button className="dev-btn" type="submit" disabled={create.isPending || !imageFile} data-testid="button-save-whatsapp-product">{create.isPending ? 'Saving product…' : 'Add product'}</button></div>
+    </form>
+    {products.isLoading ? <DevLoading /> : products.data?.products.length ? <div className="dev-wa-product-list">
+      {products.data.products.map((product) => <article className="dev-wa-product" key={product.id} data-testid={`whatsapp-product-${product.id}`}>
+        <img src={product.imageUrl} alt={`${product.name} product`} loading="lazy" />
+        <div className="dev-wa-product-copy"><strong>{product.name}</strong><small>{product.hidePrice ? 'Price hidden' : product.price || 'No listed price'}</small></div>
+        <label className="dev-wa-check"><input type="checkbox" checked={product.orderEnabled} disabled={update.isPending} onChange={(event) => update.mutate({ id: product.id, value: { orderEnabled: event.target.checked } })} data-testid={`toggle-whatsapp-product-${product.id}`} /> Enable WhatsApp Order</label>
+        <label className="dev-wa-check"><input type="checkbox" checked={product.hidePrice} disabled={update.isPending} onChange={(event) => update.mutate({ id: product.id, value: { hidePrice: event.target.checked } })} data-testid={`toggle-whatsapp-hide-price-${product.id}`} /> Hide Price</label>
+        <button className="dev-btn danger" type="button" disabled={remove.isPending} onClick={() => { if (window.confirm(`Remove ${product.name} from the local catalogue? Click history stays saved.`)) remove.mutate(product.id); }} data-testid={`button-remove-whatsapp-product-${product.id}`}><X size={13} /> Remove</button>
+      </article>)}
+    </div> : <div className="dev-empty"><Package size={20} /><strong>No products saved</strong>Add a product and image to create its tracked WhatsApp order link.</div>}
+    {products.data?.catalogueAvailable && <p className="dev-notice" role="status">Catalogue Mode is available because at least five products have WhatsApp orders enabled.</p>}
+  </section>;
 }
 
 export function DevWorkspaceSettingsPage() {
@@ -595,6 +814,7 @@ export function DevWorkspaceSettingsPage() {
             <div className="dev-field"><label htmlFor="brand-name">Business name</label><input id="brand-name" className="dev-input" value={brand.businessName} onChange={(event) => update('businessName', event.target.value)} data-testid="input-brand-name" /></div>
             <div className="dev-field"><label>Logo</label><div className="dev-logo-row">{brand.logoUrl ? <img src={brand.logoUrl} alt="Business logo" className="dev-logo-preview" /> : <span className="dev-logo-preview dev-logo-empty"><Building2 size={20} /></span>}<label className="dev-upload-inline"><Upload size={13} />{logoFile ? 'Change image' : 'Upload logo'}<input type="file" accept="image/png,image/jpeg,image/webp" onChange={(event) => { const next = event.target.files?.[0] || null; setLogoFile(next); if (next) uploadLogo.mutate(next); }} data-testid="input-brand-logo" /></label>{uploadLogo.isPending && <small>Uploading…</small>}</div></div>
             <div className="dev-field"><label htmlFor="brand-phone">Phone</label><input id="brand-phone" className="dev-input" value={brand.phone} onChange={(event) => update('phone', event.target.value)} data-testid="input-brand-phone" /></div>
+            <div className="dev-field"><label htmlFor="brand-whatsapp">Business WhatsApp number <span aria-hidden="true">*</span></label><input id="brand-whatsapp" className="dev-input" type="tel" inputMode="tel" value={brand.whatsappNumber} onChange={(event) => update('whatsappNumber', event.target.value)} placeholder="+256 7XX XXX XXX" required data-testid="input-brand-whatsapp" /><small>Required for customer order links. Customers still review and send their message in WhatsApp.</small></div>
             <div className="dev-field"><label htmlFor="brand-location">Location</label><input id="brand-location" className="dev-input" value={brand.location} onChange={(event) => update('location', event.target.value)} data-testid="input-brand-location" /></div>
             <div className="dev-field"><label htmlFor="brand-primary">Primary brand color</label><input id="brand-primary" className="dev-input dev-color" type="color" value={brand.primaryColor || '#286b58'} onChange={(event) => update('primaryColor', event.target.value)} data-testid="input-brand-primary-color" /></div>
             <div className="dev-field"><label htmlFor="brand-secondary">Secondary brand color</label><input id="brand-secondary" className="dev-input dev-color" type="color" value={brand.secondaryColor || '#d7edaa'} onChange={(event) => update('secondaryColor', event.target.value)} data-testid="input-brand-secondary-color" /></div>
@@ -606,6 +826,7 @@ export function DevWorkspaceSettingsPage() {
           </div>
           <div className="dev-actions"><span style={{ color: '#78857b', fontSize: 10 }}>Changes are saved to the local SQLite sandbox.</span><button type="button" className="dev-btn" onClick={() => { setError(''); setNotice(''); save.mutate(); }} disabled={save.isPending || uploadLogo.isPending} data-testid="button-save-brand">{save.isPending ? 'Saving profile…' : <>Save brand profile <Check size={14} /></>}</button></div>
         </section>
+        <DevWhatsAppProductsManager />
         <ConnectedAccountsPanel />
       </div>
     </>}

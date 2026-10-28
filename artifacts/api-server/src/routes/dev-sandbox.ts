@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, extname, resolve } from "node:path";
 import { Router, type IRouter, type RequestHandler } from "express";
@@ -75,6 +75,7 @@ function getDatabase(): Promise<DatabaseSync> {
       secondary_color TEXT NOT NULL DEFAULT '#E86A2C',
       bio TEXT NOT NULL DEFAULT '',
       phone TEXT NOT NULL DEFAULT '',
+      whatsapp_number TEXT NOT NULL DEFAULT '',
       location TEXT NOT NULL DEFAULT '',
       products_services TEXT NOT NULL DEFAULT '',
       prices TEXT NOT NULL DEFAULT '',
@@ -167,11 +168,39 @@ function getDatabase(): Promise<DatabaseSync> {
       detail TEXT NOT NULL DEFAULT '',
       created_at TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS dev_sandbox_secrets (
+      name TEXT PRIMARY KEY,
+      value TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS dev_whatsapp_products (
+      id TEXT PRIMARY KEY,
+      workspace_id TEXT NOT NULL REFERENCES dev_workspaces(id),
+      name TEXT NOT NULL,
+      price TEXT NOT NULL DEFAULT '',
+      image_file_id TEXT NOT NULL,
+      hide_price INTEGER NOT NULL DEFAULT 0,
+      order_enabled INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS dev_whatsapp_clicks (
+      id TEXT PRIMARY KEY,
+      workspace_id TEXT NOT NULL REFERENCES dev_workspaces(id),
+      product_id TEXT,
+      product_name TEXT NOT NULL,
+      platform TEXT NOT NULL CHECK (platform IN ('facebook', 'instagram', 'tiktok', 'direct')),
+      post_id TEXT,
+      sold_at TEXT,
+      created_at TEXT NOT NULL
+    );
     INSERT OR IGNORE INTO dev_users (id, email)
       VALUES ('dev-user-1', 'dev-user-1@localhost');
     INSERT OR IGNORE INTO dev_workspaces (id, user_id, name)
       VALUES ('dev-workspace-1', 'dev-user-1', 'My Business');
   `);
+    database.prepare(`
+      INSERT OR IGNORE INTO dev_sandbox_secrets (name, value) VALUES ('media_signing_secret', ?)
+    `).run(randomBytes(32).toString("hex"));
     mkdirSync(uploadsPath, { recursive: true });
     const existingPostColumns = new Set(
       (database.prepare("PRAGMA table_info(dev_posts)").all() as Array<{ name: string }>).map((column) => column.name),
@@ -242,6 +271,12 @@ function getDatabase(): Promise<DatabaseSync> {
     const adminSettingsColumns = new Set(
       (database.prepare("PRAGMA table_info(dev_admin_settings)").all() as Array<{ name: string }>).map((column) => column.name),
     );
+    const brandColumns = new Set(
+      (database.prepare("PRAGMA table_info(dev_brand_profiles)").all() as Array<{ name: string }>).map((column) => column.name),
+    );
+    if (!brandColumns.has("whatsapp_number")) {
+      database.exec("ALTER TABLE dev_brand_profiles ADD COLUMN whatsapp_number TEXT NOT NULL DEFAULT ''");
+    }
     const adminSettingMigrations: Array<[string, string]> = [
       ["system_whatsapp_number", "ALTER TABLE dev_admin_settings ADD COLUMN system_whatsapp_number TEXT NOT NULL DEFAULT ''"],
       ["manual_momo_number", "ALTER TABLE dev_admin_settings ADD COLUMN manual_momo_number TEXT NOT NULL DEFAULT ''"],
@@ -281,6 +316,10 @@ const requireDevSandbox: RequestHandler = (req, res, next) => {
   const path = req.path;
   const isAdminPath = path.startsWith("/dev-sandbox/admin/") || path.startsWith("/admin/");
   const isFilePath = path.startsWith("/dev-sandbox/files/") || path.startsWith("/files/");
+  const originalPath = req.originalUrl.split("?")[0];
+  const isSignedMediaPath = originalPath.includes("/dev-sandbox/public-media/");
+  const isWhatsAppRedirect = originalPath.includes("/dev-sandbox/whatsapp/order/") ||
+    originalPath.endsWith("/dev-sandbox/whatsapp/catalogue");
   const headerSession = req.get("x-acs-dev-session");
   const headerAdmin = req.get("x-acs-dev-admin");
   const querySession = typeof req.query.session === "string" ? req.query.session : "";
@@ -289,6 +328,10 @@ const requireDevSandbox: RequestHandler = (req, res, next) => {
     : isFilePath
       ? headerSession === DEV_USER_ID || headerAdmin === DEV_ADMIN_ID ||
         querySession === DEV_USER_ID || querySession === DEV_ADMIN_ID
+      : isSignedMediaPath
+        ? true
+      : isWhatsAppRedirect
+        ? headerSession === DEV_USER_ID || querySession === DEV_USER_ID
       : headerSession === DEV_USER_ID;
   if (!authorized) {
     res.status(401).json({ error: "Development session required." });
@@ -340,7 +383,7 @@ function readBrandProfile(database: DatabaseSync) {
   const brand = database.prepare(`
     SELECT business_name AS businessName, logo_file_id AS logoFileId,
       primary_color AS primaryColor, secondary_color AS secondaryColor,
-      bio, phone, location, products_services AS productsServices, prices,
+      bio, phone, whatsapp_number AS whatsappNumber, location, products_services AS productsServices, prices,
       tone, target_audience AS targetAudience, updated_at AS updatedAt
     FROM dev_brand_profiles WHERE workspace_id = ?
   `).get(DEV_WORKSPACE_ID) as {
@@ -350,6 +393,7 @@ function readBrandProfile(database: DatabaseSync) {
     secondaryColor: string;
     bio: string;
     phone: string;
+    whatsappNumber: string;
     location: string;
     productsServices: string;
     prices: string;
@@ -359,10 +403,68 @@ function readBrandProfile(database: DatabaseSync) {
   };
   return {
     ...brand,
+    whatsappNumber: normalizeDevWhatsAppNumber(brand.whatsappNumber) || "",
     logoUrl: brand.logoFileId
       ? `/api/dev-sandbox/files/${encodeURIComponent(brand.logoFileId)}?session=${DEV_USER_ID}`
       : "",
   };
+}
+
+type DevWhatsAppProduct = {
+  id: string;
+  name: string;
+  price: string;
+  imageFileId: string;
+  hidePrice: boolean;
+  orderEnabled: boolean;
+  imageUrl: string;
+};
+
+function readWhatsAppProducts(database: DatabaseSync): DevWhatsAppProduct[] {
+  const rows = database.prepare(`
+    SELECT p.id, p.name, p.price, p.image_file_id AS imageFileId,
+      p.hide_price AS hidePrice, p.order_enabled AS orderEnabled
+    FROM dev_whatsapp_products p
+    WHERE p.workspace_id = ?
+    ORDER BY p.created_at DESC
+  `).all(DEV_WORKSPACE_ID) as Array<{
+    id: string;
+    name: string;
+    price: string;
+    imageFileId: string;
+    hidePrice: number;
+    orderEnabled: number;
+  }>;
+  return rows.map((product) => ({
+    ...product,
+    hidePrice: Boolean(product.hidePrice),
+    orderEnabled: Boolean(product.orderEnabled),
+    imageUrl: `/api/dev-sandbox/files/${encodeURIComponent(product.imageFileId)}?session=${DEV_USER_ID}`,
+  }));
+}
+
+function whatsappSource(value: unknown): "facebook" | "instagram" | "tiktok" | "direct" {
+  return value === "facebook" || value === "instagram" || value === "tiktok" ? value : "direct";
+}
+
+function kampalaMonthStartIso(date = new Date()) {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Africa/Kampala",
+    year: "numeric",
+    month: "2-digit",
+  }).formatToParts(date);
+  const year = parts.find((part) => part.type === "year")?.value;
+  const month = parts.find((part) => part.type === "month")?.value;
+  if (!year || !month) throw new Error("Could not determine the Kampala calendar month.");
+  return new Date(`${year}-${month}-01T00:00:00+03:00`).toISOString();
+}
+
+function normalizeDevWhatsAppNumber(input: string) {
+  let value = input.trim().replace(/[^\d+]/g, "");
+  if (value.startsWith("+256")) value = value.slice(1);
+  else if (value.startsWith("0")) value = `256${value.slice(1)}`;
+  else if (value.startsWith("+")) value = value.slice(1);
+  return /^2567\d{8}$/.test(value) ? value : null;
 }
 
 function readPackagePrices(database: DatabaseSync) {
@@ -644,6 +746,305 @@ router.get("/dev-sandbox/brand", async (_req, res, next) => {
   }
 });
 
+router.get("/dev-sandbox/whatsapp/products", async (_req, res, next) => {
+  try {
+    const db = await getDatabase();
+    const brand = readBrandProfile(db);
+    const products = readWhatsAppProducts(db);
+    res.json({
+      products,
+      whatsappNumber: brand.whatsappNumber,
+      catalogueAvailable: products.filter((product) => product.orderEnabled).length >= 5,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post("/dev-sandbox/whatsapp/products", async (req, res, next) => {
+  const name = typeof req.body?.name === "string" ? req.body.name.trim().slice(0, 120) : "";
+  const price = typeof req.body?.price === "string" ? req.body.price.trim().slice(0, 60) : "";
+  const imageFileId = typeof req.body?.imageFileId === "string" ? req.body.imageFileId : "";
+  const hidePrice = req.body?.hidePrice === true;
+  const orderEnabled = req.body?.orderEnabled === true;
+  if (!name || !/^[0-9a-f-]{36}$/i.test(imageFileId)) {
+    res.status(400).json({ error: "Add a product name and upload its product image." });
+    return;
+  }
+  try {
+    const db = await getDatabase();
+    const brand = readBrandProfile(db);
+    if (orderEnabled && !normalizeDevWhatsAppNumber(brand.whatsappNumber)) {
+      res.status(409).json({ error: "Add a valid business WhatsApp number in Brand Brain before enabling order links." });
+      return;
+    }
+    const image = db.prepare(`
+      SELECT id FROM dev_uploads
+      WHERE id = ? AND workspace_id = ? AND kind = 'post-media' AND mime_type LIKE 'image/%'
+    `).get(imageFileId, DEV_WORKSPACE_ID);
+    if (!image) {
+      res.status(400).json({ error: "Upload a product image to this local workspace first." });
+      return;
+    }
+    const id = randomUUID();
+    const now = new Date().toISOString();
+    db.prepare(`
+      INSERT INTO dev_whatsapp_products (
+        id, workspace_id, name, price, image_file_id, hide_price, order_enabled, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(id, DEV_WORKSPACE_ID, name, price, imageFileId, hidePrice ? 1 : 0, orderEnabled ? 1 : 0, now, now);
+    res.status(201).json({ product: readWhatsAppProducts(db).find((product) => product.id === id) });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.patch("/dev-sandbox/whatsapp/products/:productId", async (req, res, next) => {
+  const productId = req.params.productId;
+  const orderEnabled = req.body?.orderEnabled;
+  const hidePrice = req.body?.hidePrice;
+  if (!/^[0-9a-f-]{36}$/i.test(productId) ||
+    (orderEnabled !== undefined && typeof orderEnabled !== "boolean") ||
+    (hidePrice !== undefined && typeof hidePrice !== "boolean")) {
+    res.status(400).json({ error: "Choose a valid product and toggle value." });
+    return;
+  }
+  try {
+    const db = await getDatabase();
+    const product = db.prepare(`
+      SELECT id FROM dev_whatsapp_products WHERE id = ? AND workspace_id = ?
+    `).get(productId, DEV_WORKSPACE_ID);
+    if (!product) {
+      res.sendStatus(404);
+      return;
+    }
+    if (orderEnabled === true && !normalizeDevWhatsAppNumber(readBrandProfile(db).whatsappNumber)) {
+      res.status(409).json({ error: "Add a valid business WhatsApp number in Brand Brain before enabling order links." });
+      return;
+    }
+    db.prepare(`
+      UPDATE dev_whatsapp_products
+      SET order_enabled = COALESCE(?, order_enabled),
+          hide_price = COALESCE(?, hide_price),
+          updated_at = ?
+      WHERE id = ? AND workspace_id = ?
+    `).run(
+      orderEnabled === undefined ? null : orderEnabled ? 1 : 0,
+      hidePrice === undefined ? null : hidePrice ? 1 : 0,
+      new Date().toISOString(),
+      productId,
+      DEV_WORKSPACE_ID,
+    );
+    res.json({ product: readWhatsAppProducts(db).find((item) => item.id === productId) });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.delete("/dev-sandbox/whatsapp/products/:productId", async (req, res, next) => {
+  if (!/^[0-9a-f-]{36}$/i.test(req.params.productId)) {
+    res.status(400).json({ error: "Choose a valid product." });
+    return;
+  }
+  try {
+    const db = await getDatabase();
+    const result = db.prepare(
+      "DELETE FROM dev_whatsapp_products WHERE id = ? AND workspace_id = ?",
+    ).run(req.params.productId, DEV_WORKSPACE_ID);
+    if (!result.changes) {
+      res.sendStatus(404);
+      return;
+    }
+    res.sendStatus(204);
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.get("/dev-sandbox/whatsapp/stats", async (_req, res, next) => {
+  try {
+    const db = await getDatabase();
+    const start = kampalaMonthStartIso();
+    const now = new Date().toISOString();
+    const followupBefore = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+    const monthClicks = db.prepare(`
+      SELECT COUNT(*) AS count FROM dev_whatsapp_clicks
+      WHERE workspace_id = ? AND created_at >= ?
+    `).get(DEV_WORKSPACE_ID, start) as { count: number };
+    const topProduct = db.prepare(`
+      SELECT product_name AS productName, COUNT(*) AS count
+      FROM dev_whatsapp_clicks
+      WHERE workspace_id = ? AND created_at >= ? AND product_name != 'Catalogue'
+      GROUP BY product_name ORDER BY count DESC, product_name ASC LIMIT 1
+    `).get(DEV_WORKSPACE_ID, start) as { productName: string; count: number } | undefined;
+    const followupTotal = db.prepare(`
+      SELECT COUNT(*) AS count
+      FROM dev_whatsapp_clicks
+      WHERE workspace_id = ? AND sold_at IS NULL AND created_at <= ?
+    `).get(DEV_WORKSPACE_ID, followupBefore) as { count: number };
+    const followups = db.prepare(`
+      SELECT id, product_name AS productName, platform, post_id AS postId, created_at AS createdAt
+      FROM dev_whatsapp_clicks
+      WHERE workspace_id = ? AND sold_at IS NULL AND created_at <= ?
+      ORDER BY created_at ASC LIMIT 20
+    `).all(DEV_WORKSPACE_ID, followupBefore) as Array<{
+      id: string; productName: string; platform: string; postId: string | null; createdAt: string;
+    }>;
+    const recent = db.prepare(`
+      SELECT id, product_name AS productName, platform, post_id AS postId,
+        sold_at AS soldAt, created_at AS createdAt
+      FROM dev_whatsapp_clicks WHERE workspace_id = ?
+      ORDER BY created_at DESC LIMIT 20
+    `).all(DEV_WORKSPACE_ID) as Array<{
+      id: string; productName: string; platform: string; postId: string | null;
+      soldAt: string | null; createdAt: string;
+    }>;
+    res.json({
+      clicksThisMonth: Number(monthClicks.count),
+      topProduct: topProduct?.productName || null,
+      topProductClicks: Number(topProduct?.count || 0),
+      followupCount: Number(followupTotal.count),
+      followups,
+      recent,
+      asOf: now,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.patch("/dev-sandbox/whatsapp/clicks/:clickId", async (req, res, next) => {
+  const clickId = req.params.clickId;
+  if (!/^[0-9a-f-]{36}$/i.test(clickId) || req.body?.action !== "sold") {
+    res.status(400).json({ error: "Choose a valid click and mark it sold." });
+    return;
+  }
+  try {
+    const db = await getDatabase();
+    const result = db.prepare(`
+      UPDATE dev_whatsapp_clicks SET sold_at = ?
+      WHERE id = ? AND workspace_id = ? AND sold_at IS NULL
+    `).run(new Date().toISOString(), clickId, DEV_WORKSPACE_ID);
+    if (!result.changes) {
+      res.status(404).json({ error: "This WhatsApp enquiry was not found or is already marked sold." });
+      return;
+    }
+    res.json({ sold: true, clickId });
+  } catch (error) {
+    next(error);
+  }
+});
+
+function buildWhatsappUrl(phone: string, message: string) {
+  const url = new URL(`https://wa.me/${phone}`);
+  url.searchParams.set("text", message);
+  return url.toString();
+}
+
+function previewOrigin(req: import("express").Request) {
+  const forwardedProtocol = req.get("x-forwarded-proto")?.split(",")[0]?.trim();
+  const protocol = forwardedProtocol || req.protocol;
+  const host = req.get("x-forwarded-host")?.split(",")[0]?.trim() || req.get("host");
+  if (!host || !/^[a-z0-9.-]+(?::\d{1,5})?$/i.test(host) || !["http", "https"].includes(protocol)) {
+    throw new Error("The local preview host is unavailable.");
+  }
+  return `${protocol}://${host}`;
+}
+
+function signedDevFileUrl(req: import("express").Request, database: DatabaseSync, fileId: string) {
+  const secret = database.prepare(
+    "SELECT value FROM dev_sandbox_secrets WHERE name = 'media_signing_secret'",
+  ).get() as { value: string } | undefined;
+  if (!secret?.value) throw new Error("The local media signing key is unavailable.");
+  const expires = Math.floor(Date.now() / 1000) + 24 * 60 * 60;
+  const signature = createHmac("sha256", secret.value).update(`${fileId}:${expires}`).digest("base64url");
+  const url = new URL(`/api/dev-sandbox/public-media/${encodeURIComponent(fileId)}`, previewOrigin(req));
+  url.searchParams.set("expires", String(expires));
+  url.searchParams.set("signature", signature);
+  return url.toString();
+}
+
+router.get("/dev-sandbox/whatsapp/order/:productId", async (req, res, next) => {
+  if (!/^[0-9a-f-]{36}$/i.test(req.params.productId)) {
+    res.status(400).json({ error: "Choose a valid product." });
+    return;
+  }
+  try {
+    const db = await getDatabase();
+    const product = db.prepare(`
+      SELECT id, name, price, image_file_id AS imageFileId, hide_price AS hidePrice
+      FROM dev_whatsapp_products
+      WHERE id = ? AND workspace_id = ? AND order_enabled = 1
+    `).get(req.params.productId, DEV_WORKSPACE_ID) as {
+      id: string; name: string; price: string; imageFileId: string; hidePrice: number;
+    } | undefined;
+    const brand = readBrandProfile(db);
+    const phone = normalizeDevWhatsAppNumber(brand.whatsappNumber);
+    if (!product || !phone) {
+      res.status(409).json({ error: "This product is not ready for WhatsApp orders." });
+      return;
+    }
+    const requestedImageId = typeof req.query.mediaFileId === "string" &&
+      /^[0-9a-f-]{36}$/i.test(req.query.mediaFileId)
+      ? req.query.mediaFileId
+      : product.imageFileId;
+    const image = db.prepare(`
+      SELECT id FROM dev_uploads
+      WHERE id = ? AND workspace_id = ? AND kind = 'post-media' AND mime_type LIKE 'image/%'
+    `).get(requestedImageId, DEV_WORKSPACE_ID);
+    if (!image) {
+      res.status(409).json({ error: "Upload a product image before sharing its WhatsApp order link." });
+      return;
+    }
+    const source = whatsappSource(req.query.source);
+    const postId = typeof req.query.postId === "string" ? req.query.postId.slice(0, 80) : null;
+    const clickId = randomUUID();
+    const createdAt = new Date().toISOString();
+    db.prepare(`
+      INSERT INTO dev_whatsapp_clicks (id, workspace_id, product_id, product_name, platform, post_id, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+    `).run(clickId, DEV_WORKSPACE_ID, product.id, product.name, source, postId, createdAt);
+    const imageUrl = signedDevFileUrl(req, db, requestedImageId);
+    const visiblePrice = !product.hidePrice && product.price ? ` Listed price: ${product.price}.` : "";
+    const message = `Hi ${brand.businessName}! I want ${product.name}. Image: ${imageUrl}.${visiblePrice} Can you confirm price and delivery to Kampala?`;
+    res.redirect(302, buildWhatsappUrl(phone, message));
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.get("/dev-sandbox/whatsapp/catalogue", async (req, res, next) => {
+  try {
+    const db = await getDatabase();
+    const brand = readBrandProfile(db);
+    const phone = normalizeDevWhatsAppNumber(brand.whatsappNumber);
+    const products = readWhatsAppProducts(db).filter((product) => product.orderEnabled);
+    if (!phone) {
+      res.status(409).json({ error: "Add a valid business WhatsApp number before sharing the catalogue." });
+      return;
+    }
+    if (products.length < 5) {
+      res.status(409).json({ error: "Enable WhatsApp orders for at least five products to use Catalogue Mode." });
+      return;
+    }
+    const source = whatsappSource(req.query.source);
+    const clickId = randomUUID();
+    const createdAt = new Date().toISOString();
+    db.prepare(`
+      INSERT INTO dev_whatsapp_clicks (id, workspace_id, product_id, product_name, platform, created_at)
+      VALUES (?, ?, NULL, 'Catalogue', ?, ?)
+    `).run(clickId, DEV_WORKSPACE_ID, source, createdAt);
+    const lines = products.map((product) => {
+      const price = !product.hidePrice && product.price ? ` — ${product.price}` : "";
+      return `• ${product.name}${price} · ${signedDevFileUrl(req, db, product.imageFileId)}`;
+    });
+    const message = `Hi ${brand.businessName}! Please help me with your catalogue:\n${lines.join("\n")}\nCan you confirm availability and delivery to Kampala?`;
+    res.redirect(302, buildWhatsappUrl(phone, message));
+  } catch (error) {
+    next(error);
+  }
+});
+
 router.get("/dev-sandbox/prices", async (_req, res, next) => {
   try {
     const db = await getDatabase();
@@ -674,8 +1075,13 @@ router.put("/dev-sandbox/brand", async (req, res, next) => {
   const logoUrl = text("logoUrl", 500);
   const logoMatch = logoUrl.match(/\/files\/([0-9a-f-]{36})(?:\?|$)/i);
   const logoFileId = text("logoFileId", 64) || logoMatch?.[1] || null;
+  const whatsappNumber = normalizeDevWhatsAppNumber(text("whatsappNumber", 50) || text("phone", 50));
   if (!["funny", "professional", "luxury"].includes(tone)) {
     res.status(400).json({ error: "Choose Funny, Professional, or Luxury tone." });
+    return;
+  }
+  if (!whatsappNumber) {
+    res.status(400).json({ error: "Enter a valid business WhatsApp number, such as +256 7XX XXX XXX." });
     return;
   }
   try {
@@ -691,7 +1097,7 @@ router.put("/dev-sandbox/brand", async (req, res, next) => {
     }
     db.prepare(`
       UPDATE dev_brand_profiles SET business_name = ?, logo_file_id = ?,
-        primary_color = ?, secondary_color = ?, bio = ?, phone = ?, location = ?,
+        primary_color = ?, secondary_color = ?, bio = ?, phone = ?, whatsapp_number = ?, location = ?,
         products_services = ?, prices = ?, tone = ?, target_audience = ?, updated_at = ?
       WHERE workspace_id = ?
     `).run(
@@ -701,6 +1107,7 @@ router.put("/dev-sandbox/brand", async (req, res, next) => {
       /^#[0-9a-f]{6}$/i.test(text("secondaryColor", 7)) ? text("secondaryColor", 7) : "#E86A2C",
       text("bio", 1000),
       text("phone", 50),
+      whatsappNumber,
       text("location", 160),
       text("productsServices", 1000),
       text("prices", 500),
@@ -824,6 +1231,53 @@ router.post("/dev-sandbox/files", async (req, res, next) => {
       mimeType,
       path: `/api/dev-sandbox/files/${encodeURIComponent(id)}?session=${session}`,
     });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.get("/dev-sandbox/public-media/:fileId", async (req, res, next) => {
+  const fileId = req.params.fileId;
+  const expires = typeof req.query.expires === "string" ? Number(req.query.expires) : 0;
+  const signature = typeof req.query.signature === "string" ? req.query.signature : "";
+  if (!/^[0-9a-f-]{36}$/i.test(fileId) || !Number.isSafeInteger(expires) ||
+    expires <= Math.floor(Date.now() / 1000) || !/^[A-Za-z0-9_-]{43}$/.test(signature)) {
+    res.sendStatus(403);
+    return;
+  }
+  try {
+    const db = await getDatabase();
+    const secret = db.prepare(
+      "SELECT value FROM dev_sandbox_secrets WHERE name = 'media_signing_secret'",
+    ).get() as { value: string } | undefined;
+    if (!secret?.value) {
+      res.sendStatus(403);
+      return;
+    }
+    const expected = createHmac("sha256", secret.value).update(`${fileId}:${expires}`).digest();
+    const provided = Buffer.from(signature, "base64url");
+    if (provided.length !== expected.length || !timingSafeEqual(provided, expected)) {
+      res.sendStatus(403);
+      return;
+    }
+    const file = db.prepare(`
+      SELECT stored_name AS storedName, mime_type AS mimeType
+      FROM dev_uploads WHERE id = ? AND workspace_id = ? AND kind = 'post-media'
+        AND mime_type LIKE 'image/%'
+    `).get(fileId, DEV_WORKSPACE_ID) as { storedName: string; mimeType: string } | undefined;
+    if (!file) {
+      res.sendStatus(404);
+      return;
+    }
+    const filePath = resolve(uploadsPath, basename(file.storedName));
+    if (!filePath.startsWith(`${uploadsPath}/`)) {
+      res.sendStatus(404);
+      return;
+    }
+    res.setHeader("Content-Type", file.mimeType);
+    res.setHeader("Cache-Control", "private, max-age=3600");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.send(readFileSync(filePath));
   } catch (error) {
     next(error);
   }
