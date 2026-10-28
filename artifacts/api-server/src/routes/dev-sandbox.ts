@@ -23,7 +23,15 @@ const databasePath = resolve(
     resolve(process.cwd(), ".dev-sandbox", "dev-mode.sqlite"),
 );
 let databasePromise: Promise<DatabaseSync> | undefined;
+let devSessionRecorded = false;
 const uploadsPath = resolve(dirname(databasePath), "uploads");
+type BusinessStatus = "active" | "paused" | "deleted";
+
+const defaultPackagePrices = {
+  silver: { monthly: 300_000, yearly: 3_000_000, lifetime: 3_000_000 },
+  gold: { monthly: 700_000, yearly: 7_000_000, lifetime: 7_000_000 },
+  platinum: { monthly: 2_000_000, yearly: 20_000_000, lifetime: 20_000_000 },
+};
 
 function isDevSandboxEnabled() {
   return process.env.NODE_ENV === "development" &&
@@ -117,6 +125,48 @@ function getDatabase(): Promise<DatabaseSync> {
       original_name TEXT NOT NULL,
       created_at TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS dev_business_admin (
+      workspace_id TEXT PRIMARY KEY REFERENCES dev_workspaces(id),
+      status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'paused', 'deleted')),
+      internal_note TEXT NOT NULL DEFAULT '',
+      updated_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS dev_admin_settings (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      system_whatsapp_number TEXT NOT NULL DEFAULT '',
+      manual_momo_number TEXT NOT NULL DEFAULT '',
+      airtel_momo_number TEXT NOT NULL DEFAULT '',
+      package_prices_json TEXT NOT NULL DEFAULT '{}',
+      reminder_7d INTEGER NOT NULL DEFAULT 0,
+      reminder_1d INTEGER NOT NULL DEFAULT 0,
+      pause_on_expiry INTEGER NOT NULL DEFAULT 0,
+      payment_success INTEGER NOT NULL DEFAULT 0,
+      pesapal_mode TEXT NOT NULL DEFAULT 'test',
+      pesapal_configured INTEGER NOT NULL DEFAULT 0,
+      updated_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS dev_message_outbox (
+      id TEXT PRIMARY KEY,
+      workspace_id TEXT NOT NULL REFERENCES dev_workspaces(id),
+      event_type TEXT NOT NULL,
+      message TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'queued' CHECK (status IN ('queued', 'cancelled')),
+      created_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS dev_login_events (
+      id TEXT PRIMARY KEY,
+      workspace_id TEXT NOT NULL REFERENCES dev_workspaces(id),
+      session_key TEXT NOT NULL UNIQUE,
+      source TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS dev_admin_audit (
+      id TEXT PRIMARY KEY,
+      workspace_id TEXT NOT NULL REFERENCES dev_workspaces(id),
+      action TEXT NOT NULL,
+      detail TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
+    );
     INSERT OR IGNORE INTO dev_users (id, email)
       VALUES ('dev-user-1', 'dev-user-1@localhost');
     INSERT OR IGNORE INTO dev_workspaces (id, user_id, name)
@@ -138,6 +188,78 @@ function getDatabase(): Promise<DatabaseSync> {
     if (!existingPostColumns.has("is_billable")) {
       database.exec("ALTER TABLE dev_posts ADD COLUMN is_billable INTEGER NOT NULL DEFAULT 0");
     }
+    const paymentTable = database.prepare(
+      "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'dev_payments'",
+    ).get() as { sql: string } | undefined;
+    if (paymentTable && !paymentTable.sql.includes("'refunded'")) {
+      database.exec(`
+        BEGIN;
+        ALTER TABLE dev_payments RENAME TO dev_payments_legacy;
+        CREATE TABLE dev_payments (
+          id TEXT PRIMARY KEY,
+          workspace_id TEXT NOT NULL REFERENCES dev_workspaces(id),
+          plan TEXT NOT NULL,
+          billing_type TEXT NOT NULL,
+          amount INTEGER NOT NULL,
+          full_amount INTEGER NOT NULL,
+          balance INTEGER NOT NULL DEFAULT 0,
+          reference TEXT NOT NULL,
+          proof_file_id TEXT NOT NULL,
+          status TEXT NOT NULL CHECK (status IN ('pending', 'approved', 'rejected', 'refunded')),
+          rejection_reason TEXT NOT NULL DEFAULT '',
+          created_at TEXT NOT NULL,
+          reviewed_at TEXT
+        );
+        INSERT INTO dev_payments (
+          id, workspace_id, plan, billing_type, amount, full_amount, balance,
+          reference, proof_file_id, status, rejection_reason, created_at, reviewed_at
+        )
+        SELECT id, workspace_id, plan, billing_type, amount, full_amount, balance,
+          reference, proof_file_id, status, rejection_reason, created_at, reviewed_at
+        FROM dev_payments_legacy;
+        DROP TABLE dev_payments_legacy;
+        COMMIT;
+      `);
+    }
+    const paymentColumns = new Set(
+      (database.prepare("PRAGMA table_info(dev_payments)").all() as Array<{ name: string }>).map((column) => column.name),
+    );
+    if (!paymentColumns.has("payment_method")) {
+      database.exec("ALTER TABLE dev_payments ADD COLUMN payment_method TEXT NOT NULL DEFAULT 'mtn_momo'");
+    }
+    if (!paymentColumns.has("reconciliation_status")) {
+      database.exec("ALTER TABLE dev_payments ADD COLUMN reconciliation_status TEXT NOT NULL DEFAULT 'needs_review'");
+    }
+    const now = new Date().toISOString();
+    database.prepare(`
+      INSERT OR IGNORE INTO dev_business_admin (workspace_id, status, updated_at)
+      VALUES (?, 'active', ?)
+    `).run(DEV_WORKSPACE_ID, now);
+    database.prepare(`
+      INSERT OR IGNORE INTO dev_admin_settings (id, package_prices_json, updated_at)
+      VALUES (1, ?, ?)
+    `).run(JSON.stringify(defaultPackagePrices), now);
+    const adminSettingsColumns = new Set(
+      (database.prepare("PRAGMA table_info(dev_admin_settings)").all() as Array<{ name: string }>).map((column) => column.name),
+    );
+    const adminSettingMigrations: Array<[string, string]> = [
+      ["system_whatsapp_number", "ALTER TABLE dev_admin_settings ADD COLUMN system_whatsapp_number TEXT NOT NULL DEFAULT ''"],
+      ["manual_momo_number", "ALTER TABLE dev_admin_settings ADD COLUMN manual_momo_number TEXT NOT NULL DEFAULT ''"],
+      ["airtel_momo_number", "ALTER TABLE dev_admin_settings ADD COLUMN airtel_momo_number TEXT NOT NULL DEFAULT ''"],
+      ["package_prices_json", "ALTER TABLE dev_admin_settings ADD COLUMN package_prices_json TEXT NOT NULL DEFAULT '{}'"],
+      ["reminder_7d", "ALTER TABLE dev_admin_settings ADD COLUMN reminder_7d INTEGER NOT NULL DEFAULT 0"],
+      ["reminder_1d", "ALTER TABLE dev_admin_settings ADD COLUMN reminder_1d INTEGER NOT NULL DEFAULT 0"],
+      ["pause_on_expiry", "ALTER TABLE dev_admin_settings ADD COLUMN pause_on_expiry INTEGER NOT NULL DEFAULT 0"],
+      ["payment_success", "ALTER TABLE dev_admin_settings ADD COLUMN payment_success INTEGER NOT NULL DEFAULT 0"],
+      ["pesapal_mode", "ALTER TABLE dev_admin_settings ADD COLUMN pesapal_mode TEXT NOT NULL DEFAULT 'test'"],
+      ["pesapal_configured", "ALTER TABLE dev_admin_settings ADD COLUMN pesapal_configured INTEGER NOT NULL DEFAULT 0"],
+    ];
+    for (const [column, sql] of adminSettingMigrations) {
+      if (!adminSettingsColumns.has(column)) database.exec(sql);
+    }
+    database.prepare(`
+      UPDATE dev_admin_settings SET package_prices_json = ? WHERE id = 1 AND package_prices_json = '{}'
+    `).run(JSON.stringify(defaultPackagePrices));
     database.prepare(`
       INSERT OR IGNORE INTO dev_brand_profiles (workspace_id, business_name, updated_at)
       VALUES (?, 'My Business', ?)
@@ -193,7 +315,10 @@ function readSubscription(database: DatabaseSync) {
 
 function currentPackageLimits(database: DatabaseSync) {
   const subscription = readSubscription(database);
-  return subscription.status === "active" && subscription.plan
+  const businessStatus = database.prepare(
+    "SELECT status FROM dev_business_admin WHERE workspace_id = ?",
+  ).get(DEV_WORKSPACE_ID) as { status: BusinessStatus } | undefined;
+  return subscription.status === "active" && subscription.plan && businessStatus?.status === "active"
     ? PLAN_LIMITS[subscription.plan]
     : { posts: 0, platforms: 0, monthly: 0, yearly: 0, lifetime: 0 };
 }
@@ -240,6 +365,198 @@ function readBrandProfile(database: DatabaseSync) {
   };
 }
 
+function readPackagePrices(database: DatabaseSync) {
+  const row = database.prepare(
+    "SELECT package_prices_json AS packagePricesJson FROM dev_admin_settings WHERE id = 1",
+  ).get() as { packagePricesJson: string } | undefined;
+  try {
+    const parsed = JSON.parse(row?.packagePricesJson || "{}") as Record<string, Record<string, unknown>>;
+    const result = structuredClone(defaultPackagePrices);
+    for (const plan of Object.keys(result) as Plan[]) {
+      for (const billingType of ["monthly", "yearly", "lifetime"] as const) {
+        const value = Number(parsed[plan]?.[billingType]);
+        if (Number.isSafeInteger(value) && value >= 0 && value <= 1_000_000_000) {
+          result[plan][billingType] = value;
+        }
+      }
+    }
+    return result;
+  } catch {
+    return structuredClone(defaultPackagePrices);
+  }
+}
+
+function readAdminSettings(database: DatabaseSync) {
+  const row = database.prepare(`
+    SELECT system_whatsapp_number AS systemWhatsappNumber,
+      manual_momo_number AS manualMomoNumber, airtel_momo_number AS airtelMomoNumber
+    FROM dev_admin_settings WHERE id = 1
+  `).get() as {
+    systemWhatsappNumber: string;
+    manualMomoNumber: string;
+    airtelMomoNumber: string;
+  };
+  return {
+    ...row,
+    packagePrices: readPackagePrices(database),
+    pesapalMode: "test" as const,
+    pesapalConfigured: false,
+  };
+}
+
+function readBusinessStatus(database: DatabaseSync, workspaceId = DEV_WORKSPACE_ID): BusinessStatus {
+  const row = database.prepare(
+    "SELECT status FROM dev_business_admin WHERE workspace_id = ?",
+  ).get(workspaceId) as { status: BusinessStatus } | undefined;
+  return row?.status || "active";
+}
+
+function recordDevSession(database: DatabaseSync) {
+  if (devSessionRecorded) return;
+  const sessionKey = `dev-server-${process.pid}-${randomUUID()}`;
+  database.prepare(`
+    INSERT OR IGNORE INTO dev_login_events (id, workspace_id, session_key, source, created_at)
+    VALUES (?, ?, ?, 'synthetic-dev-session', ?)
+  `).run(randomUUID(), DEV_WORKSPACE_ID, sessionKey, new Date().toISOString());
+  devSessionRecorded = true;
+}
+
+type AdminBusiness = {
+  id: string;
+  businessName: string;
+  email: string;
+  package: Plan | null;
+  billingType: BillingType | null;
+  subscriptionStatus: string;
+  businessStatus: BusinessStatus;
+  amount: number;
+  renewsAt: string | null;
+  lastPostAt: string | null;
+  lastLoginAt: string | null;
+  loginLabel: string;
+  health: "green" | "yellow" | "red";
+  postsThisMonth: number;
+  internalNote: string;
+};
+
+function readAdminBusinesses(database: DatabaseSync): AdminBusiness[] {
+  recordDevSession(database);
+  const monthStart = new Date();
+  monthStart.setUTCDate(1);
+  monthStart.setUTCHours(0, 0, 0, 0);
+  const rows = database.prepare(`
+    SELECT w.id, b.business_name AS businessName, u.email,
+      s.plan AS package, s.billing_type AS billingType, COALESCE(s.status, 'inactive') AS subscriptionStatus,
+      COALESCE(s.amount, 0) AS amount, s.renewal_at AS renewsAt,
+      COALESCE(a.status, 'active') AS businessStatus, COALESCE(a.internal_note, '') AS internalNote,
+      (SELECT MAX(p.created_at) FROM dev_posts p WHERE p.workspace_id = w.id AND p.status = 'posted') AS lastPostAt,
+      (SELECT MAX(l.created_at) FROM dev_login_events l WHERE l.workspace_id = w.id) AS lastLoginAt,
+      (SELECT COUNT(*) FROM dev_posts p WHERE p.workspace_id = w.id AND p.created_at >= ?) AS postsThisMonth
+    FROM dev_workspaces w
+    JOIN dev_users u ON u.id = w.user_id
+    LEFT JOIN dev_brand_profiles b ON b.workspace_id = w.id
+    LEFT JOIN dev_subscriptions s ON s.workspace_id = w.id
+    LEFT JOIN dev_business_admin a ON a.workspace_id = w.id
+    ORDER BY w.name COLLATE NOCASE
+  `).all(monthStart.toISOString()) as Array<{
+    id: string;
+    businessName: string;
+    email: string;
+    package: Plan | null;
+    billingType: BillingType | null;
+    subscriptionStatus: string;
+    amount: number;
+    renewsAt: string | null;
+    businessStatus: BusinessStatus;
+    internalNote: string;
+    lastPostAt: string | null;
+    lastLoginAt: string | null;
+    postsThisMonth: number;
+  }>;
+  const now = Date.now();
+  return rows.map((row) => {
+    const ageDays = row.lastPostAt ? Math.floor((now - new Date(row.lastPostAt).getTime()) / 86_400_000) : null;
+    const health = ageDays !== null && ageDays >= 0 && ageDays <= 7
+      ? "green"
+      : ageDays !== null && ageDays >= 0 && ageDays <= 14 ? "yellow" : "red";
+    return {
+      ...row,
+      amount: Number(row.amount || 0),
+      lastLoginAt: row.lastLoginAt || null,
+      loginLabel: row.lastLoginAt ? "Synthetic DEV session (login bypassed)" : "Not recorded in DEV mode",
+      health,
+    };
+  });
+}
+
+function readAdminOverview(database: DatabaseSync) {
+  const businesses = readAdminBusinesses(database);
+  const now = new Date();
+  const nextWeek = new Date(now.getTime() + 7 * 86_400_000);
+  const nextMonthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
+  const monthAfterNext = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 2, 1));
+  const activeBusinesses = businesses.filter((business) =>
+    business.subscriptionStatus === "active" && business.businessStatus === "active",
+  );
+  const mrr = activeBusinesses.reduce((total, business) => {
+    if (business.billingType === "lifetime") return total;
+    return total + (business.billingType === "yearly" ? business.amount / 12 : business.amount);
+  }, 0);
+  const expiringIn7Days = activeBusinesses.filter((business) => {
+    if (!business.renewsAt || business.billingType === "lifetime") return false;
+    const renewsAt = new Date(business.renewsAt).getTime();
+    return renewsAt >= now.getTime() && renewsAt <= nextWeek.getTime();
+  }).length;
+  const pendingPayments = database.prepare(
+    "SELECT COUNT(*) AS value FROM dev_payments WHERE status = 'pending'",
+  ).get() as { value: number };
+  const postsThisMonth = database.prepare(
+    "SELECT COUNT(*) AS value FROM dev_posts WHERE created_at >= ?",
+  ).get(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString()) as { value: number };
+  const nextMonthForecast = activeBusinesses.reduce((total, business) => {
+    if (!business.renewsAt || business.billingType === "lifetime") return total;
+    const renewal = new Date(business.renewsAt).getTime();
+    return renewal >= nextMonthStart.getTime() && renewal < monthAfterNext.getTime()
+      ? total + business.amount
+      : total;
+  }, 0);
+  return {
+    summary: {
+      totalBusinesses: businesses.filter((business) => business.businessStatus !== "deleted").length,
+      mrr: Math.round(mrr),
+      active: activeBusinesses.length,
+      expiringIn7Days,
+      pendingPayments: Number(pendingPayments.value),
+      postsThisMonth: Number(postsThisMonth.value),
+      nextMonthForecast,
+    },
+    businesses,
+  };
+}
+
+function recordAdminAction(database: DatabaseSync, workspaceId: string, action: string, detail = "") {
+  database.prepare(`
+    INSERT INTO dev_admin_audit (id, workspace_id, action, detail, created_at)
+    VALUES (?, ?, ?, ?, ?)
+  `).run(randomUUID(), workspaceId, action, detail.slice(0, 500), new Date().toISOString());
+}
+
+function queueLocalMessage(database: DatabaseSync, workspaceId: string, eventType: string, message: string) {
+  database.prepare(`
+    INSERT INTO dev_message_outbox (id, workspace_id, event_type, message, status, created_at)
+    VALUES (?, ?, ?, ?, 'queued', ?)
+  `).run(randomUUID(), workspaceId, eventType, message.slice(0, 1000), new Date().toISOString());
+}
+
+function queueLocalMessageOnce(database: DatabaseSync, workspaceId: string, eventType: string, message: string) {
+  const existing = database.prepare(
+    "SELECT id FROM dev_message_outbox WHERE workspace_id = ? AND event_type = ? LIMIT 1",
+  ).get(workspaceId, eventType);
+  if (existing) return false;
+  queueLocalMessage(database, workspaceId, eventType, message);
+  return true;
+}
+
 function readDashboardPayload(database: DatabaseSync) {
   const subscription = readSubscription(database);
   const limits = currentPackageLimits(database);
@@ -279,6 +596,7 @@ function readDashboardPayload(database: DatabaseSync) {
     userId: DEV_USER_ID,
     workspaceId: DEV_WORKSPACE_ID,
     workspaceName: "My Business",
+    businessStatus: readBusinessStatus(database),
     subscription,
     usage: { used: Number(usageRow.value), limit: limits.posts },
     platforms: {
@@ -310,6 +628,7 @@ function readDashboardPayload(database: DatabaseSync) {
 router.get("/dev-sandbox/dashboard", async (_req, res, next) => {
   try {
   const db = await getDatabase();
+  recordDevSession(db);
   res.json(readDashboardPayload(db));
   } catch (error) {
     next(error);
@@ -320,6 +639,28 @@ router.get("/dev-sandbox/brand", async (_req, res, next) => {
   try {
     const db = await getDatabase();
     res.json({ brand: readBrandProfile(db) });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.get("/dev-sandbox/prices", async (_req, res, next) => {
+  try {
+    const db = await getDatabase();
+    res.json({ packagePrices: readPackagePrices(db) });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.get("/dev-sandbox/payment-options", async (_req, res, next) => {
+  try {
+    const db = await getDatabase();
+    const settings = readAdminSettings(db);
+    res.json({
+      manualMomoNumber: settings.manualMomoNumber || "07XX XXX XXX",
+      airtelMomoNumber: settings.airtelMomoNumber || "07XX XXX XXX",
+    });
   } catch (error) {
     next(error);
   }
@@ -542,7 +883,7 @@ router.post("/dev-sandbox/billing/select", async (req, res, next) => {
       "SELECT COUNT(*) AS value FROM dev_payments WHERE strftime('%Y', created_at) = ?",
     ).get(String(year)) as { value: number };
     const reference = `MB-${plan.toUpperCase()}-${year}-${String(Number(sequence.value) + 1).padStart(3, "0")}`;
-    const amount = PLAN_LIMITS[plan][billingType];
+    const amount = readPackagePrices(db)[plan][billingType];
     db.prepare(`
       INSERT INTO dev_subscriptions (workspace_id, plan, billing_type, status, amount, reference, selected_at, renewal_at)
       VALUES (?, ?, ?, 'pending', ?, ?, ?, NULL)
@@ -560,6 +901,12 @@ router.post("/dev-sandbox/billing/select", async (req, res, next) => {
 router.post("/dev-sandbox/payments/proof", async (req, res, next) => {
   const fileId = typeof req.body?.fileId === "string" ? req.body.fileId : "";
   const payHalf = req.body?.payHalf === true;
+  const paymentMethod = typeof req.body?.paymentMethod === "string" ? req.body.paymentMethod : "mtn_momo";
+  const supportedPaymentMethods = ["mtn_momo", "airtel_momo", "card", "pesapal"];
+  if (!supportedPaymentMethods.includes(paymentMethod)) {
+    res.status(400).json({ error: "Choose MTN MoMo, Airtel, Card, or Pesapal test mode." });
+    return;
+  }
   try {
     const db = await getDatabase();
     const subscription = readSubscription(db);
@@ -584,13 +931,410 @@ router.post("/dev-sandbox/payments/proof", async (req, res, next) => {
     db.prepare(`
       INSERT INTO dev_payments (
         id, workspace_id, plan, billing_type, amount, full_amount, balance,
-        reference, proof_file_id, status, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)
+        reference, proof_file_id, status, payment_method, reconciliation_status, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)
     `).run(
       paymentId, DEV_WORKSPACE_ID, subscription.plan, subscription.billingType,
-      amount, fullAmount, fullAmount - amount, subscription.reference, fileId, new Date().toISOString(),
+      amount, fullAmount, fullAmount - amount, subscription.reference, fileId, paymentMethod,
+      paymentMethod === "pesapal" ? "test_not_connected" : "needs_review", new Date().toISOString(),
     );
     res.status(201).json({ paymentId, status: "pending", amount, balance: fullAmount - amount });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.get("/dev-sandbox/admin/overview", async (_req, res, next) => {
+  try {
+    const db = await getDatabase();
+    res.json(readAdminOverview(db));
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.get("/dev-sandbox/admin/businesses", async (_req, res, next) => {
+  try {
+    const db = await getDatabase();
+    res.json({ businesses: readAdminBusinesses(db) });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.get("/dev-sandbox/admin/businesses/:workspaceId/timeline", async (req, res, next) => {
+  if (req.params.workspaceId !== DEV_WORKSPACE_ID) {
+    res.status(404).json({ error: "This local development business was not found." });
+    return;
+  }
+  try {
+    const db = await getDatabase();
+    const events = db.prepare(`
+      SELECT id, type, title, detail, created_at AS createdAt
+      FROM (
+        SELECT id, 'post' AS type, title, status || ' · ' || COALESCE(platforms_json, '[]') AS detail, created_at
+        FROM dev_posts WHERE workspace_id = ?
+        UNION ALL
+        SELECT id, 'payment' AS type, 'Payment ' || status AS title,
+          plan || ' · ' || billing_type || ' · ' || amount || ' UGX · ' || reference AS detail, created_at
+        FROM dev_payments WHERE workspace_id = ?
+        UNION ALL
+        SELECT id, 'login' AS type, 'Development session started' AS title,
+          'Synthetic DEV session; real login is bypassed.' AS detail, created_at
+        FROM dev_login_events WHERE workspace_id = ?
+        UNION ALL
+        SELECT id, 'admin' AS type, action AS title, detail, created_at
+        FROM dev_admin_audit WHERE workspace_id = ?
+      )
+      ORDER BY createdAt DESC LIMIT 100
+    `).all(DEV_WORKSPACE_ID, DEV_WORKSPACE_ID, DEV_WORKSPACE_ID, DEV_WORKSPACE_ID);
+    res.json({ events });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.patch("/dev-sandbox/admin/businesses/:workspaceId", async (req, res, next) => {
+  const workspaceId = req.params.workspaceId;
+  const action = req.body?.action;
+  if (workspaceId !== DEV_WORKSPACE_ID) {
+    res.status(404).json({ error: "This local development business was not found." });
+    return;
+  }
+  const actions = ["pause", "activate", "delete", "impersonate", "change_package", "note"];
+  if (!actions.includes(action)) {
+    res.status(400).json({ error: "Choose a supported business action." });
+    return;
+  }
+  try {
+    const db = await getDatabase();
+    if (action === "pause" || action === "activate" || action === "delete") {
+      const status: BusinessStatus = action === "pause" ? "paused" : action === "delete" ? "deleted" : "active";
+      db.prepare(`
+        INSERT INTO dev_business_admin (workspace_id, status, updated_at)
+        VALUES (?, ?, ?)
+        ON CONFLICT(workspace_id) DO UPDATE SET status = excluded.status, updated_at = excluded.updated_at
+      `).run(workspaceId, status, new Date().toISOString());
+      recordAdminAction(db, workspaceId, `Business ${status}`, status === "deleted"
+        ? "Soft-deleted from the active list; local business records are retained."
+        : "Updated in the isolated development sandbox.");
+      res.json({
+        business: readAdminBusinesses(db).find((business) => business.id === workspaceId),
+        message: status === "deleted"
+          ? "Business hidden from active operations. Its sandbox records were retained."
+          : `Business ${status} in the local sandbox.`,
+      });
+      return;
+    }
+    if (action === "change_package") {
+      const plan = req.body?.plan as Plan;
+      const billingType = req.body?.billingType as BillingType;
+      if (!Object.hasOwn(PLAN_LIMITS, plan) || !["monthly", "yearly", "lifetime"].includes(billingType)) {
+        res.status(400).json({ error: "Choose a valid package and billing type." });
+        return;
+      }
+      const subscription = readSubscription(db);
+      const amount = readPackagePrices(db)[plan][billingType];
+      db.prepare(`
+        UPDATE dev_subscriptions SET plan = ?, billing_type = ?, amount = ?
+        WHERE workspace_id = ?
+      `).run(plan, billingType, amount, workspaceId);
+      recordAdminAction(db, workspaceId, "Package changed", `${plan} · ${billingType}`);
+      res.json({
+        business: readAdminBusinesses(db).find((business) => business.id === workspaceId),
+        message: `Package changed to ${plan} ${billingType}${subscription.status === "active" ? " for the active subscription" : ""}.`,
+      });
+      return;
+    }
+    if (action === "note") {
+      const note = typeof req.body?.note === "string" ? req.body.note.trim().slice(0, 2000) : "";
+      db.prepare(`
+        INSERT INTO dev_business_admin (workspace_id, status, internal_note, updated_at)
+        VALUES (?, 'active', ?, ?)
+        ON CONFLICT(workspace_id) DO UPDATE SET internal_note = excluded.internal_note, updated_at = excluded.updated_at
+      `).run(workspaceId, note, new Date().toISOString());
+      recordAdminAction(db, workspaceId, "Internal note updated", note);
+      res.json({ business: readAdminBusinesses(db).find((business) => business.id === workspaceId) });
+      return;
+    }
+    recordAdminAction(db, workspaceId, "Impersonation preview opened", "Sandbox-only view; no identity or owner data changed.");
+    res.json({
+      business: readAdminBusinesses(db).find((business) => business.id === workspaceId),
+      redirect: `/dashboard?impersonating=${encodeURIComponent(workspaceId)}`,
+      message: "Opening the existing sandbox business dashboard. No identity was changed.",
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post("/dev-sandbox/admin/businesses/bulk", async (req, res, next) => {
+  const ids = Array.isArray(req.body?.ids)
+    ? [...new Set<string>((req.body.ids as unknown[]).filter((id): id is string => typeof id === "string"))]
+    : [];
+  const action = req.body?.action;
+  if (!ids.length || ids.length > 100 || ids.some((id) => id !== DEV_WORKSPACE_ID)) {
+    res.status(400).json({ error: "Select one or more available local businesses." });
+    return;
+  }
+  if (!["pause", "activate", "whatsapp"].includes(action)) {
+    res.status(400).json({ error: "Choose pause, activate, or WhatsApp preview." });
+    return;
+  }
+  try {
+    const db = await getDatabase();
+    if (action === "whatsapp") {
+      const businesses = readAdminBusinesses(db).filter((business) => ids.includes(business.id));
+      for (const business of businesses) {
+        queueLocalMessage(
+          db,
+          business.id,
+          "bulk_renewal_reminder",
+          `Hi ${business.businessName}, this is a local renewal reminder preview for your ${business.package || "current"} package. No message was sent.`,
+        );
+      }
+      res.json({ updated: 0, queued: businesses.length, message: `${businesses.length} unsent WhatsApp preview(s) saved to the local outbox.` });
+      return;
+    }
+    const status: BusinessStatus = action === "pause" ? "paused" : "active";
+    const update = db.prepare(`
+      INSERT INTO dev_business_admin (workspace_id, status, updated_at)
+      VALUES (?, ?, ?)
+      ON CONFLICT(workspace_id) DO UPDATE SET status = excluded.status, updated_at = excluded.updated_at
+    `);
+    for (const id of ids) {
+      update.run(id, status, new Date().toISOString());
+      recordAdminAction(db, id, `Bulk ${status}`, "Bulk action from business directory.");
+    }
+    res.json({ updated: ids.length, queued: 0, message: `${ids.length} business status(es) changed in the local sandbox.` });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.get("/dev-sandbox/admin/automation", async (_req, res, next) => {
+  try {
+    const db = await getDatabase();
+    const settings = db.prepare(`
+      SELECT reminder_7d AS reminder7d, reminder_1d AS reminder1d,
+        pause_on_expiry AS pauseOnExpiry, payment_success AS paymentSuccess
+      FROM dev_admin_settings WHERE id = 1
+    `).get() as { reminder7d: number; reminder1d: number; pauseOnExpiry: number; paymentSuccess: number };
+    const business = readAdminBusinesses(db)[0];
+    const renewalDate = business?.renewsAt ? new Date(business.renewsAt) : null;
+    const dateBefore = (days: number) => renewalDate
+      ? new Date(renewalDate.getTime() - days * 86_400_000).toISOString()
+      : null;
+    const packageName = business?.package ? `${business.package[0].toUpperCase()}${business.package.slice(1)}` : "current";
+    const amount = Number(business?.amount || 0).toLocaleString("en-UG");
+    const previews = [
+      {
+        id: "reminder7d",
+        trigger: "7 days before expiry",
+        message: `Hi ${business?.businessName || "client"}, your ${packageName} package expires in 7 days. Pay ${amount} UGX to continue.`,
+        enabled: Boolean(settings.reminder7d),
+        scheduledFor: dateBefore(7),
+      },
+      {
+        id: "reminder1d",
+        trigger: "1 day before expiry",
+        message: `Hi ${business?.businessName || "client"}, your ${packageName} package expires tomorrow.`,
+        enabled: Boolean(settings.reminder1d),
+        scheduledFor: dateBefore(1),
+      },
+      {
+        id: "pauseOnExpiry",
+        trigger: "On expiry",
+        message: `Your ${packageName} workspace is paused after expiry. Pay to resume.`,
+        enabled: Boolean(settings.pauseOnExpiry),
+        scheduledFor: renewalDate?.toISOString() || null,
+      },
+      {
+        id: "paymentSuccess",
+        trigger: "After payment approval",
+        message: `Welcome back. Your ${packageName} workspace is active.`,
+        enabled: Boolean(settings.paymentSuccess),
+        scheduledFor: null,
+      },
+    ];
+    const outbox = db.prepare(`
+      SELECT id, message, status, created_at AS createdAt
+      FROM dev_message_outbox ORDER BY created_at DESC LIMIT 20
+    `).all();
+    res.json({
+      toggles: {
+        reminder7d: Boolean(settings.reminder7d),
+        reminder1d: Boolean(settings.reminder1d),
+        pauseOnExpiry: Boolean(settings.pauseOnExpiry),
+        paymentSuccess: Boolean(settings.paymentSuccess),
+      },
+      previews,
+      outbox,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.put("/dev-sandbox/admin/automation", async (req, res, next) => {
+  const values = ["reminder7d", "reminder1d", "pauseOnExpiry", "paymentSuccess"];
+  if (values.some((key) => typeof req.body?.[key] !== "boolean")) {
+    res.status(400).json({ error: "Provide all four reminder settings as true or false." });
+    return;
+  }
+  try {
+    const db = await getDatabase();
+    db.prepare(`
+      UPDATE dev_admin_settings SET reminder_7d = ?, reminder_1d = ?,
+        pause_on_expiry = ?, payment_success = ?, updated_at = ? WHERE id = 1
+    `).run(
+      req.body.reminder7d ? 1 : 0,
+      req.body.reminder1d ? 1 : 0,
+      req.body.pauseOnExpiry ? 1 : 0,
+      req.body.paymentSuccess ? 1 : 0,
+      new Date().toISOString(),
+    );
+    res.json({
+      toggles: {
+        reminder7d: req.body.reminder7d,
+        reminder1d: req.body.reminder1d,
+        pauseOnExpiry: req.body.pauseOnExpiry,
+        paymentSuccess: req.body.paymentSuccess,
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post("/dev-sandbox/admin/automation/queue", async (req, res, next) => {
+  const action = req.body?.action;
+  if (!["all_expiring", "renewal_reminder", "selected", "process_due"].includes(action)) {
+    res.status(400).json({ error: "Choose an available reminder action." });
+    return;
+  }
+  try {
+    const db = await getDatabase();
+    const businesses = readAdminBusinesses(db);
+    const now = Date.now();
+    const inSevenDays = now + 7 * 86_400_000;
+    if (action === "process_due") {
+      const automation = db.prepare(`
+        SELECT reminder_7d AS reminder7d, reminder_1d AS reminder1d, pause_on_expiry AS pauseOnExpiry
+        FROM dev_admin_settings WHERE id = 1
+      `).get() as { reminder7d: number; reminder1d: number; pauseOnExpiry: number };
+      let queued = 0;
+      let paused = 0;
+      for (const business of businesses) {
+        if (business.businessStatus !== "active" || business.subscriptionStatus !== "active" ||
+          !business.renewsAt || business.billingType === "lifetime") continue;
+        const renewal = new Date(business.renewsAt).getTime();
+        if (!Number.isFinite(renewal)) continue;
+        const daysRemaining = (renewal - now) / 86_400_000;
+        const plan = business.package ? `${business.package[0].toUpperCase()}${business.package.slice(1)}` : "current";
+        const amount = business.amount.toLocaleString("en-UG");
+        if (automation.reminder7d && daysRemaining <= 7 && daysRemaining > 6) {
+          if (queueLocalMessageOnce(
+            db, business.id, `renewal-7d:${business.renewsAt}`,
+            `Hi ${business.businessName}, your ${plan} expires in 7 days. Pay ${amount} UGX to continue. This is an unsent local preview.`,
+          )) queued += 1;
+        }
+        if (automation.reminder1d && daysRemaining <= 1 && daysRemaining > 0) {
+          if (queueLocalMessageOnce(
+            db, business.id, `renewal-1d:${business.renewsAt}`,
+            `Hi ${business.businessName}, your ${plan} expires tomorrow. This is an unsent local preview.`,
+          )) queued += 1;
+        }
+        if (renewal <= now && automation.pauseOnExpiry) {
+          db.prepare(`
+            UPDATE dev_business_admin SET status = 'paused', updated_at = ? WHERE workspace_id = ?
+          `).run(new Date().toISOString(), business.id);
+          if (queueLocalMessageOnce(
+            db, business.id, `expired:${business.renewsAt}`,
+            `Your ${plan} workspace is paused after expiry. Pay to resume. This is an unsent local preview.`,
+          )) queued += 1;
+          recordAdminAction(db, business.id, "Workspace paused on expiry", "Triggered by local automation preview.");
+          paused += 1;
+        }
+      }
+      res.json({
+        queued,
+        message: `Automation preview processed locally: ${paused} workspace(s) paused, ${queued} unsent reminder(s) queued.`,
+      });
+      return;
+    }
+    const selected = Array.isArray(req.body?.workspaceIds)
+      ? new Set((req.body.workspaceIds as unknown[]).filter((id): id is string => typeof id === "string"))
+      : new Set<string>();
+    const targets = businesses.filter((business) => {
+      if (business.businessStatus !== "active" || business.subscriptionStatus !== "active") return false;
+      if (action === "selected") return selected.has(business.id);
+      if (action === "all_expiring") {
+        return !!business.renewsAt && new Date(business.renewsAt).getTime() >= now &&
+          new Date(business.renewsAt).getTime() <= inSevenDays;
+      }
+      return true;
+    });
+    for (const business of targets) {
+      const name = business.businessName;
+      const plan = business.package ? `${business.package[0].toUpperCase()}${business.package.slice(1)}` : "current";
+      const amount = business.amount.toLocaleString("en-UG");
+      queueLocalMessage(db, business.id, action, `Hi ${name}, your ${plan} package is due for renewal. Pay ${amount} UGX to continue. This is an unsent local preview.`);
+      recordAdminAction(db, business.id, "Renewal reminder queued", `Local preview only: ${action}`);
+    }
+    res.json({
+      queued: targets.length,
+      message: targets.length
+        ? `${targets.length} unsent reminder preview(s) queued locally. No WhatsApp messages were sent.`
+        : "No active businesses match this reminder action.",
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.get("/dev-sandbox/admin/settings", async (_req, res, next) => {
+  try {
+    const db = await getDatabase();
+    res.json({ settings: readAdminSettings(db) });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.put("/dev-sandbox/admin/settings", async (req, res, next) => {
+  const systemWhatsappNumber = typeof req.body?.systemWhatsappNumber === "string"
+    ? req.body.systemWhatsappNumber.trim().slice(0, 40) : "";
+  const manualMomoNumber = typeof req.body?.manualMomoNumber === "string"
+    ? req.body.manualMomoNumber.trim().slice(0, 40) : "";
+  const airtelMomoNumber = typeof req.body?.airtelMomoNumber === "string"
+    ? req.body.airtelMomoNumber.trim().slice(0, 40) : "";
+  const candidatePrices = req.body?.packagePrices as Record<string, Record<string, unknown>> | undefined;
+  const prices: typeof defaultPackagePrices = structuredClone(defaultPackagePrices);
+  for (const plan of Object.keys(prices) as Plan[]) {
+    for (const billingType of ["monthly", "yearly", "lifetime"] as const) {
+      const value = Number(candidatePrices?.[plan]?.[billingType]);
+      if (!Number.isSafeInteger(value) || value < 0 || value > 1_000_000_000) {
+        res.status(400).json({ error: `Enter a valid UGX amount for ${plan} ${billingType}.` });
+        return;
+      }
+      prices[plan][billingType] = value;
+    }
+  }
+  try {
+    const db = await getDatabase();
+    db.prepare(`
+      UPDATE dev_admin_settings SET system_whatsapp_number = ?, manual_momo_number = ?,
+        airtel_momo_number = ?, package_prices_json = ?, updated_at = ? WHERE id = 1
+    `).run(
+      systemWhatsappNumber,
+      manualMomoNumber,
+      airtelMomoNumber,
+      JSON.stringify(prices),
+      new Date().toISOString(),
+    );
+    recordAdminAction(db, DEV_WORKSPACE_ID, "Admin settings updated", "Local sandbox configuration only.");
+    res.json({ settings: readAdminSettings(db) });
   } catch (error) {
     next(error);
   }
@@ -600,11 +1344,16 @@ router.get("/dev-sandbox/admin/payments", async (_req, res, next) => {
   try {
     const db = await getDatabase();
     const payments = db.prepare(`
-      SELECT id, 'My Business' AS client, plan, billing_type AS billingType,
-        amount, full_amount AS fullAmount, balance, reference,
-        proof_file_id AS proofFileId, status, rejection_reason AS rejectionReason,
-        created_at AS createdAt
-      FROM dev_payments ORDER BY created_at DESC
+      SELECT p.id, COALESCE(b.business_name, w.name) AS client, p.plan,
+        p.billing_type AS billingType,
+        p.amount, p.full_amount AS fullAmount, p.balance, p.reference,
+        p.proof_file_id AS proofFileId, p.status, p.rejection_reason AS rejectionReason,
+        p.payment_method AS paymentMethod, p.reconciliation_status AS reconciliationStatus,
+        p.created_at AS createdAt, p.reviewed_at AS reviewedAt
+      FROM dev_payments p
+      JOIN dev_workspaces w ON w.id = p.workspace_id
+      LEFT JOIN dev_brand_profiles b ON b.workspace_id = p.workspace_id
+      ORDER BY p.created_at DESC
     `).all() as Array<{
       id: string;
       client: string;
@@ -617,13 +1366,31 @@ router.get("/dev-sandbox/admin/payments", async (_req, res, next) => {
       proofFileId: string;
       status: string;
       rejectionReason: string;
+      paymentMethod: string;
+      reconciliationStatus: string;
       createdAt: string;
+      reviewedAt: string | null;
     }>;
+    const revenueRows = db.prepare(`
+      SELECT payment_method AS method, SUM(amount) AS amount
+      FROM dev_payments WHERE status = 'approved'
+      GROUP BY payment_method
+    `).all() as Array<{ method: string; amount: number | null }>;
+    const methodTotals = { mtn: 0, airtel: 0, card: 0, pesapal: 0 };
+    for (const row of revenueRows) {
+      if (row.method === "mtn_momo") methodTotals.mtn += Number(row.amount || 0);
+      else if (row.method === "airtel_momo") methodTotals.airtel += Number(row.amount || 0);
+      else if (row.method === "card") methodTotals.card += Number(row.amount || 0);
+      else if (row.method === "pesapal") methodTotals.pesapal += Number(row.amount || 0);
+    }
     res.json({
       payments: payments.map((payment) => ({
         ...payment,
         proofUrl: `/api/dev-sandbox/files/${encodeURIComponent(payment.proofFileId)}?session=${DEV_ADMIN_ID}`,
       })),
+      methodTotals,
+      totalRevenue: Object.values(methodTotals).reduce((total, amount) => total + amount, 0),
+      pendingCount: payments.filter((payment) => payment.status === "pending").length,
     });
   } catch (error) {
     next(error);
@@ -671,6 +1438,17 @@ router.post("/dev-sandbox/admin/payments/:paymentId/review", async (req, res, ne
         UPDATE dev_subscriptions SET status = 'active', amount = ?, renewal_at = ?
         WHERE workspace_id = ?
       `).run(payment.fullAmount, renewalAt.toISOString(), DEV_WORKSPACE_ID);
+      db.prepare(`
+        UPDATE dev_business_admin SET status = 'active', updated_at = ? WHERE workspace_id = ?
+      `).run(reviewedAt.toISOString(), DEV_WORKSPACE_ID);
+      const settings = db.prepare("SELECT payment_success AS paymentSuccess FROM dev_admin_settings WHERE id = 1")
+        .get() as { paymentSuccess: number };
+      if (settings.paymentSuccess) {
+        const businessName = String((db.prepare(
+          "SELECT business_name AS name FROM dev_brand_profiles WHERE workspace_id = ?",
+        ).get(DEV_WORKSPACE_ID) as { name: string } | undefined)?.name || "My Business");
+        queueLocalMessage(db, DEV_WORKSPACE_ID, "payment_success", `Welcome back, ${businessName}. Your workspace is active. This is an unsent local preview.`);
+      }
     } else {
       db.prepare(`
         UPDATE dev_subscriptions SET status = 'rejected', renewal_at = NULL
@@ -678,6 +1456,34 @@ router.post("/dev-sandbox/admin/payments/:paymentId/review", async (req, res, ne
       `).run(DEV_WORKSPACE_ID);
     }
     res.json({ ok: true, status: paymentStatus });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post("/dev-sandbox/admin/payments/:paymentId/refund", async (req, res, next) => {
+  try {
+    const db = await getDatabase();
+    const payment = db.prepare(`
+      SELECT id, status FROM dev_payments WHERE id = ? AND workspace_id = ?
+    `).get(req.params.paymentId, DEV_WORKSPACE_ID) as { id: string; status: string } | undefined;
+    if (!payment || payment.status !== "approved") {
+      res.status(409).json({ error: "Only an approved payment can be marked refunded." });
+      return;
+    }
+    db.prepare(`
+      UPDATE dev_payments SET status = 'refunded', reviewed_at = ? WHERE id = ?
+    `).run(new Date().toISOString(), payment.id);
+    db.prepare(`
+      UPDATE dev_business_admin SET status = 'paused', updated_at = ? WHERE workspace_id = ?
+    `).run(new Date().toISOString(), DEV_WORKSPACE_ID);
+    recordAdminAction(db, DEV_WORKSPACE_ID, "Payment marked refunded", `${payment.id} · sandbox record only`);
+    res.json({
+      ok: true,
+      status: "refunded",
+      businessStatus: "paused",
+      message: "Payment marked REFUNDED and business paused in the sandbox. No funds were returned.",
+    });
   } catch (error) {
     next(error);
   }
@@ -704,6 +1510,10 @@ router.post("/dev-sandbox/posts", async (req, res, next) => {
   }
   try {
     const db = await getDatabase();
+    if (readBusinessStatus(db) !== "active") {
+      res.status(409).json({ error: "This business is paused. Contact support to reactivate it." });
+      return;
+    }
     const subscription = readSubscription(db);
     if (subscription.status !== "active" || !subscription.plan) {
       res.status(409).json({ error: "Activate a package before creating posts." });

@@ -37,6 +37,11 @@ const DevBillingPage = lazy(() => import('@/features/dev/DevBusinessFeatures').t
 const DevPaymentPage = lazy(() => import('@/features/dev/DevBusinessFeatures').then((module) => ({ default: module.DevPaymentPage })));
 const DevPaymentsAdminPage = lazy(() => import('@/features/dev/DevBusinessFeatures').then((module) => ({ default: module.DevPaymentsAdminPage })));
 const DevWorkspaceSettingsPage = lazy(() => import('@/features/dev/DevBusinessFeatures').then((module) => ({ default: module.DevWorkspaceSettingsPage })));
+const DevAdminOverviewPage = lazy(() => import('@/features/dev/DevAdminV2').then((module) => ({ default: module.DevAdminOverviewPage })));
+const DevAdminBusinessesPage = lazy(() => import('@/features/dev/DevAdminV2').then((module) => ({ default: module.DevAdminBusinessesPage })));
+const DevAdminBusinessDetailPage = lazy(() => import('@/features/dev/DevAdminV2').then((module) => ({ default: module.DevAdminBusinessDetailPage })));
+const DevAdminAutomationPage = lazy(() => import('@/features/dev/DevAdminV2').then((module) => ({ default: module.DevAdminAutomationPage })));
+const DevAdminSettingsPage = lazy(() => import('@/features/dev/DevAdminV2').then((module) => ({ default: module.DevAdminSettingsPage })));
 const PaidAdsDashboard = lazy(() => import('@/features/ads/PaidAdsDashboard').then((module) => ({ default: module.PaidAdsDashboard })));
 import { ReferralAttribution } from '@/features/billing/ReferralAttribution';
 const CampaignsPage = lazy(() => import('@/features/campaigns/CampaignsPage').then((module) => ({ default: module.CampaignsPage })));
@@ -685,7 +690,8 @@ function Workspace({ children }: { children: ReactNode }) {
     ? DEV_PREVIEW_PROFILE
     : profile.data || session.data?.user;
   const accountEmail = (activeProfile?.email || '').toLowerCase();
-  return <div className="app-layout"><AppNavigation profile={activeProfile} /><main className="workspace"><div className="workspace-content">{DEV_AUTH_BYPASS && !session.data?.user && <div className="dev-mode-banner" role="status" data-testid="banner-dev-mode"><strong>DEV MODE — Login Disabled For Testing</strong><span>Isolated local test data only; Supabase and production data still require sign-in.</span></div>}{accountEmail === 'demo@autocontentstudio.site' && <div className="demo-view-only" role="status" data-testid="banner-demo-view-only"><ShieldCheck size={15} /><span><strong>Demo Mode — View Only</strong><small>Changes in this account are for preview and training.</small></span></div>}{children}</div><div className="workspace-brand-credit">Powered by ELITECH TECHNOLOGIES</div></main><Suspense fallback={null}><SupportWidget /></Suspense></div>;
+  const impersonatingId = DEV_AUTH_BYPASS ? new URLSearchParams(window.location.search).get('impersonating') : null;
+  return <div className="app-layout"><AppNavigation profile={activeProfile} /><main className="workspace"><div className="workspace-content">{DEV_AUTH_BYPASS && !session.data?.user && <div className="dev-mode-banner" role="status" data-testid="banner-dev-mode"><strong>DEV MODE — Login Disabled For Testing</strong><span>Isolated local test data only; Supabase and production data still require sign-in.</span></div>}{impersonatingId && <div className="dev-mode-banner" role="status" data-testid="banner-dev-impersonation"><strong>Sandbox view as My Business</strong><span>Preview only. No account identity or production data was changed.</span><Link href="/admin/businesses" style={{ marginLeft: 'auto' }}>Return to Admin</Link></div>}{accountEmail === 'demo@autocontentstudio.site' && <div className="demo-view-only" role="status" data-testid="banner-demo-view-only"><ShieldCheck size={15} /><span><strong>Demo Mode — View Only</strong><small>Changes in this account are for preview and training.</small></span></div>}{children}</div><div className="workspace-brand-credit">Powered by ELITECH TECHNOLOGIES</div></main><Suspense fallback={null}><SupportWidget /></Suspense></div>;
 }
 
 function relativeTime(value: string) {
@@ -1914,7 +1920,11 @@ function AppRouter() {
     <Route path="/integrations"><Workspace><Phase2Integrations /></Workspace></Route>
     <Route path="/campaigns"><Workspace><CampaignsPage /></Workspace></Route>
     <Route path="/ads"><Workspace><PaidAdsDashboard /></Workspace></Route>
-    <Route path="/admin"><Workspace><AdminHub /></Workspace></Route>
+    <Route path="/admin">{DEV_AUTH_BYPASS ? <Workspace><DevAdminOverviewPage /></Workspace> : <Workspace><AdminHub /></Workspace>}</Route>
+    <Route path="/admin/businesses/:workspaceId">{DEV_AUTH_BYPASS ? <Workspace><DevAdminBusinessDetailPage /></Workspace> : <NotFound />}</Route>
+    <Route path="/admin/businesses">{DEV_AUTH_BYPASS ? <Workspace><DevAdminBusinessesPage /></Workspace> : <NotFound />}</Route>
+    <Route path="/admin/automation">{DEV_AUTH_BYPASS ? <Workspace><DevAdminAutomationPage /></Workspace> : <NotFound />}</Route>
+    <Route path="/admin/settings">{DEV_AUTH_BYPASS ? <Workspace><DevAdminSettingsPage /></Workspace> : <NotFound />}</Route>
     <Route path="/admin/payments">{DEV_AUTH_BYPASS ? <Workspace><DevPaymentsAdminPage /></Workspace> : <NotFound />}</Route>
     <Route path="/agent"><Workspace><AgentDashboard /></Workspace></Route>
     <Route path="/billing">{DEV_AUTH_BYPASS ? <Workspace><DevBillingPage /></Workspace> : <Workspace><BillingPage /></Workspace>}</Route>

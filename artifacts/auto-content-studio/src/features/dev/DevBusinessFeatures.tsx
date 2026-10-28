@@ -40,7 +40,7 @@ type DevBrand = {
   targetAudience: string;
 };
 type DevAccount = { platform: string; status: 'connected' | 'needs_reconnect'; followers: number };
-type AdminPayment = { id: string; client: string; plan: Plan; billingType: BillingType; amount: number; balance: number; reference: string; proofUrl: string; createdAt: string; status: string; rejectionReason?: string };
+type AdminPayment = { id: string; client: string; plan: Plan; billingType: BillingType; amount: number; fullAmount: number; balance: number; reference: string; proofUrl: string; createdAt: string; status: string; rejectionReason?: string; paymentMethod: string; reconciliationStatus: string };
 type ApiError = { error?: string };
 type SavedDevPost = DevDashboard['posts'][number] & { mediaFileId?: string | null };
 
@@ -57,6 +57,10 @@ async function devRequest<T>(url: string, init: RequestInit = {}, admin = false)
   const result = response.status === 204 ? undefined : await response.json().catch(() => ({}));
   if (!response.ok) throw new Error((result as ApiError)?.error || `Request failed (${response.status}).`);
   return result as T;
+}
+
+export function devSandboxAdminRequest<T>(url: string, init: RequestInit = {}): Promise<T> {
+  return devRequest<T>(url, init, true);
 }
 
 function useDevDashboard() {
@@ -124,11 +128,23 @@ const planPrices: Record<Plan, Record<BillingType, number>> = {
   platinum: { monthly: 2_000_000, yearly: 20_000_000, lifetime: 20_000_000 },
 };
 const formatUGX = (amount: number) => `${amount.toLocaleString('en-UG')} UGX`;
+const paymentMethodLabel = (method: string) => ({
+  mtn_momo: 'MTN MoMo',
+  airtel_momo: 'Airtel Money',
+  card: 'Card',
+  pesapal: 'Pesapal test',
+}[method] || method);
 
 export function DevBillingPage() {
   const [, setLocation] = useLocation();
   const queryClient = useQueryClient();
   const dashboard = useDevDashboard();
+  const packagePricesQuery = useQuery({
+    queryKey: ['dev-sandbox-package-prices'],
+    queryFn: () => devRequest<{ packagePrices: Record<Plan, Record<BillingType, number>> }>('/api/dev-sandbox/prices'),
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
   const [plan, setPlan] = useState<Plan>('gold');
   const [billingType, setBillingType] = useState<BillingType>('monthly');
   const [error, setError] = useState('');
@@ -152,7 +168,7 @@ export function DevBillingPage() {
           {plans.map((item) => <button type="button" key={item.key} className={`dev-plan${plan === item.key ? ' selected' : ''}`} aria-pressed={plan === item.key} onClick={() => setPlan(item.key)} data-testid={`select-plan-${item.key}`}>
             <span className="dev-plan-label">{item.key} package{plan === item.key && <CheckCircle2 size={15} className="dev-plan-check" />}</span>
              <h3>{item.key[0].toUpperCase() + item.key.slice(1)}</h3><p>{item.description}</p>
-             <strong className="dev-plan-price">{formatUGX(planPrices[item.key][billingType])}<small> / {billingType === 'monthly' ? 'month' : billingType === 'yearly' ? 'year' : '36 months'}</small></strong>
+              <strong className="dev-plan-price">{formatUGX(packagePricesQuery.data?.packagePrices[item.key][billingType] ?? planPrices[item.key][billingType])}<small> / {billingType === 'monthly' ? 'month' : billingType === 'yearly' ? 'year' : '36 months'}</small></strong>
              <span className="dev-plan-detail"><BadgeCheck size={13} />{item.key === 'silver' ? '20 posts · 3 platforms · 1 brand · Basic analytics' : item.key === 'gold' ? '40 posts · 6 platforms · AI captions · Approval flow' : '80 posts · all 8 platforms · Video Studio · Priority support'}</span>
           </button>)}
         </div>
@@ -173,6 +189,12 @@ export function DevPaymentPage() {
   const [file, setFile] = useState<File | null>(null);
   const [filePath, setFilePath] = useState('');
   const [halfPayment, setHalfPayment] = useState(false);
+  const [paymentMethod, setPaymentMethod] = useState<'mtn_momo' | 'airtel_momo' | 'card' | 'pesapal'>('mtn_momo');
+  const paymentOptions = useQuery({
+    queryKey: ['dev-sandbox-payment-options'],
+    queryFn: () => devRequest<{ manualMomoNumber: string; airtelMomoNumber: string }>('/api/dev-sandbox/payment-options'),
+    retry: false,
+  });
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const upload = useMutation({
@@ -188,7 +210,7 @@ export function DevPaymentPage() {
       setFilePath(path);
       return devRequest<{ status?: string }>('/api/dev-sandbox/payments/proof', {
         method: 'POST',
-        body: JSON.stringify({ fileId: uploaded.fileId, payHalf: halfPayment }),
+        body: JSON.stringify({ fileId: uploaded.fileId, payHalf: halfPayment, paymentMethod }),
       });
     },
     onSuccess: async () => {
@@ -211,6 +233,16 @@ export function DevPaymentPage() {
           <div className="dev-panel-head"><div><h2>Payment instructions</h2><p>This is a manual placeholder flow. No real payment credentials are used.</p></div><CreditCard size={18} color="#587766" /></div>
           {error && <DevError error={error} retry={() => setError('')} />}{notice && <div className="dev-notice" role="status">{notice}</div>}
           <div className="dev-note" style={{ marginBottom: 17 }}><LockKeyhole size={15} /> Use your usual payment method outside this app. Upload an image of the receipt here; the local admin will mark it approved or rejected.</div>
+          <div className="dev-field" style={{ marginBottom: 14 }}>
+            <label htmlFor="payment-method">Payment method</label>
+            <select id="payment-method" className="dev-input" value={paymentMethod} onChange={(event) => setPaymentMethod(event.target.value as typeof paymentMethod)}>
+              <option value="mtn_momo">MTN MoMo</option>
+              <option value="airtel_momo">Airtel Money</option>
+              <option value="card">Card (manual record)</option>
+              <option value="pesapal">Pesapal test (not connected)</option>
+            </select>
+            {(paymentMethod === 'card' || paymentMethod === 'pesapal') && <small style={{ display: 'block', marginTop: 7, color: '#77837c' }}>No card or Pesapal transaction will be created. This selection only labels the sandbox payment record.</small>}
+          </div>
           <label className="dev-upload"><Upload size={17} /><span>{file ? 'Choose a different image' : 'Select payment proof image'}</span><input type="file" accept="image/*" onChange={(event) => { setFile(event.target.files?.[0] || null); setNotice(''); }} data-testid="input-payment-proof" /></label>
           {file && <div className="dev-file" data-testid="text-payment-proof-file">{file.name}</div>}
           {file && file.type.startsWith('image/') && <img className="dev-receipt" src={URL.createObjectURL(file)} alt="Selected payment proof preview" />}
@@ -224,7 +256,7 @@ export function DevPaymentPage() {
             <div className="dev-summary-row"><span>Billing</span><strong>{subscription.billingType}</strong></div>
             <div className="dev-summary-row"><span>Reference</span><strong>{subscription.reference || 'Pending'}</strong></div>
             <div className="dev-summary-row"><span>Amount to submit</span><strong className="dev-amount">{displayedAmount === null ? 'Set by sandbox' : formatUGX(displayedAmount)}</strong></div>
-            <div className="dev-summary-row"><span>Pay to</span><strong>MTN MoMo · 07XX XXX XXX<br />Airtel · 07XX XXX XXX</strong></div>
+             <div className="dev-summary-row"><span>Pay to</span><strong>{paymentMethod === 'mtn_momo' ? `MTN MoMo · ${paymentOptions.data?.manualMomoNumber || '07XX XXX XXX'}` : paymentMethod === 'airtel_momo' ? `Airtel · ${paymentOptions.data?.airtelMomoNumber || '07XX XXX XXX'}` : paymentMethod === 'pesapal' ? 'Pesapal test · Not connected' : 'Card · Manual record only'}</strong></div>
             <div className="dev-summary-row"><span>Steps</span><strong>1. Pay to the placeholder number<br />2. Upload screenshot below</strong></div>
           </div>
           {canPayHalf && <label className={`dev-radio${halfPayment ? ' active' : ''}`} style={{ marginTop: 16 }}>
@@ -239,7 +271,12 @@ export function DevPaymentPage() {
 export function DevPaymentsAdminPage() {
   const payments = useQuery({
     queryKey: ['dev-sandbox-admin-payments'],
-    queryFn: () => devRequest<{ payments: AdminPayment[] }>('/api/dev-sandbox/admin/payments', {}, true),
+    queryFn: () => devRequest<{
+      payments: AdminPayment[];
+      methodTotals: { mtn: number; airtel: number; card: number; pesapal: number };
+      totalRevenue: number;
+      pendingCount: number;
+    }>('/api/dev-sandbox/admin/payments', {}, true),
     retry: false,
     refetchOnWindowFocus: false,
   });
@@ -260,18 +297,62 @@ export function DevPaymentsAdminPage() {
     },
     onError: (cause: Error) => setError(cause.message),
   });
+  const refund = useMutation({
+    mutationFn: (id: string) => devRequest<{ message: string }>(
+      `/api/dev-sandbox/admin/payments/${encodeURIComponent(id)}/refund`,
+      { method: 'POST', body: JSON.stringify({}) },
+      true,
+    ),
+    onSuccess: async (result) => {
+      setNotice(result.message);
+      setError('');
+      await queryClient.invalidateQueries({ queryKey: ['dev-sandbox-admin-payments'] });
+      await queryClient.invalidateQueries({ queryKey: ['dev-sandbox-dashboard'] });
+      await queryClient.invalidateQueries({ queryKey: ['dev-sandbox-admin-overview'] });
+    },
+    onError: (cause: Error) => setError(cause.message),
+  });
+  const methodTotals = payments.data?.methodTotals;
+  const revenueTotal = Math.max(1, payments.data?.totalRevenue || 0);
+  const mtnStop = (methodTotals?.mtn || 0) / revenueTotal * 100;
+  const airtelStop = mtnStop + (methodTotals?.airtel || 0) / revenueTotal * 100;
+  const cardStop = airtelStop + (methodTotals?.card || 0) / revenueTotal * 100;
   if (!import.meta.env.DEV) return <DevFrame title="Development only" description="Payment review is available only in local development."><div className="dev-panel">Sandbox features are disabled in this environment.</div></DevFrame>;
-  return <DevFrame title="Payment review" description="Review proof images and update subscription status in the isolated local sandbox." back={<DevBack href="/dashboard">Back to workspace</DevBack>}>
+  return <DevFrame title="Payment review" description="Review proof images and update subscription status in the isolated local sandbox." back={<DevBack href="/admin">Back to Admin</DevBack>}>
     {error && <DevError error={error} retry={() => setError('')} />}{notice && <div className="dev-notice" role="status">{notice}</div>}
-    {payments.isLoading ? <DevLoading /> : payments.isError ? <DevError error={payments.error.message} retry={() => void payments.refetch()} /> : <section className="dev-panel">
+    {payments.isLoading ? <DevLoading /> : payments.isError ? <DevError error={payments.error.message} retry={() => void payments.refetch()} /> : <>
+      <section className="dev-panel" style={{ marginBottom: 14 }}>
+        <div className="dev-panel-head"><div><h2>Revenue by payment method</h2><p>Approved local payment records only. This is not a record of money received.</p></div><CreditCard size={18} color="#587766" /></div>
+        <div className="dev-payment-grid">
+          <div aria-label="Revenue distribution by payment method" style={{
+            width: 168, height: 168, borderRadius: '50%', margin: '0 auto',
+            background: `conic-gradient(#0F766E 0 ${mtnStop}%, #E86A2C ${mtnStop}% ${airtelStop}%, #6959bd ${airtelStop}% ${cardStop}%, #c8d1cb ${cardStop}% 100%)`,
+            border: '1px solid #dce4dc',
+          }} />
+          <div className="dev-list">
+            {[
+              ['MTN MoMo', payments.data?.methodTotals.mtn || 0, '#0F766E'],
+              ['Airtel', payments.data?.methodTotals.airtel || 0, '#E86A2C'],
+              ['Card', payments.data?.methodTotals.card || 0, '#6959bd'],
+              ['Pesapal', payments.data?.methodTotals.pesapal || 0, '#c8d1cb'],
+            ].map(([label, amount, color]) => <div key={String(label)} className="dev-row" style={{ gridTemplateColumns: 'minmax(0,1fr) auto' }}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}><i style={{ width: 10, height: 10, borderRadius: '50%', background: String(color) }} />{label}</span>
+              <strong>{formatUGX(Number(amount))}</strong>
+            </div>)}
+          </div>
+        </div>
+      </section>
+      <section className="dev-panel">
       <div className="dev-panel-head"><div><h2>Submitted payments</h2><p>{payments.data?.payments.length || 0} records in local DEV data</p></div><button type="button" className="dev-btn secondary" onClick={() => void payments.refetch()} data-testid="button-refresh-payments"><RefreshCw size={13} /> Refresh</button></div>
+      <div className="dev-note" style={{ marginBottom: 14 }}>Manual proof records show Needs Review. Pesapal is not connected in this sandbox. Refund actions only change local records; they do not return funds.</div>
       {payments.data?.payments.length ? <div className="dev-list">{payments.data.payments.map((payment) => <article className="dev-row" key={payment.id} data-testid={`row-payment-${payment.id}`}>
         <div className="dev-row-main"><strong>{payment.client}</strong><small>{payment.plan} · {payment.billingType} · {payment.reference}</small></div>
-        <div><span className={`dev-status ${payment.status}`}>{payment.status}</span><small style={{ display: 'block', color: '#77837c', fontSize: 9, marginTop: 5 }}>{new Date(payment.createdAt).toLocaleDateString()}</small></div>
+         <div><span className={`dev-status ${payment.status}`}>{payment.status}</span><small style={{ display: 'block', color: '#77837c', fontSize: 9, marginTop: 5 }}>{paymentMethodLabel(payment.paymentMethod)} · {payment.reconciliationStatus === 'needs_review' ? 'Needs Review' : payment.reconciliationStatus === 'test_not_connected' ? 'Test not connected' : payment.reconciliationStatus}</small><small style={{ display: 'block', color: '#77837c', fontSize: 9, marginTop: 4 }}>{new Date(payment.createdAt).toLocaleDateString()}</small></div>
        <div><strong style={{ fontSize: 12 }}>{formatUGX(payment.amount)}</strong>{payment.balance > 0 && <small style={{ display: 'block', color: '#77837c', fontSize: 9 }}>Balance: {formatUGX(payment.balance)}</small>}<br />{payment.proofUrl ? <a className="dev-proof" href={payment.proofUrl} target="_blank" rel="noreferrer" data-testid={`link-proof-${payment.id}`}><FileImage size={12} /> View proof</a> : <small style={{ color: '#839087', fontSize: 9 }}>No proof attached</small>}{payment.proofUrl && <img className="dev-receipt" src={payment.proofUrl} alt={`Payment proof for ${payment.client}`} loading="lazy" />}</div>
-         {payment.status === 'pending' ? <div className="dev-row-actions"><input className="dev-input" aria-label={`Rejection reason for ${payment.client}`} placeholder="Reason if rejecting" value={reasons[payment.id] || ''} onChange={(event) => setReasons((current) => ({ ...current, [payment.id]: event.target.value }))} style={{ width: 130, padding: '8px' }} data-testid={`input-reason-${payment.id}`} /><button type="button" className="dev-btn" disabled={review.isPending} onClick={() => review.mutate({ id: payment.id, action: 'approve' })} data-testid={`button-approve-${payment.id}`}><Check size={13} /> Approve</button><button type="button" className="dev-btn danger" disabled={review.isPending} onClick={() => review.mutate({ id: payment.id, action: 'reject' })} data-testid={`button-reject-${payment.id}`}><X size={13} /> Reject</button></div> : <div className="dev-row-actions"><span className="dev-status"><CheckCircle2 size={12} /> Reviewed</span>{payment.rejectionReason && <small>{payment.rejectionReason}</small>}</div>}
+          {payment.status === 'pending' ? <div className="dev-row-actions"><input className="dev-input" aria-label={`Rejection reason for ${payment.client}`} placeholder="Reason if rejecting" value={reasons[payment.id] || ''} onChange={(event) => setReasons((current) => ({ ...current, [payment.id]: event.target.value }))} style={{ width: 130, padding: '8px' }} data-testid={`input-reason-${payment.id}`} /><button type="button" className="dev-btn" disabled={review.isPending} onClick={() => review.mutate({ id: payment.id, action: 'approve' })} data-testid={`button-approve-${payment.id}`}><Check size={13} /> Approve</button><button type="button" className="dev-btn danger" disabled={review.isPending} onClick={() => review.mutate({ id: payment.id, action: 'reject' })} data-testid={`button-reject-${payment.id}`}><X size={13} /> Reject</button></div> : <div className="dev-row-actions"><span className="dev-status"><CheckCircle2 size={12} /> Reviewed</span>{payment.rejectionReason && <small>{payment.rejectionReason}</small>}{payment.status === 'approved' && <button type="button" className="dev-btn danger" disabled={refund.isPending} onClick={() => { if (window.confirm('Mark this sandbox payment refunded and pause the business? No funds will be returned.')) refund.mutate(payment.id); }} data-testid={`button-refund-${payment.id}`}>Refund</button>}</div>}
       </article>)}</div> : <div className="dev-empty"><Clock3 size={20} /><strong>No payments waiting</strong>New payment proofs will appear here when submitted.</div>}
-    </section>}
+      </section>
+    </>}
   </DevFrame>;
 }
 
@@ -455,7 +536,7 @@ export function DevDashboardHome() {
     </section>
     <section className="dev-panel">
       <div className="dev-panel-head"><div><h2>Workspace tools</h2><p>Open the existing feature routes.</p></div><CalendarDays size={17} /></div>
-      <div className="dev-preview-links">{[['/calendar', 'Calendar'], ['/posts', 'Posts'], ['/queue', 'Queue'], ['/approvals', 'Approvals'], ['/analytics', 'Analytics'], ['/ideas', 'Ideas'], ['/flow', 'Flow prompts'], ['/video-studio', 'Video Studio'], ['/integrations', 'Integrations'], ['/campaigns', 'Campaigns'], ['/ads', 'Ads Plus'], ['/billing', 'Billing'], ['/settings', 'Business settings'], ['/admin/payments', 'Admin payments']].map(([href, label]) => <Link className="dev-btn secondary" href={href} key={href}>{label}</Link>)}</div>
+      <div className="dev-preview-links">{[['/calendar', 'Calendar'], ['/posts', 'Posts'], ['/queue', 'Queue'], ['/approvals', 'Approvals'], ['/analytics', 'Analytics'], ['/ideas', 'Ideas'], ['/flow', 'Flow prompts'], ['/video-studio', 'Video Studio'], ['/integrations', 'Integrations'], ['/campaigns', 'Campaigns'], ['/ads', 'Ads Plus'], ['/billing', 'Billing'], ['/settings', 'Business settings'], ['/admin', 'CEO Dashboard'], ['/admin/businesses', 'Businesses'], ['/admin/payments', 'Admin payments'], ['/admin/automation', 'Automation'], ['/admin/settings', 'System settings']].map(([href, label]) => <Link className="dev-btn secondary" href={href} key={href}>{label}</Link>)}</div>
     </section>
   </div>;
 }

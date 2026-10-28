@@ -1,0 +1,153 @@
+import assert from "node:assert/strict";
+import { after, before, test } from "node:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import express from "express";
+
+const sandboxDir = mkdtempSync(join(tmpdir(), "acs-admin-v2-"));
+const databasePath = join(sandboxDir, "admin-v2.sqlite");
+process.env.NODE_ENV = "development";
+process.env.ACS_DEV_SANDBOX_ENABLED = "true";
+process.env.ACS_DEV_SANDBOX_PATH = databasePath;
+delete process.env.NETLIFY;
+
+const [{ default: devSandboxRouter }, { DatabaseSync }] = await Promise.all([
+  import("../src/routes/dev-sandbox.ts"),
+  import("node:sqlite"),
+]);
+const app = express();
+app.use(express.json());
+app.use("/api", devSandboxRouter);
+let server;
+let baseUrl;
+
+before(async () => {
+  server = await new Promise((resolve) => {
+    const listener = app.listen(0, "127.0.0.1", () => resolve(listener));
+  });
+  baseUrl = `http://127.0.0.1:${server.address().port}/api`;
+  await fetch(`${baseUrl}/dev-sandbox/admin/overview`, {
+    headers: { "x-acs-dev-admin": "dev-admin-1" },
+  });
+});
+
+after(async () => {
+  await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  rmSync(sandboxDir, { recursive: true, force: true });
+});
+
+function getDatabase() {
+  return new DatabaseSync(databasePath);
+}
+
+async function request(path, { method = "GET", body, admin = true } = {}) {
+  const headers = {};
+  if (admin) headers["x-acs-dev-admin"] = "dev-admin-1";
+  else headers["x-acs-dev-session"] = "dev-user-1";
+  if (body !== undefined) headers["content-type"] = "application/json";
+  const response = await fetch(`${baseUrl}${path}`, {
+    method,
+    headers,
+    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+  });
+  return { response, data: await response.json() };
+}
+
+function seedRenewalAndPostedDate(postedDaysAgo = 3) {
+  const db = getDatabase();
+  const now = new Date();
+  const renewalAt = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)).toISOString();
+  const postedAt = new Date(now.getTime() - postedDaysAgo * 86_400_000).toISOString();
+  db.prepare(`
+    UPDATE dev_subscriptions
+    SET plan = 'gold', billing_type = 'yearly', status = 'active', amount = 7000000, renewal_at = ?
+    WHERE workspace_id = 'dev-workspace-1'
+  `).run(renewalAt);
+  db.prepare(`
+    UPDATE dev_business_admin SET status = 'active' WHERE workspace_id = 'dev-workspace-1'
+  `).run();
+  db.prepare(`
+    INSERT INTO dev_posts (id, user_id, workspace_id, title, caption, status, scheduled_at, created_at, is_billable)
+    VALUES ('admin-health-post', 'dev-user-1', 'dev-workspace-1', 'Health test', 'A local test post', 'posted', ?, ?, 1)
+    ON CONFLICT(id) DO UPDATE SET created_at = excluded.created_at, status = 'posted'
+  `).run(postedAt, postedAt);
+  db.close();
+}
+
+test("MRR, renewal forecast, and health are calculated from local subscription and published-post data", async () => {
+  seedRenewalAndPostedDate(3);
+  const { response, data } = await request("/dev-sandbox/admin/overview");
+  assert.equal(response.status, 200);
+  assert.equal(data.summary.totalBusinesses, 1);
+  assert.equal(data.summary.mrr, 583333);
+  assert.equal(data.summary.nextMonthForecast, 7000000);
+  assert.equal(data.businesses[0].health, "green");
+  assert.ok(data.businesses[0].lastPostAt);
+});
+
+test("health changes to yellow and red when the latest published post ages", async () => {
+  const db = getDatabase();
+  const postedAt = (days) => new Date(Date.now() - days * 86_400_000).toISOString();
+  db.prepare("UPDATE dev_posts SET created_at = ? WHERE id = 'admin-health-post'").run(postedAt(10));
+  db.close();
+  let result = await request("/dev-sandbox/admin/businesses");
+  assert.equal(result.data.businesses[0].health, "yellow");
+  const next = getDatabase();
+  next.prepare("UPDATE dev_posts SET created_at = ? WHERE id = 'admin-health-post'").run(postedAt(16));
+  next.close();
+  result = await request("/dev-sandbox/admin/businesses");
+  assert.equal(result.data.businesses[0].health, "red");
+});
+
+test("bulk pause changes the business state and blocks creation limits in the sandbox", async () => {
+  const { response, data } = await request("/dev-sandbox/admin/businesses/bulk", {
+    method: "POST",
+    body: { ids: ["dev-workspace-1"], action: "pause" },
+  });
+  assert.equal(response.status, 200);
+  assert.equal(data.updated, 1);
+  const dashboard = await request("/dev-sandbox/dashboard", { admin: false });
+  assert.equal(dashboard.response.status, 200);
+  assert.equal(dashboard.data.businessStatus, "paused");
+  assert.equal(dashboard.data.usage.limit, 0);
+});
+
+test("impersonation returns only the local dashboard route and does not change the dev identity", async () => {
+  const { response, data } = await request("/dev-sandbox/admin/businesses/dev-workspace-1", {
+    method: "PATCH",
+    body: { action: "impersonate" },
+  });
+  assert.equal(response.status, 200);
+  assert.equal(data.redirect, "/dashboard?impersonating=dev-workspace-1");
+  assert.match(data.message, /No identity was changed/);
+});
+
+test("enabled expiry automation pauses locally and queues an unsent preview", async () => {
+  const db = getDatabase();
+  db.prepare(`
+    UPDATE dev_subscriptions SET status = 'active', renewal_at = ?, billing_type = 'monthly'
+    WHERE workspace_id = 'dev-workspace-1'
+  `).run(new Date(Date.now() - 60_000).toISOString());
+  db.prepare("UPDATE dev_business_admin SET status = 'active' WHERE workspace_id = 'dev-workspace-1'").run();
+  db.close();
+  const saved = await request("/dev-sandbox/admin/automation", {
+    method: "PUT",
+    body: { reminder7d: false, reminder1d: false, pauseOnExpiry: true, paymentSuccess: false },
+  });
+  assert.equal(saved.response.status, 200);
+  const result = await request("/dev-sandbox/admin/automation/queue", {
+    method: "POST",
+    body: { action: "process_due" },
+  });
+  assert.equal(result.response.status, 200);
+  assert.equal(result.data.queued, 1);
+  assert.match(result.data.message, /1 workspace\(s\) paused/);
+  const dashboard = await request("/dev-sandbox/dashboard", { admin: false });
+  assert.equal(dashboard.data.businessStatus, "paused");
+});
+
+test("admin endpoints reject a client-only development session", async () => {
+  const { response } = await request("/dev-sandbox/admin/overview", { admin: false });
+  assert.equal(response.status, 401);
+});
