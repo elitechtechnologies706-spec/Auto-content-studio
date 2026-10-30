@@ -7,7 +7,7 @@ import {
   Download, Layers3, LockKeyhole, MessageSquare, Pause, Play, RefreshCw, Search, Settings2,
   ShieldCheck, SlidersHorizontal, Sparkles, Trash2, UserRound, Users, Wallet, type LucideIcon,
 } from 'lucide-react';
-import { devSandboxAdminRequest } from './DevBusinessFeatures';
+import { devSandboxAdminRequest, DevWorkspaceSwitcher } from './DevBusinessFeatures';
 
 type Plan = 'silver' | 'gold' | 'platinum';
 type Billing = 'monthly' | 'yearly' | 'lifetime';
@@ -73,6 +73,7 @@ function AdminStyle() {
     .adm,.adm-inner,.adm-panel,.adm-table-wrap{min-width:0;max-width:100%}
     @media(max-width:920px){.adm-business-line{grid-template-columns:minmax(0,1fr) auto}}
     @media(max-width:650px){.adm-business-line{width:100%;grid-template-columns:minmax(0,1fr) auto;gap:8px}.adm-business-line>*{min-width:0}.adm-business-name{overflow:hidden}.adm-business-name small{max-width:100%}}
+    .adm-header-actions{display:flex;align-items:center;gap:13px;flex-wrap:wrap;justify-content:flex-end}.adm-header-actions .dev-workspace-picker span{color:var(--a-muted);font-size:8px}.adm-header-actions .dev-workspace-picker select{height:31px;max-width:210px;border-color:var(--a-line);background:var(--a-card);color:var(--a-ink);font:650 9px var(--app-font-sans,system-ui,sans-serif)}@media(max-width:650px){.adm-header-actions{align-items:flex-end;gap:8px;flex-direction:column}.adm-header-actions .dev-workspace-picker select{max-width:180px}}
   `}</style>;
 }
 
@@ -82,7 +83,7 @@ function Nav({ active }: { active: string }) {
 }
 function Shell({ active, eyebrow = 'DEV ADMIN / LOCAL OPERATIONS', title, description, children, tools }: { active: string; eyebrow?: string; title: string; description: string; children: ReactNode; tools?: ReactNode }) {
   return <main className="adm"><AdminStyle/><div className="adm-inner">
-    <header className="adm-header"><div className="adm-brand"><span className="adm-mark"><Building2 size={17}/></span><span>Auto Content Studio <span style={{color:'#849188',fontWeight:500}}> / Admin</span></span></div><span className="adm-chip"><i/>Isolated DEV sandbox</span></header>
+     <header className="adm-header"><div className="adm-brand"><span className="adm-mark"><Building2 size={17}/></span><span>Auto Content Studio <span style={{color:'#849188',fontWeight:500}}> / Admin</span></span></div><div className="adm-header-actions"><DevWorkspaceSwitcher/><span className="adm-chip"><i/>Isolated DEV sandbox</span></div></header>
     <Nav active={active}/><div className="adm-title"><div><span className="adm-eyebrow"><ShieldCheck size={12}/>{eyebrow}</span><h1>{title}</h1><p>{description}</p></div>{tools}</div>
     {import.meta.env.DEV ? children : <div className="adm-panel"><div className="adm-empty"><LockKeyhole size={19}/><strong>Development only</strong><span>Admin V2 is available only inside the isolated local DEV sandbox.</span></div></div>}<footer className="adm-footer"><LockKeyhole size={12}/> Local-only workspace · No production access, live messaging, charges, or refunds</footer>
   </div></main>;
@@ -230,13 +231,12 @@ export function DevAdminBusinessDetailPage() {
   const query = useAdminQuery<{businesses:Business[]}>(keys.businesses, `${ROOT}/businesses`);
   const timeline = useAdminQuery<{events:TimelineEvent[]}>(['dev-admin-v2','timeline',id], `${ROOT}/businesses/${encodeURIComponent(id)}/timeline`);
   const refresh = useRefreshBusinessQueries();
-  const [,setLocation] = useLocation();
   const [note,setNote]=useState<string|null>(null); const [plan,setPlan]=useState<Plan>('gold'); const [billingType,setBillingType]=useState<Billing>('monthly');
   const [feedback,setFeedback]=useState(''); const [error,setError]=useState('');
   const business=query.data?.businesses.find((item)=>item.id===id);
   const action=useMutation({
     mutationFn:(body:{action:'pause'|'activate'|'delete'|'impersonate'|'change_package'|'note';plan?:Plan;billingType?:Billing;note?:string})=>devSandboxAdminRequest<{business:Business;redirect?:string;message?:string}>(`${ROOT}/businesses/${encodeURIComponent(id)}`,{method:'PATCH',body:readJson(body)}),
-    onSuccess:async(result,vars)=>{setError('');setFeedback(result.message || (vars.action==='impersonate'?'Sandbox impersonation started.':'Changes saved in local sandbox.'));await refresh(id);if(result.redirect&&vars.action==='impersonate'){try{const target=new URL(result.redirect,window.location.origin);if(target.origin===window.location.origin)setLocation(`${target.pathname}${target.search}${target.hash}`);else setFeedback('Backend returned a non-local redirect; navigation was blocked to keep this sandbox isolated.');}catch{setFeedback('Backend redirect was not a valid local path; navigation was blocked.');}}if(vars.action==='note')setNote(null);},
+    onSuccess:async(result,vars)=>{setError('');setFeedback(result.message || (vars.action==='impersonate'?'Sandbox impersonation started.':'Changes saved in local sandbox.'));await refresh(id);if(result.redirect&&vars.action==='impersonate'){try{const target=new URL(result.redirect,window.location.origin);if(target.origin===window.location.origin){window.localStorage.setItem('acs-dev-workspace-id',id);window.localStorage.setItem('acs-dev-workspace-name',result.business.businessName);window.location.assign(`${target.pathname}${target.search}${target.hash}`);}else setFeedback('Backend returned a non-local redirect; navigation was blocked to keep this sandbox isolated.');}catch{setFeedback('Backend redirect was not a valid local path; navigation was blocked.');}}if(vars.action==='note')setNote(null);},
     onError:(cause:Error)=>setError(cause.message),
   });
   const submitNote=(e:FormEvent)=>{e.preventDefault();action.mutate({action:'note',note:note ?? business?.internalNote ?? ''});};

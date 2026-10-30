@@ -1,4 +1,5 @@
 import { createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, extname, resolve } from "node:path";
 import { Router, type IRouter, type RequestHandler } from "express";
@@ -8,6 +9,11 @@ const router: IRouter = Router();
 const DEV_USER_ID = "dev-user-1";
 const DEV_ADMIN_ID = "dev-admin-1";
 const DEV_WORKSPACE_ID = "dev-workspace-1";
+const PRINT_GARAGE_WORKSPACE_ID = "dev-workspace-print-garage";
+const activeWorkspaceContext = new AsyncLocalStorage<string>();
+function activeWorkspaceId() {
+  return activeWorkspaceContext.getStore() || DEV_WORKSPACE_ID;
+}
 const PLATFORMS = [
   "facebook", "instagram", "tiktok", "whatsapp", "x", "youtube", "linkedin", "google_business",
 ] as const;
@@ -23,7 +29,7 @@ const databasePath = resolve(
     resolve(process.cwd(), ".dev-sandbox", "dev-mode.sqlite"),
 );
 let databasePromise: Promise<DatabaseSync> | undefined;
-let devSessionRecorded = false;
+const devSessionRecorded = new Set<string>();
 const uploadsPath = resolve(dirname(databasePath), "uploads");
 type BusinessStatus = "active" | "paused" | "deleted";
 
@@ -197,6 +203,8 @@ function getDatabase(): Promise<DatabaseSync> {
       VALUES ('dev-user-1', 'dev-user-1@localhost');
     INSERT OR IGNORE INTO dev_workspaces (id, user_id, name)
       VALUES ('dev-workspace-1', 'dev-user-1', 'My Business');
+    INSERT OR IGNORE INTO dev_workspaces (id, user_id, name)
+      VALUES ('dev-workspace-print-garage', 'dev-user-1', 'Print Garage');
   `);
     database.prepare(`
       INSERT OR IGNORE INTO dev_sandbox_secrets (name, value) VALUES ('media_signing_secret', ?)
@@ -303,6 +311,47 @@ function getDatabase(): Promise<DatabaseSync> {
       INSERT OR IGNORE INTO dev_subscriptions (workspace_id, status)
       VALUES (?, 'inactive')
     `).run(DEV_WORKSPACE_ID);
+    database.prepare(`
+      INSERT OR IGNORE INTO dev_brand_profiles (
+        workspace_id, business_name, bio, phone, whatsapp_number, location,
+        products_services, prices, tone, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'professional', ?)
+    `).run(
+      PRINT_GARAGE_WORKSPACE_ID,
+      "Print Garage / Brimas Media",
+      "Nice & Clean — No Congestion. Payment is required before work begins; no credit.",
+      "256781155288",
+      "256781155288",
+      "Print Garage, Kampala | Brimas Media",
+      "Banner, T-Shirt, Overall, Large Format, Business Card, Branding",
+      "Banner — UGX 17,700/m (per meter)\nT-Shirt — UGX 29,500 (per piece)\nOverall — UGX 70,800 (incl. VAT)\nLarge Format — UGX 17,700/m (per meter)\nBusiness Card — UGX 25,000 (per 100 pcs)\nBranding — Ask for Quote",
+      now,
+    );
+    database.prepare(`
+      INSERT OR IGNORE INTO dev_subscriptions (workspace_id, status)
+      VALUES (?, 'inactive')
+    `).run(PRINT_GARAGE_WORKSPACE_ID);
+    database.prepare(`
+      INSERT OR IGNORE INTO dev_business_admin (workspace_id, status, updated_at)
+      VALUES (?, 'active', ?)
+    `).run(PRINT_GARAGE_WORKSPACE_ID, now);
+    const printGarageServices = [
+      ["Banner", "UGX 17,700/m · per meter"],
+      ["T-Shirt", "UGX 29,500 · per piece"],
+      ["Overall", "UGX 70,800 · incl. VAT"],
+      ["Large Format", "UGX 17,700/m · per meter"],
+      ["Business Card", "UGX 25,000 · per 100 pcs"],
+      ["Branding", "Ask for Quote"],
+    ] as const;
+    const seedService = database.prepare(`
+      INSERT OR IGNORE INTO dev_whatsapp_products (
+        id, workspace_id, name, price, image_file_id, hide_price, order_enabled, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, '', 0, 0, ?, ?)
+    `);
+    for (const [index, [name, price]] of printGarageServices.entries()) {
+      const id = `00000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`;
+      seedService.run(id, PRINT_GARAGE_WORKSPACE_ID, name, price, now, now);
+    }
     return database;
   })();
   return databasePromise;
@@ -323,6 +372,14 @@ const requireDevSandbox: RequestHandler = (req, res, next) => {
   const headerSession = req.get("x-acs-dev-session");
   const headerAdmin = req.get("x-acs-dev-admin");
   const querySession = typeof req.query.session === "string" ? req.query.session : "";
+  const adminBusinessMatch = path.match(/\/admin\/businesses\/([^/]+)/);
+  const pathWorkspaceId = adminBusinessMatch?.[1] && adminBusinessMatch[1] !== "bulk"
+    ? decodeURIComponent(adminBusinessMatch[1])
+    : "";
+  const requestedWorkspaceId = pathWorkspaceId ||
+    req.get("x-acs-dev-workspace") ||
+    (typeof req.query.workspace === "string" ? req.query.workspace : "") ||
+    DEV_WORKSPACE_ID;
   const authorized = isAdminPath
     ? headerAdmin === DEV_ADMIN_ID
     : isFilePath
@@ -337,7 +394,20 @@ const requireDevSandbox: RequestHandler = (req, res, next) => {
     res.status(401).json({ error: "Development session required." });
     return;
   }
-  next();
+  if (!/^[a-z0-9-]{1,80}$/i.test(requestedWorkspaceId)) {
+    res.status(400).json({ error: "Choose a valid development workspace." });
+    return;
+  }
+  void getDatabase().then((database) => {
+    const owner = database.prepare(
+      "SELECT id FROM dev_workspaces WHERE id = ? AND user_id = ?",
+    ).get(requestedWorkspaceId, DEV_USER_ID);
+    if (!owner) {
+      res.status(404).json({ error: "This local development workspace was not found." });
+      return;
+    }
+    activeWorkspaceContext.run(requestedWorkspaceId, () => next());
+  }).catch(next);
 };
 
 router.use("/dev-sandbox", requireDevSandbox);
@@ -346,7 +416,7 @@ function readSubscription(database: DatabaseSync) {
   return database.prepare(`
     SELECT plan, billing_type AS billingType, status, amount, reference, renewal_at AS renewalAt
     FROM dev_subscriptions WHERE workspace_id = ?
-  `).get(DEV_WORKSPACE_ID) as {
+  `).get(activeWorkspaceId()) as {
     plan: Plan | null;
     billingType: BillingType | null;
     status: "inactive" | "pending" | "active" | "rejected";
@@ -360,7 +430,7 @@ function currentPackageLimits(database: DatabaseSync) {
   const subscription = readSubscription(database);
   const businessStatus = database.prepare(
     "SELECT status FROM dev_business_admin WHERE workspace_id = ?",
-  ).get(DEV_WORKSPACE_ID) as { status: BusinessStatus } | undefined;
+  ).get(activeWorkspaceId()) as { status: BusinessStatus } | undefined;
   return subscription.status === "active" && subscription.plan && businessStatus?.status === "active"
     ? PLAN_LIMITS[subscription.plan]
     : { posts: 0, platforms: 0, monthly: 0, yearly: 0, lifetime: 0 };
@@ -372,7 +442,7 @@ function readAccounts(database: DatabaseSync) {
     FROM dev_platform_accounts
     WHERE workspace_id = ?
     ORDER BY connected_at ASC
-  `).all(DEV_WORKSPACE_ID) as Array<{
+  `).all(activeWorkspaceId()) as Array<{
     platform: string;
     status: "connected" | "needs_reconnect";
     followers: number;
@@ -386,7 +456,7 @@ function readBrandProfile(database: DatabaseSync) {
       bio, phone, whatsapp_number AS whatsappNumber, location, products_services AS productsServices, prices,
       tone, target_audience AS targetAudience, updated_at AS updatedAt
     FROM dev_brand_profiles WHERE workspace_id = ?
-  `).get(DEV_WORKSPACE_ID) as {
+  `).get(activeWorkspaceId()) as {
     businessName: string;
     logoFileId: string | null;
     primaryColor: string;
@@ -405,7 +475,7 @@ function readBrandProfile(database: DatabaseSync) {
     ...brand,
     whatsappNumber: normalizeDevWhatsAppNumber(brand.whatsappNumber) || "",
     logoUrl: brand.logoFileId
-      ? `/api/dev-sandbox/files/${encodeURIComponent(brand.logoFileId)}?session=${DEV_USER_ID}`
+      ? `/api/dev-sandbox/files/${encodeURIComponent(brand.logoFileId)}?session=${DEV_USER_ID}&workspace=${encodeURIComponent(activeWorkspaceId())}`
       : "",
   };
 }
@@ -427,7 +497,7 @@ function readWhatsAppProducts(database: DatabaseSync): DevWhatsAppProduct[] {
     FROM dev_whatsapp_products p
     WHERE p.workspace_id = ?
     ORDER BY p.created_at DESC
-  `).all(DEV_WORKSPACE_ID) as Array<{
+  `).all(activeWorkspaceId()) as Array<{
     id: string;
     name: string;
     price: string;
@@ -439,8 +509,23 @@ function readWhatsAppProducts(database: DatabaseSync): DevWhatsAppProduct[] {
     ...product,
     hidePrice: Boolean(product.hidePrice),
     orderEnabled: Boolean(product.orderEnabled),
-    imageUrl: `/api/dev-sandbox/files/${encodeURIComponent(product.imageFileId)}?session=${DEV_USER_ID}`,
+    imageUrl: product.imageFileId
+      ? `/api/dev-sandbox/files/${encodeURIComponent(product.imageFileId)}?session=${DEV_USER_ID}&workspace=${encodeURIComponent(activeWorkspaceId())}`
+      : "",
   }));
+}
+
+function priceLineForIdea(prices: string, idea: string) {
+  if (!prices.trim()) return "";
+  const lines = prices.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  if (lines.length < 2) return ` Price: ${prices.trim()}.`;
+  const match = lines.find((line) => {
+    const [service] = line.split("—", 1);
+    return service && idea.toLowerCase().includes(service.trim().toLowerCase());
+  });
+  if (!match) return " Message us for service-specific pricing.";
+  const price = match.split("—").slice(1).join("—").trim();
+  return /ask for quote/i.test(price) ? " Ask us for a quote." : ` Price: ${price}.`;
 }
 
 function whatsappSource(value: unknown): "facebook" | "instagram" | "tiktok" | "direct" {
@@ -506,7 +591,7 @@ function readAdminSettings(database: DatabaseSync) {
   };
 }
 
-function readBusinessStatus(database: DatabaseSync, workspaceId = DEV_WORKSPACE_ID): BusinessStatus {
+function readBusinessStatus(database: DatabaseSync, workspaceId = activeWorkspaceId()): BusinessStatus {
   const row = database.prepare(
     "SELECT status FROM dev_business_admin WHERE workspace_id = ?",
   ).get(workspaceId) as { status: BusinessStatus } | undefined;
@@ -514,13 +599,14 @@ function readBusinessStatus(database: DatabaseSync, workspaceId = DEV_WORKSPACE_
 }
 
 function recordDevSession(database: DatabaseSync) {
-  if (devSessionRecorded) return;
+  const workspaceId = activeWorkspaceId();
+  if (devSessionRecorded.has(workspaceId)) return;
   const sessionKey = `dev-server-${process.pid}-${randomUUID()}`;
   database.prepare(`
     INSERT OR IGNORE INTO dev_login_events (id, workspace_id, session_key, source, created_at)
     VALUES (?, ?, ?, 'synthetic-dev-session', ?)
-  `).run(randomUUID(), DEV_WORKSPACE_ID, sessionKey, new Date().toISOString());
-  devSessionRecorded = true;
+  `).run(randomUUID(), workspaceId, sessionKey, new Date().toISOString());
+  devSessionRecorded.add(workspaceId);
 }
 
 type AdminBusiness = {
@@ -660,6 +746,7 @@ function queueLocalMessageOnce(database: DatabaseSync, workspaceId: string, even
 }
 
 function readDashboardPayload(database: DatabaseSync) {
+  const workspaceId = activeWorkspaceId();
   const subscription = readSubscription(database);
   const limits = currentPackageLimits(database);
   const monthStart = new Date();
@@ -668,11 +755,11 @@ function readDashboardPayload(database: DatabaseSync) {
   const usageRow = database.prepare(`
     SELECT COUNT(*) AS value FROM dev_posts
     WHERE user_id = ? AND workspace_id = ? AND is_billable = 1 AND created_at >= ?
-  `).get(DEV_USER_ID, DEV_WORKSPACE_ID, monthStart.toISOString()) as { value: number };
+  `).get(DEV_USER_ID, workspaceId, monthStart.toISOString()) as { value: number };
   const count = (status: string) => {
     const row = database.prepare(
       "SELECT COUNT(*) AS value FROM dev_posts WHERE user_id = ? AND workspace_id = ? AND status = ?",
-    ).get(DEV_USER_ID, DEV_WORKSPACE_ID, status) as { value: number };
+    ).get(DEV_USER_ID, workspaceId, status) as { value: number };
     return Number(row.value);
   };
   const accountRows = readAccounts(database);
@@ -683,7 +770,7 @@ function readDashboardPayload(database: DatabaseSync) {
     WHERE user_id = ? AND workspace_id = ?
     ORDER BY created_at DESC
     LIMIT 20
-  `).all(DEV_USER_ID, DEV_WORKSPACE_ID) as Array<{
+  `).all(DEV_USER_ID, workspaceId) as Array<{
     id: string;
     title: string;
     caption: string;
@@ -694,10 +781,13 @@ function readDashboardPayload(database: DatabaseSync) {
     formatsJson: string;
     mediaFileId: string | null;
   }>;
+  const workspaceName = (database.prepare(
+    "SELECT name FROM dev_workspaces WHERE id = ?",
+  ).get(workspaceId) as { name: string } | undefined)?.name || "My Business";
   return {
     userId: DEV_USER_ID,
-    workspaceId: DEV_WORKSPACE_ID,
-    workspaceName: "My Business",
+    workspaceId,
+    workspaceName,
     businessStatus: readBusinessStatus(database),
     subscription,
     usage: { used: Number(usageRow.value), limit: limits.posts },
@@ -732,6 +822,22 @@ router.get("/dev-sandbox/dashboard", async (_req, res, next) => {
   const db = await getDatabase();
   recordDevSession(db);
   res.json(readDashboardPayload(db));
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.get("/dev-sandbox/workspaces", async (_req, res, next) => {
+  try {
+    const db = await getDatabase();
+    const workspaces = db.prepare(`
+      SELECT w.id, w.name, b.business_name AS businessName
+      FROM dev_workspaces w
+      LEFT JOIN dev_brand_profiles b ON b.workspace_id = w.id
+      WHERE w.user_id = ?
+      ORDER BY CASE WHEN w.id = ? THEN 0 ELSE 1 END, w.name COLLATE NOCASE
+    `).all(DEV_USER_ID, DEV_WORKSPACE_ID);
+    res.json({ workspaces, activeWorkspaceId: activeWorkspaceId() });
   } catch (error) {
     next(error);
   }
@@ -781,7 +887,7 @@ router.post("/dev-sandbox/whatsapp/products", async (req, res, next) => {
     const image = db.prepare(`
       SELECT id FROM dev_uploads
       WHERE id = ? AND workspace_id = ? AND kind = 'post-media' AND mime_type LIKE 'image/%'
-    `).get(imageFileId, DEV_WORKSPACE_ID);
+    `).get(imageFileId, activeWorkspaceId());
     if (!image) {
       res.status(400).json({ error: "Upload a product image to this local workspace first." });
       return;
@@ -792,7 +898,7 @@ router.post("/dev-sandbox/whatsapp/products", async (req, res, next) => {
       INSERT INTO dev_whatsapp_products (
         id, workspace_id, name, price, image_file_id, hide_price, order_enabled, created_at, updated_at
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(id, DEV_WORKSPACE_ID, name, price, imageFileId, hidePrice ? 1 : 0, orderEnabled ? 1 : 0, now, now);
+    `).run(id, activeWorkspaceId(), name, price, imageFileId, hidePrice ? 1 : 0, orderEnabled ? 1 : 0, now, now);
     res.status(201).json({ product: readWhatsAppProducts(db).find((product) => product.id === id) });
   } catch (error) {
     next(error);
@@ -803,17 +909,19 @@ router.patch("/dev-sandbox/whatsapp/products/:productId", async (req, res, next)
   const productId = req.params.productId;
   const orderEnabled = req.body?.orderEnabled;
   const hidePrice = req.body?.hidePrice;
+  const imageFileId = req.body?.imageFileId;
   if (!/^[0-9a-f-]{36}$/i.test(productId) ||
     (orderEnabled !== undefined && typeof orderEnabled !== "boolean") ||
-    (hidePrice !== undefined && typeof hidePrice !== "boolean")) {
+    (hidePrice !== undefined && typeof hidePrice !== "boolean") ||
+    (imageFileId !== undefined && (typeof imageFileId !== "string" || !/^[0-9a-f-]{36}$/i.test(imageFileId)))) {
     res.status(400).json({ error: "Choose a valid product and toggle value." });
     return;
   }
   try {
     const db = await getDatabase();
     const product = db.prepare(`
-      SELECT id FROM dev_whatsapp_products WHERE id = ? AND workspace_id = ?
-    `).get(productId, DEV_WORKSPACE_ID);
+      SELECT id, image_file_id AS imageFileId FROM dev_whatsapp_products WHERE id = ? AND workspace_id = ?
+    `).get(productId, activeWorkspaceId());
     if (!product) {
       res.sendStatus(404);
       return;
@@ -822,18 +930,35 @@ router.patch("/dev-sandbox/whatsapp/products/:productId", async (req, res, next)
       res.status(409).json({ error: "Add a valid business WhatsApp number in Brand Brain before enabling order links." });
       return;
     }
+    const nextImageId = imageFileId || (product as { imageFileId: string }).imageFileId;
+    if (orderEnabled === true && !nextImageId) {
+      res.status(409).json({ error: "Upload this service's product image before enabling WhatsApp orders." });
+      return;
+    }
+    if (imageFileId) {
+      const image = db.prepare(`
+        SELECT id FROM dev_uploads
+        WHERE id = ? AND workspace_id = ? AND kind = 'post-media' AND mime_type LIKE 'image/%'
+      `).get(imageFileId, activeWorkspaceId());
+      if (!image) {
+        res.status(400).json({ error: "Upload the image to this workspace first." });
+        return;
+      }
+    }
     db.prepare(`
       UPDATE dev_whatsapp_products
-      SET order_enabled = COALESCE(?, order_enabled),
+      SET image_file_id = COALESCE(?, image_file_id),
+          order_enabled = COALESCE(?, order_enabled),
           hide_price = COALESCE(?, hide_price),
           updated_at = ?
       WHERE id = ? AND workspace_id = ?
     `).run(
+      imageFileId || null,
       orderEnabled === undefined ? null : orderEnabled ? 1 : 0,
       hidePrice === undefined ? null : hidePrice ? 1 : 0,
       new Date().toISOString(),
       productId,
-      DEV_WORKSPACE_ID,
+      activeWorkspaceId(),
     );
     res.json({ product: readWhatsAppProducts(db).find((item) => item.id === productId) });
   } catch (error) {
@@ -850,7 +975,7 @@ router.delete("/dev-sandbox/whatsapp/products/:productId", async (req, res, next
     const db = await getDatabase();
     const result = db.prepare(
       "DELETE FROM dev_whatsapp_products WHERE id = ? AND workspace_id = ?",
-    ).run(req.params.productId, DEV_WORKSPACE_ID);
+    ).run(req.params.productId, activeWorkspaceId());
     if (!result.changes) {
       res.sendStatus(404);
       return;
@@ -870,24 +995,24 @@ router.get("/dev-sandbox/whatsapp/stats", async (_req, res, next) => {
     const monthClicks = db.prepare(`
       SELECT COUNT(*) AS count FROM dev_whatsapp_clicks
       WHERE workspace_id = ? AND created_at >= ?
-    `).get(DEV_WORKSPACE_ID, start) as { count: number };
+    `).get(activeWorkspaceId(), start) as { count: number };
     const topProduct = db.prepare(`
       SELECT product_name AS productName, COUNT(*) AS count
       FROM dev_whatsapp_clicks
       WHERE workspace_id = ? AND created_at >= ? AND product_name != 'Catalogue'
       GROUP BY product_name ORDER BY count DESC, product_name ASC LIMIT 1
-    `).get(DEV_WORKSPACE_ID, start) as { productName: string; count: number } | undefined;
+    `).get(activeWorkspaceId(), start) as { productName: string; count: number } | undefined;
     const followupTotal = db.prepare(`
       SELECT COUNT(*) AS count
       FROM dev_whatsapp_clicks
       WHERE workspace_id = ? AND sold_at IS NULL AND created_at <= ?
-    `).get(DEV_WORKSPACE_ID, followupBefore) as { count: number };
+    `).get(activeWorkspaceId(), followupBefore) as { count: number };
     const followups = db.prepare(`
       SELECT id, product_name AS productName, platform, post_id AS postId, created_at AS createdAt
       FROM dev_whatsapp_clicks
       WHERE workspace_id = ? AND sold_at IS NULL AND created_at <= ?
       ORDER BY created_at ASC LIMIT 20
-    `).all(DEV_WORKSPACE_ID, followupBefore) as Array<{
+    `).all(activeWorkspaceId(), followupBefore) as Array<{
       id: string; productName: string; platform: string; postId: string | null; createdAt: string;
     }>;
     const recent = db.prepare(`
@@ -895,7 +1020,7 @@ router.get("/dev-sandbox/whatsapp/stats", async (_req, res, next) => {
         sold_at AS soldAt, created_at AS createdAt
       FROM dev_whatsapp_clicks WHERE workspace_id = ?
       ORDER BY created_at DESC LIMIT 20
-    `).all(DEV_WORKSPACE_ID) as Array<{
+    `).all(activeWorkspaceId()) as Array<{
       id: string; productName: string; platform: string; postId: string | null;
       soldAt: string | null; createdAt: string;
     }>;
@@ -924,7 +1049,7 @@ router.patch("/dev-sandbox/whatsapp/clicks/:clickId", async (req, res, next) => 
     const result = db.prepare(`
       UPDATE dev_whatsapp_clicks SET sold_at = ?
       WHERE id = ? AND workspace_id = ? AND sold_at IS NULL
-    `).run(new Date().toISOString(), clickId, DEV_WORKSPACE_ID);
+    `).run(new Date().toISOString(), clickId, activeWorkspaceId());
     if (!result.changes) {
       res.status(404).json({ error: "This WhatsApp enquiry was not found or is already marked sold." });
       return;
@@ -957,8 +1082,10 @@ function signedDevFileUrl(req: import("express").Request, database: DatabaseSync
   ).get() as { value: string } | undefined;
   if (!secret?.value) throw new Error("The local media signing key is unavailable.");
   const expires = Math.floor(Date.now() / 1000) + 24 * 60 * 60;
-  const signature = createHmac("sha256", secret.value).update(`${fileId}:${expires}`).digest("base64url");
+  const workspaceId = activeWorkspaceId();
+  const signature = createHmac("sha256", secret.value).update(`${workspaceId}:${fileId}:${expires}`).digest("base64url");
   const url = new URL(`/api/dev-sandbox/public-media/${encodeURIComponent(fileId)}`, previewOrigin(req));
+  url.searchParams.set("workspace", workspaceId);
   url.searchParams.set("expires", String(expires));
   url.searchParams.set("signature", signature);
   return url.toString();
@@ -975,7 +1102,7 @@ router.get("/dev-sandbox/whatsapp/order/:productId", async (req, res, next) => {
       SELECT id, name, price, image_file_id AS imageFileId, hide_price AS hidePrice
       FROM dev_whatsapp_products
       WHERE id = ? AND workspace_id = ? AND order_enabled = 1
-    `).get(req.params.productId, DEV_WORKSPACE_ID) as {
+    `).get(req.params.productId, activeWorkspaceId()) as {
       id: string; name: string; price: string; imageFileId: string; hidePrice: number;
     } | undefined;
     const brand = readBrandProfile(db);
@@ -991,7 +1118,7 @@ router.get("/dev-sandbox/whatsapp/order/:productId", async (req, res, next) => {
     const image = db.prepare(`
       SELECT id FROM dev_uploads
       WHERE id = ? AND workspace_id = ? AND kind = 'post-media' AND mime_type LIKE 'image/%'
-    `).get(requestedImageId, DEV_WORKSPACE_ID);
+    `).get(requestedImageId, activeWorkspaceId());
     if (!image) {
       res.status(409).json({ error: "Upload a product image before sharing its WhatsApp order link." });
       return;
@@ -1003,7 +1130,7 @@ router.get("/dev-sandbox/whatsapp/order/:productId", async (req, res, next) => {
     db.prepare(`
       INSERT INTO dev_whatsapp_clicks (id, workspace_id, product_id, product_name, platform, post_id, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?)
-    `).run(clickId, DEV_WORKSPACE_ID, product.id, product.name, source, postId, createdAt);
+    `).run(clickId, activeWorkspaceId(), product.id, product.name, source, postId, createdAt);
     const imageUrl = signedDevFileUrl(req, db, requestedImageId);
     const visiblePrice = !product.hidePrice && product.price ? ` Listed price: ${product.price}.` : "";
     const message = `Hi ${brand.businessName}! I want ${product.name}. Image: ${imageUrl}.${visiblePrice} Can you confirm price and delivery to Kampala?`;
@@ -1033,7 +1160,7 @@ router.get("/dev-sandbox/whatsapp/catalogue", async (req, res, next) => {
     db.prepare(`
       INSERT INTO dev_whatsapp_clicks (id, workspace_id, product_id, product_name, platform, created_at)
       VALUES (?, ?, NULL, 'Catalogue', ?, ?)
-    `).run(clickId, DEV_WORKSPACE_ID, source, createdAt);
+    `).run(clickId, activeWorkspaceId(), source, createdAt);
     const lines = products.map((product) => {
       const price = !product.hidePrice && product.price ? ` — ${product.price}` : "";
       return `• ${product.name}${price} · ${signedDevFileUrl(req, db, product.imageFileId)}`;
@@ -1089,7 +1216,7 @@ router.put("/dev-sandbox/brand", async (req, res, next) => {
     if (logoFileId) {
       const logo = db.prepare(
         "SELECT id FROM dev_uploads WHERE id = ? AND workspace_id = ? AND kind = 'logo'",
-      ).get(logoFileId, DEV_WORKSPACE_ID);
+      ).get(logoFileId, activeWorkspaceId());
       if (!logo) {
         res.status(400).json({ error: "Upload a logo from this workspace first." });
         return;
@@ -1114,7 +1241,7 @@ router.put("/dev-sandbox/brand", async (req, res, next) => {
       tone,
       text("targetAudience", 300),
       new Date().toISOString(),
-      DEV_WORKSPACE_ID,
+      activeWorkspaceId(),
     );
     res.json({ brand: readBrandProfile(db) });
   } catch (error) {
@@ -1167,7 +1294,7 @@ router.post("/dev-sandbox/accounts/:platform/connect", async (req, res, next) =>
       INSERT INTO dev_platform_accounts (id, workspace_id, platform, status, followers, connected_at)
       VALUES (?, ?, ?, ?, ?, ?)
       ON CONFLICT(workspace_id, platform) DO UPDATE SET status = 'connected', connected_at = excluded.connected_at
-    `).run(account.id, DEV_WORKSPACE_ID, platform, account.status, account.followers, new Date().toISOString());
+    `).run(account.id, activeWorkspaceId(), platform, account.status, account.followers, new Date().toISOString());
     res.json({ account: { platform, ...account }, platformLimit: limits.platforms });
   } catch (error) {
     next(error);
@@ -1217,7 +1344,7 @@ router.post("/dev-sandbox/files", async (req, res, next) => {
       VALUES (?, ?, ?, ?, ?, ?, ?)
     `).run(
       id,
-      DEV_WORKSPACE_ID,
+      activeWorkspaceId(),
       kind,
       storedName,
       mimeType,
@@ -1229,7 +1356,7 @@ router.post("/dev-sandbox/files", async (req, res, next) => {
       fileId: id,
       kind,
       mimeType,
-      path: `/api/dev-sandbox/files/${encodeURIComponent(id)}?session=${session}`,
+      path: `/api/dev-sandbox/files/${encodeURIComponent(id)}?session=${session}&workspace=${encodeURIComponent(activeWorkspaceId())}`,
     });
   } catch (error) {
     next(error);
@@ -1254,7 +1381,7 @@ router.get("/dev-sandbox/public-media/:fileId", async (req, res, next) => {
       res.sendStatus(403);
       return;
     }
-    const expected = createHmac("sha256", secret.value).update(`${fileId}:${expires}`).digest();
+    const expected = createHmac("sha256", secret.value).update(`${activeWorkspaceId()}:${fileId}:${expires}`).digest();
     const provided = Buffer.from(signature, "base64url");
     if (provided.length !== expected.length || !timingSafeEqual(provided, expected)) {
       res.sendStatus(403);
@@ -1264,7 +1391,7 @@ router.get("/dev-sandbox/public-media/:fileId", async (req, res, next) => {
       SELECT stored_name AS storedName, mime_type AS mimeType
       FROM dev_uploads WHERE id = ? AND workspace_id = ? AND kind = 'post-media'
         AND mime_type LIKE 'image/%'
-    `).get(fileId, DEV_WORKSPACE_ID) as { storedName: string; mimeType: string } | undefined;
+    `).get(fileId, activeWorkspaceId()) as { storedName: string; mimeType: string } | undefined;
     if (!file) {
       res.sendStatus(404);
       return;
@@ -1294,7 +1421,7 @@ router.get("/dev-sandbox/files/:fileId", async (req, res, next) => {
     const file = db.prepare(`
       SELECT stored_name AS storedName, mime_type AS mimeType
       FROM dev_uploads WHERE id = ? AND workspace_id = ?
-    `).get(fileId, DEV_WORKSPACE_ID) as { storedName: string; mimeType: string } | undefined;
+    `).get(fileId, activeWorkspaceId()) as { storedName: string; mimeType: string } | undefined;
     if (!file) {
       res.sendStatus(404);
       return;
@@ -1345,7 +1472,7 @@ router.post("/dev-sandbox/billing/select", async (req, res, next) => {
         plan = excluded.plan, billing_type = excluded.billing_type,
         status = 'pending', amount = excluded.amount, reference = excluded.reference,
         selected_at = excluded.selected_at, renewal_at = NULL
-    `).run(DEV_WORKSPACE_ID, plan, billingType, amount, reference, new Date().toISOString());
+    `).run(activeWorkspaceId(), plan, billingType, amount, reference, new Date().toISOString());
     res.json({ subscription: readSubscription(db), amount, reference });
   } catch (error) {
     next(error);
@@ -1370,7 +1497,7 @@ router.post("/dev-sandbox/payments/proof", async (req, res, next) => {
     }
     const proof = db.prepare(`
       SELECT id FROM dev_uploads WHERE id = ? AND workspace_id = ? AND kind = 'payment-proof'
-    `).get(fileId, DEV_WORKSPACE_ID);
+    `).get(fileId, activeWorkspaceId());
     if (!proof) {
       res.status(400).json({ error: "Upload your payment screenshot first." });
       return;
@@ -1388,7 +1515,7 @@ router.post("/dev-sandbox/payments/proof", async (req, res, next) => {
         reference, proof_file_id, status, payment_method, reconciliation_status, created_at
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)
     `).run(
-      paymentId, DEV_WORKSPACE_ID, subscription.plan, subscription.billingType,
+      paymentId, activeWorkspaceId(), subscription.plan, subscription.billingType,
       amount, fullAmount, fullAmount - amount, subscription.reference, fileId, paymentMethod,
       paymentMethod === "pesapal" ? "test_not_connected" : "needs_review", new Date().toISOString(),
     );
@@ -1417,7 +1544,7 @@ router.get("/dev-sandbox/admin/businesses", async (_req, res, next) => {
 });
 
 router.get("/dev-sandbox/admin/businesses/:workspaceId/timeline", async (req, res, next) => {
-  if (req.params.workspaceId !== DEV_WORKSPACE_ID) {
+  if (req.params.workspaceId !== activeWorkspaceId()) {
     res.status(404).json({ error: "This local development business was not found." });
     return;
   }
@@ -1441,7 +1568,7 @@ router.get("/dev-sandbox/admin/businesses/:workspaceId/timeline", async (req, re
         FROM dev_admin_audit WHERE workspace_id = ?
       )
       ORDER BY createdAt DESC LIMIT 100
-    `).all(DEV_WORKSPACE_ID, DEV_WORKSPACE_ID, DEV_WORKSPACE_ID, DEV_WORKSPACE_ID);
+    `).all(activeWorkspaceId(), activeWorkspaceId(), activeWorkspaceId(), activeWorkspaceId());
     res.json({ events });
   } catch (error) {
     next(error);
@@ -1451,7 +1578,7 @@ router.get("/dev-sandbox/admin/businesses/:workspaceId/timeline", async (req, re
 router.patch("/dev-sandbox/admin/businesses/:workspaceId", async (req, res, next) => {
   const workspaceId = req.params.workspaceId;
   const action = req.body?.action;
-  if (workspaceId !== DEV_WORKSPACE_ID) {
+  if (workspaceId !== activeWorkspaceId()) {
     res.status(404).json({ error: "This local development business was not found." });
     return;
   }
@@ -1527,7 +1654,7 @@ router.post("/dev-sandbox/admin/businesses/bulk", async (req, res, next) => {
     ? [...new Set<string>((req.body.ids as unknown[]).filter((id): id is string => typeof id === "string"))]
     : [];
   const action = req.body?.action;
-  if (!ids.length || ids.length > 100 || ids.some((id) => id !== DEV_WORKSPACE_ID)) {
+  if (!ids.length || ids.length > 100) {
     res.status(400).json({ error: "Select one or more available local businesses." });
     return;
   }
@@ -1537,6 +1664,14 @@ router.post("/dev-sandbox/admin/businesses/bulk", async (req, res, next) => {
   }
   try {
     const db = await getDatabase();
+    const placeholders = ids.map(() => "?").join(",");
+    const ownedCount = (db.prepare(`
+      SELECT COUNT(*) AS count FROM dev_workspaces WHERE user_id = ? AND id IN (${placeholders})
+    `).get(DEV_USER_ID, ...ids) as { count: number }).count;
+    if (ownedCount !== ids.length) {
+      res.status(400).json({ error: "Select only available local businesses." });
+      return;
+    }
     if (action === "whatsapp") {
       const businesses = readAdminBusinesses(db).filter((business) => ids.includes(business.id));
       for (const business of businesses) {
@@ -1787,7 +1922,7 @@ router.put("/dev-sandbox/admin/settings", async (req, res, next) => {
       JSON.stringify(prices),
       new Date().toISOString(),
     );
-    recordAdminAction(db, DEV_WORKSPACE_ID, "Admin settings updated", "Local sandbox configuration only.");
+    recordAdminAction(db, activeWorkspaceId(), "Admin settings updated", "Local sandbox configuration only.");
     res.json({ settings: readAdminSettings(db) });
   } catch (error) {
     next(error);
@@ -1798,7 +1933,7 @@ router.get("/dev-sandbox/admin/payments", async (_req, res, next) => {
   try {
     const db = await getDatabase();
     const payments = db.prepare(`
-      SELECT p.id, COALESCE(b.business_name, w.name) AS client, p.plan,
+      SELECT p.id, p.workspace_id AS workspaceId, COALESCE(b.business_name, w.name) AS client, p.plan,
         p.billing_type AS billingType,
         p.amount, p.full_amount AS fullAmount, p.balance, p.reference,
         p.proof_file_id AS proofFileId, p.status, p.rejection_reason AS rejectionReason,
@@ -1810,6 +1945,7 @@ router.get("/dev-sandbox/admin/payments", async (_req, res, next) => {
       ORDER BY p.created_at DESC
     `).all() as Array<{
       id: string;
+      workspaceId: string;
       client: string;
       plan: Plan;
       billingType: BillingType;
@@ -1840,7 +1976,7 @@ router.get("/dev-sandbox/admin/payments", async (_req, res, next) => {
     res.json({
       payments: payments.map((payment) => ({
         ...payment,
-        proofUrl: `/api/dev-sandbox/files/${encodeURIComponent(payment.proofFileId)}?session=${DEV_ADMIN_ID}`,
+        proofUrl: `/api/dev-sandbox/files/${encodeURIComponent(payment.proofFileId)}?session=${DEV_ADMIN_ID}&workspace=${encodeURIComponent(payment.workspaceId)}`,
       })),
       methodTotals,
       totalRevenue: Object.values(methodTotals).reduce((total, amount) => total + amount, 0),
@@ -1867,7 +2003,7 @@ router.post("/dev-sandbox/admin/payments/:paymentId/review", async (req, res, ne
     const payment = db.prepare(`
       SELECT plan, billing_type AS billingType, full_amount AS fullAmount, status
       FROM dev_payments WHERE id = ? AND workspace_id = ?
-    `).get(req.params.paymentId, DEV_WORKSPACE_ID) as {
+    `).get(req.params.paymentId, activeWorkspaceId()) as {
       plan: Plan;
       billingType: BillingType;
       fullAmount: number;
@@ -1891,23 +2027,23 @@ router.post("/dev-sandbox/admin/payments/:paymentId/review", async (req, res, ne
       db.prepare(`
         UPDATE dev_subscriptions SET status = 'active', amount = ?, renewal_at = ?
         WHERE workspace_id = ?
-      `).run(payment.fullAmount, renewalAt.toISOString(), DEV_WORKSPACE_ID);
+      `).run(payment.fullAmount, renewalAt.toISOString(), activeWorkspaceId());
       db.prepare(`
         UPDATE dev_business_admin SET status = 'active', updated_at = ? WHERE workspace_id = ?
-      `).run(reviewedAt.toISOString(), DEV_WORKSPACE_ID);
+      `).run(reviewedAt.toISOString(), activeWorkspaceId());
       const settings = db.prepare("SELECT payment_success AS paymentSuccess FROM dev_admin_settings WHERE id = 1")
         .get() as { paymentSuccess: number };
       if (settings.paymentSuccess) {
         const businessName = String((db.prepare(
           "SELECT business_name AS name FROM dev_brand_profiles WHERE workspace_id = ?",
-        ).get(DEV_WORKSPACE_ID) as { name: string } | undefined)?.name || "My Business");
-        queueLocalMessage(db, DEV_WORKSPACE_ID, "payment_success", `Welcome back, ${businessName}. Your workspace is active. This is an unsent local preview.`);
+        ).get(activeWorkspaceId()) as { name: string } | undefined)?.name || "My Business");
+        queueLocalMessage(db, activeWorkspaceId(), "payment_success", `Welcome back, ${businessName}. Your workspace is active. This is an unsent local preview.`);
       }
     } else {
       db.prepare(`
         UPDATE dev_subscriptions SET status = 'rejected', renewal_at = NULL
         WHERE workspace_id = ?
-      `).run(DEV_WORKSPACE_ID);
+      `).run(activeWorkspaceId());
     }
     res.json({ ok: true, status: paymentStatus });
   } catch (error) {
@@ -1920,7 +2056,7 @@ router.post("/dev-sandbox/admin/payments/:paymentId/refund", async (req, res, ne
     const db = await getDatabase();
     const payment = db.prepare(`
       SELECT id, status FROM dev_payments WHERE id = ? AND workspace_id = ?
-    `).get(req.params.paymentId, DEV_WORKSPACE_ID) as { id: string; status: string } | undefined;
+    `).get(req.params.paymentId, activeWorkspaceId()) as { id: string; status: string } | undefined;
     if (!payment || payment.status !== "approved") {
       res.status(409).json({ error: "Only an approved payment can be marked refunded." });
       return;
@@ -1930,8 +2066,8 @@ router.post("/dev-sandbox/admin/payments/:paymentId/refund", async (req, res, ne
     `).run(new Date().toISOString(), payment.id);
     db.prepare(`
       UPDATE dev_business_admin SET status = 'paused', updated_at = ? WHERE workspace_id = ?
-    `).run(new Date().toISOString(), DEV_WORKSPACE_ID);
-    recordAdminAction(db, DEV_WORKSPACE_ID, "Payment marked refunded", `${payment.id} · sandbox record only`);
+    `).run(new Date().toISOString(), activeWorkspaceId());
+    recordAdminAction(db, activeWorkspaceId(), "Payment marked refunded", `${payment.id} · sandbox record only`);
     res.json({
       ok: true,
       status: "refunded",
@@ -1987,7 +2123,7 @@ router.post("/dev-sandbox/posts", async (req, res, next) => {
     const usedRow = db.prepare(`
       SELECT COUNT(*) AS value FROM dev_posts
       WHERE workspace_id = ? AND is_billable = 1 AND created_at >= ?
-    `).get(DEV_WORKSPACE_ID, monthStart.toISOString()) as { value: number };
+    `).get(activeWorkspaceId(), monthStart.toISOString()) as { value: number };
     const used = Number(usedRow.value);
     if (used >= packageLimits.posts) {
       const nextPlan = subscription.plan === "silver" ? "Gold" : "Platinum";
@@ -1997,7 +2133,7 @@ router.post("/dev-sandbox/posts", async (req, res, next) => {
     if (mediaFileId) {
       const media = db.prepare(`
         SELECT id FROM dev_uploads WHERE id = ? AND workspace_id = ? AND kind = 'post-media'
-      `).get(mediaFileId, DEV_WORKSPACE_ID);
+      `).get(mediaFileId, activeWorkspaceId());
       if (!media) {
         res.status(400).json({ error: "Upload the image to this workspace first." });
         return;
@@ -2007,7 +2143,7 @@ router.post("/dev-sandbox/posts", async (req, res, next) => {
       SELECT business_name AS businessName, bio, location,
         products_services AS productsServices, prices, tone, target_audience AS targetAudience
       FROM dev_brand_profiles WHERE workspace_id = ?
-    `).get(DEV_WORKSPACE_ID) as {
+    `).get(activeWorkspaceId()) as {
       businessName: string;
       bio: string;
       location: string;
@@ -2023,7 +2159,7 @@ router.post("/dev-sandbox/posts", async (req, res, next) => {
         : "Made for your everyday needs: ";
     const product = brand.productsServices || "our products and services";
     const place = brand.location || "your area";
-    const priceLine = brand.prices ? ` Prices: ${brand.prices}.` : "";
+    const priceLine = priceLineForIdea(brand.prices, idea);
     const audienceLine = brand.targetAudience ? ` For ${brand.targetAudience}.` : "";
     const base = `${toneLead}${idea}`;
     const hashtags = `#${brand.businessName.replace(/[^a-z0-9]/gi, "")} #${place.replace(/[^a-z0-9]/gi, "")} #ShopLocal`;
@@ -2053,7 +2189,7 @@ router.post("/dev-sandbox/posts", async (req, res, next) => {
         platforms_json, formats_json, media_file_id, is_billable
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
     `).run(
-      post.id, DEV_USER_ID, DEV_WORKSPACE_ID, post.title, post.caption,
+      post.id, DEV_USER_ID, activeWorkspaceId(), post.title, post.caption,
       post.status, post.scheduledAt, post.createdAt, JSON.stringify(platforms),
       JSON.stringify(formats), mediaFileId,
     );

@@ -56,6 +56,44 @@ async function request(path, { method = "GET", body, headers = {}, redirect, ses
   return { response, data };
 }
 
+test("Print Garage is a separate seeded workspace and workspace-scoped billing stays isolated", async () => {
+  const list = await request("/dev-sandbox/workspaces");
+  assert.equal(list.response.status, 200);
+  assert.deepEqual(list.data.workspaces.map((workspace) => workspace.name).sort(), ["My Business", "Print Garage"]);
+
+  const printHeaders = { "x-acs-dev-workspace": "dev-workspace-print-garage" };
+  const printBrand = await request("/dev-sandbox/brand", { headers: printHeaders });
+  assert.equal(printBrand.response.status, 200);
+  assert.equal(printBrand.data.brand.businessName, "Print Garage / Brimas Media");
+  assert.equal(printBrand.data.brand.whatsappNumber, "256781155288");
+  assert.match(printBrand.data.brand.bio, /Nice & Clean/);
+  assert.match(printBrand.data.brand.prices, /Business Card — UGX 25,000/);
+
+  const printProducts = await request("/dev-sandbox/whatsapp/products", { headers: printHeaders });
+  assert.equal(printProducts.response.status, 200);
+  assert.equal(printProducts.data.products.length, 6);
+  assert.ok(printProducts.data.products.every((product) => !product.imageFileId && !product.orderEnabled));
+
+  const selected = await request("/dev-sandbox/billing/select", {
+    method: "POST",
+    headers: printHeaders,
+    body: { plan: "gold", billingType: "yearly" },
+  });
+  assert.equal(selected.response.status, 200);
+  const printDashboard = await request("/dev-sandbox/dashboard", { headers: printHeaders });
+  assert.equal(printDashboard.data.workspaceName, "Print Garage");
+  assert.equal(printDashboard.data.subscription.plan, "gold");
+  assert.equal(printDashboard.data.subscription.billingType, "yearly");
+
+  const defaultDashboard = await request("/dev-sandbox/dashboard");
+  assert.equal(defaultDashboard.data.workspaceName, "My Business");
+  assert.notEqual(defaultDashboard.data.subscription.plan, "gold");
+  const invalid = await request("/dev-sandbox/dashboard", {
+    headers: { "x-acs-dev-workspace": "not-a-workspace" },
+  });
+  assert.equal(invalid.response.status, 404);
+});
+
 test("product order links prefill WhatsApp and track source, product, catalogue, and follow-up state locally", async () => {
   const denied = await fetch(`${baseUrl}/dev-sandbox/whatsapp/stats`);
   assert.equal(denied.status, 401);

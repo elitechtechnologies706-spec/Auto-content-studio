@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useLocation } from 'wouter';
 import {
-  ArrowLeft, ArrowRight, BadgeCheck, Building2, Check, CheckCircle2,
+  ArrowLeft, ArrowRight, BadgeCheck, Building2, Check, CheckCircle2, ImagePlus,
   CircleAlert, Clock3, Copy, CreditCard, ExternalLink, FileImage, FileText, Instagram, Link2, LockKeyhole,
   Palette, RefreshCw, ShieldCheck, Upload, WalletCards, X, Facebook, Youtube,
   Linkedin, Music2, MessageCircle, BriefcaseBusiness, AtSign, Sparkles, CalendarDays, Package,
@@ -19,6 +19,7 @@ type Subscription = {
   reference: string | null;
 };
 type DevDashboard = {
+  workspaceId: string;
   workspaceName: string;
   subscription: Subscription;
   usage: { used: number; limit: number };
@@ -41,7 +42,7 @@ type DevBrand = {
   targetAudience: string;
 };
 type DevAccount = { platform: string; status: 'connected' | 'needs_reconnect'; followers: number };
-type AdminPayment = { id: string; client: string; plan: Plan; billingType: BillingType; amount: number; fullAmount: number; balance: number; reference: string; proofUrl: string; createdAt: string; status: string; rejectionReason?: string; paymentMethod: string; reconciliationStatus: string };
+type AdminPayment = { id: string; workspaceId: string; client: string; plan: Plan; billingType: BillingType; amount: number; fullAmount: number; balance: number; reference: string; proofUrl: string; createdAt: string; status: string; rejectionReason?: string; paymentMethod: string; reconciliationStatus: string };
 type ApiError = { error?: string };
 type SavedDevPost = DevDashboard['posts'][number] & { mediaFileId?: string | null };
 type DevWhatsAppProduct = { id: string; name: string; price: string; imageFileId: string; hidePrice: boolean; orderEnabled: boolean; imageUrl: string };
@@ -56,10 +57,21 @@ type DevWhatsAppStats = {
 
 const DEV_HEADERS = { 'x-acs-dev-session': 'dev-user-1' };
 const ADMIN_HEADERS = { 'x-acs-dev-admin': 'dev-admin-1' };
+const DEV_WORKSPACE_KEY = 'acs-dev-workspace-id';
+const DEV_WORKSPACE_NAME_KEY = 'acs-dev-workspace-name';
+const DEFAULT_DEV_WORKSPACE_ID = 'dev-workspace-1';
+
+function selectedDevWorkspaceId() {
+  if (typeof window === 'undefined') return DEFAULT_DEV_WORKSPACE_ID;
+  const adminDetail = window.location.pathname.match(/^\/admin\/businesses\/([^/]+)$/);
+  if (adminDetail?.[1] && adminDetail[1] !== 'bulk') return decodeURIComponent(adminDetail[1]);
+  return window.localStorage.getItem(DEV_WORKSPACE_KEY) || DEFAULT_DEV_WORKSPACE_ID;
+}
 
 async function devRequest<T>(url: string, init: RequestInit = {}, admin = false): Promise<T> {
   const headers = new Headers(init.headers);
   new Headers(admin ? ADMIN_HEADERS : DEV_HEADERS).forEach((value, key) => headers.set(key, value));
+  if (!headers.has('x-acs-dev-workspace')) headers.set('x-acs-dev-workspace', selectedDevWorkspaceId());
   if (init.body && !(init.body instanceof Blob) && !(init.body instanceof FormData) && !headers.has('content-type')) {
     headers.set('content-type', 'application/json');
   }
@@ -67,6 +79,46 @@ async function devRequest<T>(url: string, init: RequestInit = {}, admin = false)
   const result = response.status === 204 ? undefined : await response.json().catch(() => ({}));
   if (!response.ok) throw new Error((result as ApiError)?.error || `Request failed (${response.status}).`);
   return result as T;
+}
+
+type DevWorkspaceOption = { id: string; name: string; businessName: string };
+
+export function DevWorkspaceSwitcher() {
+  const queryClient = useQueryClient();
+  const [selected, setSelected] = useState(selectedDevWorkspaceId);
+  const workspaces = useQuery({
+    queryKey: ['dev-sandbox-workspaces'],
+    queryFn: () => devRequest<{ workspaces: DevWorkspaceOption[] }>('/api/dev-sandbox/workspaces'),
+    retry: false,
+  });
+  const options = workspaces.data?.workspaces || [];
+  const switchWorkspace = (id: string) => {
+    const next = options.find((workspace) => workspace.id === id);
+    if (!next) return;
+    window.localStorage.setItem(DEV_WORKSPACE_KEY, id);
+    window.localStorage.setItem(DEV_WORKSPACE_NAME_KEY, next.businessName || next.name);
+    setSelected(id);
+    queryClient.clear();
+    const adminDetail = window.location.pathname.match(/^\/admin\/businesses\/([^/]+)$/);
+    if (adminDetail?.[1] && adminDetail[1] !== 'bulk') {
+      window.location.assign(`/admin/businesses/${encodeURIComponent(id)}`);
+    } else {
+      window.location.reload();
+    }
+  };
+  return <label className="dev-workspace-picker">
+    <span>Business workspace</span>
+    <select
+      aria-label="Business workspace"
+      value={selected}
+      onChange={(event) => switchWorkspace(event.target.value)}
+      disabled={workspaces.isLoading || options.length < 2}
+      data-testid="select-dev-workspace"
+    >
+      {options.map((workspace) => <option key={workspace.id} value={workspace.id}>{workspace.name}</option>)}
+      {!options.some((workspace) => workspace.id === selected) && <option value={selected}>Selected workspace</option>}
+    </select>
+  </label>;
 }
 
 export function devSandboxAdminRequest<T>(url: string, init: RequestInit = {}): Promise<T> {
@@ -96,7 +148,8 @@ function DevStyles() {
     .dev-plan-price{display:block;margin-top:14px;color:var(--green-dark);font-size:16px}.dev-plan-price small{color:var(--muted);font-size:9px;font-weight:500}.dev-savings{display:block;margin-top:5px;color:#3e7752;font-size:9px;font-weight:700}.dev-radio input{accent-color:var(--green)}
     .dev-inline-dashboard{display:grid;gap:14px;color:var(--ink)}.dev-inline-heading{display:flex;justify-content:space-between;align-items:end;gap:15px}.dev-inline-heading h1{margin:7px 0 5px;font:700 clamp(25px,4vw,36px)/1.05 var(--app-font-serif,Georgia,serif);letter-spacing:-1px}.dev-inline-heading p{margin:0;color:var(--muted);font-size:11px}.dev-inline-summary{padding:17px 19px;border:1px solid var(--line);border-radius:15px;background:var(--surface)}.dev-inline-plan,.dev-inline-platforms{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.dev-inline-plan > div:first-of-type{display:grid;gap:6px;flex:1;min-width:220px}.dev-inline-plan strong{font-size:12px}.dev-inline-logo{width:40px;height:40px;object-fit:contain;border:1px solid var(--line);border-radius:10px;background:var(--paper)}.dev-inline-logo-empty{display:grid;place-items:center;color:var(--green)}.dev-inline-platforms{justify-content:space-between;padding-top:13px;margin-top:13px;border-top:1px solid var(--line)}.dev-inline-platforms > div{display:grid;gap:5px}.dev-inline-platforms strong{font-size:11px}.dev-inline-icons{display:flex;gap:5px}.dev-inline-icons span{display:grid;place-items:center;width:25px;height:25px;border:1px solid var(--line);border-radius:8px;color:var(--green);background:var(--paper)}.dev-inline-pending{margin:12px 0 0;color:#966629;font-size:10px}.dev-inline-pending a{font-weight:700;text-decoration:underline}.dev-inline-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.dev-inline-stats article{display:grid;gap:6px;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}.dev-inline-stats span{color:var(--muted);font-size:10px}.dev-inline-stats strong{font-size:22px}.dev-inline-stats small{color:var(--muted);font-size:9px;line-height:1.4}.dev-brand-facts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.dev-brand-facts span{display:grid;gap:5px;color:var(--muted);font-size:10px;overflow-wrap:anywhere}.dev-brand-facts strong{color:var(--ink);font-size:9px;text-transform:uppercase;letter-spacing:.4px}.dev-create-form{display:grid;gap:13px;padding-top:10px}.dev-field>span,.dev-post-platforms legend{display:block;margin-bottom:6px;color:#5a6b60;font-size:10px;font-weight:700}.dev-post-upload{width:max-content;max-width:100%;position:relative}.dev-post-upload input{position:absolute;inset:0;width:100%;opacity:0;cursor:pointer}.dev-post-platforms{display:flex;flex-wrap:wrap;gap:8px 13px;margin:0;padding:12px;border:1px solid var(--line);border-radius:10px}.dev-post-platforms legend{padding:0 4px}.dev-post-platforms label{display:inline-flex;align-items:center;gap:5px;color:var(--ink);font-size:10px}.dev-post-platforms input{accent-color:var(--green)}.dev-post-platforms p{margin:0;color:var(--muted);font-size:10px}.dev-formats{margin-top:17px;padding-top:17px;border-top:1px solid var(--line)}.dev-formats h3{margin:0;font-size:12px}.dev-format-tabs{display:flex;flex-wrap:wrap;gap:6px}.dev-format-tabs button{border:1px solid var(--line);border-radius:8px;background:transparent;color:var(--muted);padding:8px 10px;font-size:9px;cursor:pointer}.dev-format-tabs button.active{background:#edf4e8;border-color:#9bb9a0;color:var(--green-dark)}.dev-format-copy{padding:14px;border:1px solid var(--line);border-radius:10px;background:var(--paper);font-size:11px;line-height:1.6;white-space:pre-wrap}.dev-list details{grid-column:1/-1;color:var(--muted);font-size:10px}.dev-list details p{padding:9px;border-radius:8px;background:var(--paper);line-height:1.5;white-space:pre-wrap}.dev-list summary{cursor:pointer}.dev-inline-dashboard .dev-panel{background:var(--surface);border-color:var(--line);color:var(--ink)}.dev-inline-dashboard .dev-account,.dev-inline-dashboard .dev-row{background:var(--surface);border-color:var(--line)}.dev-inline-dashboard .dev-status{color:#42634b}
     .dark .dev-feature{--ink:#e4ece7;--muted:#a0aca4;--line:#33443b;--paper:#101a17;--surface:#17231e;--green:#62b991;--green-dark:#9dd9b4;--amber:#dab071;--red:#e29a8e;background:radial-gradient(ellipse at 90% 0%,#21352a 0,transparent 35%),var(--paper);color:var(--ink)}.dark .dev-plan,.dark .dev-account,.dark .dev-row,.dark .dev-summary,.dark .dev-input,.dark .dev-field textarea,.dark .dev-field select{background:#17231e;color:#e4ece7;border-color:#33443b}.dark .dev-plan.selected,.dark .dev-choice[aria-pressed=true],.dark .dev-radio.active{background:#21382b}.dark .dev-input::placeholder,.dark .dev-field textarea::placeholder{color:#96a69b}.dark .dev-plan-detail,.dark .dev-post-platforms label,.dark .dev-brand-facts strong{color:#ccd8ce}.dark .dev-inline-summary,.dark .dev-inline-stats article,.dark .dev-format-copy,.dark .dev-list details p{background:#17231e;border-color:#33443b}.dark .dev-inline-dashboard .dev-panel,.dark .dark .dev-feature .dev-panel{background:#17231e;border-color:#33443b;color:#e4ece7}.dark .dev-upload,.dark .dev-upload-inline{background:#17231e;border-color:#44564b;color:#c6d4ca}
-    @keyframes dev-shimmer{to{background-position:-200% 0}}@media(max-width:720px){.dev-feature{padding:20px 15px 35px}.dev-top{margin-bottom:27px}.dev-heading{align-items:flex-start;flex-direction:column}.dev-plan-grid{grid-template-columns:1fr}.dev-plan{min-height:0}.dev-payment-grid{grid-template-columns:1fr}.dev-form-grid{grid-template-columns:1fr}.dev-field.full{grid-column:auto}.dev-row{grid-template-columns:1fr 1fr;gap:11px}.dev-row-actions{grid-column:1/-1}.dev-account-grid{grid-template-columns:1fr}.dev-actions{align-items:stretch;flex-direction:column-reverse}.dev-actions .dev-btn{width:100%}}@media(prefers-reduced-motion:reduce){.dev-feature *{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+     .dev-workspace-picker{display:grid;gap:4px;min-width:150px}.dev-workspace-picker span{color:var(--muted);font-size:9px;font-weight:700}.dev-workspace-picker select{height:34px;max-width:220px;padding:0 9px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);font:650 10px var(--app-font-sans,system-ui,sans-serif)}.dev-workspace-picker select:disabled{opacity:.7}
+     @keyframes dev-shimmer{to{background-position:-200% 0}}@media(max-width:720px){.dev-feature{padding:20px 15px 35px}.dev-top{margin-bottom:27px;flex-wrap:wrap}.dev-top .dev-workspace-picker{order:3;width:100%}.dev-top .dev-workspace-picker select{max-width:100%}.dev-heading{align-items:flex-start;flex-direction:column}.dev-plan-grid{grid-template-columns:1fr}.dev-plan{min-height:0}.dev-payment-grid{grid-template-columns:1fr}.dev-form-grid{grid-template-columns:1fr}.dev-field.full{grid-column:auto}.dev-row{grid-template-columns:1fr 1fr;gap:11px}.dev-row-actions{grid-column:1/-1}.dev-account-grid{grid-template-columns:1fr}.dev-actions{align-items:stretch;flex-direction:column-reverse}.dev-actions .dev-btn{width:100%}}@media(prefers-reduced-motion:reduce){.dev-feature *{animation-duration:.01ms!important;transition-duration:.01ms!important}}
   `}</style>;
 }
 
@@ -133,7 +186,7 @@ function DevWhatsAppStyles() {
 
 function DevFrame({ title, description, children, back }: { title: string; description: string; children: ReactNode; back?: ReactNode }) {
   return <main className="dev-feature"><DevStyles /><div className="dev-wrap">
-    <div className="dev-top"><div className="dev-brand"><span className="dev-mark"><Building2 size={18} /></span><span>Auto Content Studio</span></div><span className="dev-environment"><i /> Isolated dev sandbox</span></div>
+    <div className="dev-top"><div className="dev-brand"><span className="dev-mark"><Building2 size={18} /></span><span>Auto Content Studio</span></div><DevWorkspaceSwitcher /><span className="dev-environment"><i /> Isolated dev sandbox</span></div>
     {back}
     <header className="dev-heading"><div><span className="dev-kicker"><ShieldCheck size={13} /> Local development workspace</span><h1>{title}</h1><p>{description}</p></div></header>
     {children}
@@ -326,8 +379,9 @@ export function DevPaymentsAdminPage() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const review = useMutation({
-    mutationFn: ({ id, action }: { id: string; action: 'approve' | 'reject' }) => devRequest(`/api/dev-sandbox/admin/payments/${encodeURIComponent(id)}/review`, {
+    mutationFn: ({ id, workspaceId, action }: { id: string; workspaceId: string; action: 'approve' | 'reject' }) => devRequest(`/api/dev-sandbox/admin/payments/${encodeURIComponent(id)}/review`, {
       method: 'POST',
+      headers: { 'x-acs-dev-workspace': workspaceId },
       body: JSON.stringify({ action, ...(action === 'reject' && reasons[id]?.trim() ? { reason: reasons[id].trim() } : {}) }),
     }, true),
     onSuccess: async (_data, variables) => {
@@ -339,9 +393,9 @@ export function DevPaymentsAdminPage() {
     onError: (cause: Error) => setError(cause.message),
   });
   const refund = useMutation({
-    mutationFn: (id: string) => devRequest<{ message: string }>(
+    mutationFn: ({ id, workspaceId }: { id: string; workspaceId: string }) => devRequest<{ message: string }>(
       `/api/dev-sandbox/admin/payments/${encodeURIComponent(id)}/refund`,
-      { method: 'POST', body: JSON.stringify({}) },
+      { method: 'POST', headers: { 'x-acs-dev-workspace': workspaceId }, body: JSON.stringify({}) },
       true,
     ),
     onSuccess: async (result) => {
@@ -390,7 +444,7 @@ export function DevPaymentsAdminPage() {
         <div className="dev-row-main"><strong>{payment.client}</strong><small>{payment.plan} · {payment.billingType} · {payment.reference}</small></div>
          <div><span className={`dev-status ${payment.status}`}>{payment.status}</span><small style={{ display: 'block', color: '#77837c', fontSize: 9, marginTop: 5 }}>{paymentMethodLabel(payment.paymentMethod)} · {payment.reconciliationStatus === 'needs_review' ? 'Needs Review' : payment.reconciliationStatus === 'test_not_connected' ? 'Test not connected' : payment.reconciliationStatus}</small><small style={{ display: 'block', color: '#77837c', fontSize: 9, marginTop: 4 }}>{new Date(payment.createdAt).toLocaleDateString()}</small></div>
        <div><strong style={{ fontSize: 12 }}>{formatUGX(payment.amount)}</strong>{payment.balance > 0 && <small style={{ display: 'block', color: '#77837c', fontSize: 9 }}>Balance: {formatUGX(payment.balance)}</small>}<br />{payment.proofUrl ? <a className="dev-proof" href={payment.proofUrl} target="_blank" rel="noreferrer" data-testid={`link-proof-${payment.id}`}><FileImage size={12} /> View proof</a> : <small style={{ color: '#839087', fontSize: 9 }}>No proof attached</small>}{payment.proofUrl && <img className="dev-receipt" src={payment.proofUrl} alt={`Payment proof for ${payment.client}`} loading="lazy" />}</div>
-          {payment.status === 'pending' ? <div className="dev-row-actions"><input className="dev-input" aria-label={`Rejection reason for ${payment.client}`} placeholder="Reason if rejecting" value={reasons[payment.id] || ''} onChange={(event) => setReasons((current) => ({ ...current, [payment.id]: event.target.value }))} style={{ width: 130, padding: '8px' }} data-testid={`input-reason-${payment.id}`} /><button type="button" className="dev-btn" disabled={review.isPending} onClick={() => review.mutate({ id: payment.id, action: 'approve' })} data-testid={`button-approve-${payment.id}`}><Check size={13} /> Approve</button><button type="button" className="dev-btn danger" disabled={review.isPending} onClick={() => review.mutate({ id: payment.id, action: 'reject' })} data-testid={`button-reject-${payment.id}`}><X size={13} /> Reject</button></div> : <div className="dev-row-actions"><span className="dev-status"><CheckCircle2 size={12} /> Reviewed</span>{payment.rejectionReason && <small>{payment.rejectionReason}</small>}{payment.status === 'approved' && <button type="button" className="dev-btn danger" disabled={refund.isPending} onClick={() => { if (window.confirm('Mark this sandbox payment refunded and pause the business? No funds will be returned.')) refund.mutate(payment.id); }} data-testid={`button-refund-${payment.id}`}>Refund</button>}</div>}
+          {payment.status === 'pending' ? <div className="dev-row-actions"><input className="dev-input" aria-label={`Rejection reason for ${payment.client}`} placeholder="Reason if rejecting" value={reasons[payment.id] || ''} onChange={(event) => setReasons((current) => ({ ...current, [payment.id]: event.target.value }))} style={{ width: 130, padding: '8px' }} data-testid={`input-reason-${payment.id}`} /><button type="button" className="dev-btn" disabled={review.isPending} onClick={() => review.mutate({ id: payment.id, workspaceId: payment.workspaceId, action: 'approve' })} data-testid={`button-approve-${payment.id}`}><Check size={13} /> Approve</button><button type="button" className="dev-btn danger" disabled={review.isPending} onClick={() => review.mutate({ id: payment.id, workspaceId: payment.workspaceId, action: 'reject' })} data-testid={`button-reject-${payment.id}`}><X size={13} /> Reject</button></div> : <div className="dev-row-actions"><span className="dev-status"><CheckCircle2 size={12} /> Reviewed</span>{payment.rejectionReason && <small>{payment.rejectionReason}</small>}{payment.status === 'approved' && <button type="button" className="dev-btn danger" disabled={refund.isPending} onClick={() => { if (window.confirm('Mark this sandbox payment refunded and pause the business? No funds will be returned.')) refund.mutate({ id: payment.id, workspaceId: payment.workspaceId }); }} data-testid={`button-refund-${payment.id}`}>Refund</button>}</div>}
       </article>)}</div> : <div className="dev-empty"><Clock3 size={20} /><strong>No payments waiting</strong>New payment proofs will appear here when submitted.</div>}
       </section>
     </>}
@@ -550,8 +604,8 @@ export function DevDashboardHome() {
     <DevStyles />
     <DevWhatsAppStyles />
     <header className="dev-inline-heading">
-      <div><span className="dev-kicker"><Building2 size={13} /> Local development workspace</span><h1>My Business</h1><p>One brand, one content brain, one place to manage publishing.</p></div>
-      <Link href="/settings" className="dev-btn secondary"><Palette size={14} /> Edit Brand Profile</Link>
+      <div><span className="dev-kicker"><Building2 size={13} /> Local development workspace</span><h1>{dashboard.data?.workspaceName || 'My Business'}</h1><p>One brand, one content brain, one place to manage publishing.</p></div>
+      <div style={{ display: 'flex', alignItems: 'end', gap: 10, flexWrap: 'wrap' }}><DevWorkspaceSwitcher /><Link href="/settings" className="dev-btn secondary"><Palette size={14} /> Edit Brand Profile</Link></div>
     </header>
     {dashboard.isError && <DevError error={dashboard.error.message} retry={() => void dashboard.refetch()} />}
     <section className="dev-inline-summary">
@@ -618,12 +672,12 @@ export function DevDashboardHome() {
           <span className="dev-status">{new Date(post.scheduledAt).toLocaleString()}</span>
           <details><summary>Formats</summary>{Object.entries(post.formats || {}).map(([format, copy]) => <p key={format}><strong>{format}</strong><br />{copy}</p>)}</details>
           {product ? <div className="dev-wa-post-actions" data-testid={`whatsapp-order-links-${post.id}`}>
-            <img src={post.mediaFileId ? `/api/dev-sandbox/files/${encodeURIComponent(post.mediaFileId)}?session=dev-user-1` : product.imageUrl} alt="" loading="lazy" />
+            <img src={post.mediaFileId ? `/api/dev-sandbox/files/${encodeURIComponent(post.mediaFileId)}?session=dev-user-1&workspace=${encodeURIComponent(dashboard.data?.workspaceId || DEFAULT_DEV_WORKSPACE_ID)}` : product.imageUrl} alt="" loading="lazy" />
             <div><strong>{product.name}</strong><small>Open WhatsApp with this post’s product and image prefilled.</small></div>
             <div className="dev-wa-link-row">{trackedSources.map((source) => <a
               key={source}
               className="dev-btn dev-wa-order"
-              href={`/api/dev-sandbox/whatsapp/order/${encodeURIComponent(product.id)}?source=${source}&postId=${encodeURIComponent(post.id)}${post.mediaFileId ? `&mediaFileId=${encodeURIComponent(post.mediaFileId)}` : ''}&session=dev-user-1`}
+              href={`/api/dev-sandbox/whatsapp/order/${encodeURIComponent(product.id)}?source=${source}&postId=${encodeURIComponent(post.id)}${post.mediaFileId ? `&mediaFileId=${encodeURIComponent(post.mediaFileId)}` : ''}&session=dev-user-1&workspace=${encodeURIComponent(dashboard.data?.workspaceId || DEFAULT_DEV_WORKSPACE_ID)}`}
               target="_blank"
               rel="noopener noreferrer"
               onClick={() => window.setTimeout(() => void whatsappStats.refetch(), 900)}
@@ -644,7 +698,7 @@ export function DevDashboardHome() {
       </div>
       {whatsappProducts.data?.catalogueAvailable && <div className="dev-wa-catalogue">
         <div><strong>Catalogue mode is ready</strong><small>Five or more products have WhatsApp ordering enabled.</small></div>
-        {(['facebook', 'instagram', 'tiktok'] as const).map((source) => <a key={source} className="dev-btn secondary" href={`/api/dev-sandbox/whatsapp/catalogue?source=${source}&session=dev-user-1`} target="_blank" rel="noopener noreferrer" onClick={() => window.setTimeout(() => void whatsappStats.refetch(), 900)} data-testid={`whatsapp-catalogue-${source}`}><Package size={13} />View Catalogue · {platformNames[source]}</a>)}
+        {(['facebook', 'instagram', 'tiktok'] as const).map((source) => <a key={source} className="dev-btn secondary" href={`/api/dev-sandbox/whatsapp/catalogue?source=${source}&session=dev-user-1&workspace=${encodeURIComponent(dashboard.data?.workspaceId || DEFAULT_DEV_WORKSPACE_ID)}`} target="_blank" rel="noopener noreferrer" onClick={() => window.setTimeout(() => void whatsappStats.refetch(), 900)} data-testid={`whatsapp-catalogue-${source}`}><Package size={13} />View Catalogue · {platformNames[source]}</a>)}
       </div>}
       <div className="dev-wa-quick-replies">
         <button type="button" className="dev-btn secondary" onClick={() => void copyQuickReply('available', 'Yes available! Price is X, delivery is Y. Want to order?')} data-testid="button-copy-whatsapp-reply-available"><Copy size={13} />{copiedReply === 'available' ? 'Copied' : 'Copy reply: availability'}</button>
@@ -710,12 +764,31 @@ function DevWhatsAppProductsManager() {
     onError: (cause: Error) => setError(cause.message),
   });
   const update = useMutation({
-    mutationFn: ({ id, value }: { id: string; value: { orderEnabled?: boolean; hidePrice?: boolean } }) =>
+    mutationFn: ({ id, value }: { id: string; value: { orderEnabled?: boolean; hidePrice?: boolean; imageFileId?: string } }) =>
       devRequest(`/api/dev-sandbox/whatsapp/products/${encodeURIComponent(id)}`, {
         method: 'PATCH',
         body: JSON.stringify(value),
       }),
     onSuccess: async () => {
+      setError('');
+      await refresh();
+    },
+    onError: (cause: Error) => setError(cause.message),
+  });
+  const uploadServiceImage = useMutation({
+    mutationFn: async ({ id, file }: { id: string; file: File }) => {
+      const uploaded = await devRequest<{ fileId: string }>('/api/dev-sandbox/files', {
+        method: 'POST',
+        headers: { 'x-file-name': file.name, 'x-file-kind': 'post-media', 'content-type': file.type },
+        body: file,
+      });
+      return devRequest(`/api/dev-sandbox/whatsapp/products/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ imageFileId: uploaded.fileId }),
+      });
+    },
+    onSuccess: async () => {
+      setNotice('Service image uploaded to this local workspace.');
       setError('');
       await refresh();
     },
@@ -749,9 +822,9 @@ function DevWhatsAppProductsManager() {
     </form>
     {products.isLoading ? <DevLoading /> : products.data?.products.length ? <div className="dev-wa-product-list">
       {products.data.products.map((product) => <article className="dev-wa-product" key={product.id} data-testid={`whatsapp-product-${product.id}`}>
-        <img src={product.imageUrl} alt={`${product.name} product`} loading="lazy" />
-        <div className="dev-wa-product-copy"><strong>{product.name}</strong><small>{product.hidePrice ? 'Price hidden' : product.price || 'No listed price'}</small></div>
-        <label className="dev-wa-check"><input type="checkbox" checked={product.orderEnabled} disabled={update.isPending} onChange={(event) => update.mutate({ id: product.id, value: { orderEnabled: event.target.checked } })} data-testid={`toggle-whatsapp-product-${product.id}`} /> Enable WhatsApp Order</label>
+        {product.imageUrl ? <img src={product.imageUrl} alt={`${product.name} service`} loading="lazy" /> : <span aria-label="Image required" style={{ display: 'grid', placeItems: 'center', width: 48, height: 48, borderRadius: 10, background: '#eef4e8', color: '#286b58' }}><ImagePlus size={18} /></span>}
+        <div className="dev-wa-product-copy"><strong>{product.name}</strong><small>{product.hidePrice ? 'Price hidden' : product.price || 'No listed price'}</small>{!product.imageFileId && <label className="dev-upload-inline" style={{ marginTop: 7 }}>Add image<input type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => { const file = event.target.files?.[0]; if (file) uploadServiceImage.mutate({ id: product.id, file }); event.currentTarget.value = ''; }} /></label>}</div>
+        <label className="dev-wa-check"><input type="checkbox" checked={product.orderEnabled} disabled={update.isPending || !product.imageFileId} onChange={(event) => update.mutate({ id: product.id, value: { orderEnabled: event.target.checked } })} data-testid={`toggle-whatsapp-product-${product.id}`} /> Enable WhatsApp Order</label>
         <label className="dev-wa-check"><input type="checkbox" checked={product.hidePrice} disabled={update.isPending} onChange={(event) => update.mutate({ id: product.id, value: { hidePrice: event.target.checked } })} data-testid={`toggle-whatsapp-hide-price-${product.id}`} /> Hide Price</label>
         <button className="dev-btn danger" type="button" disabled={remove.isPending} onClick={() => { if (window.confirm(`Remove ${product.name} from the local catalogue? Click history stays saved.`)) remove.mutate(product.id); }} data-testid={`button-remove-whatsapp-product-${product.id}`}><X size={13} /> Remove</button>
       </article>)}

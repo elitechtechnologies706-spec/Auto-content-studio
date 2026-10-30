@@ -41,8 +41,8 @@ function getDatabase() {
   return new DatabaseSync(databasePath);
 }
 
-async function request(path, { method = "GET", body, admin = true } = {}) {
-  const headers = {};
+async function request(path, { method = "GET", body, admin = true, headers: extraHeaders = {} } = {}) {
+  const headers = { ...extraHeaders };
   if (admin) headers["x-acs-dev-admin"] = "dev-admin-1";
   else headers["x-acs-dev-session"] = "dev-user-1";
   if (body !== undefined) headers["content-type"] = "application/json";
@@ -79,11 +79,42 @@ test("MRR, renewal forecast, and health are calculated from local subscription a
   seedRenewalAndPostedDate(3);
   const { response, data } = await request("/dev-sandbox/admin/overview");
   assert.equal(response.status, 200);
-  assert.equal(data.summary.totalBusinesses, 1);
+  assert.equal(data.summary.totalBusinesses, 2);
   assert.equal(data.summary.mrr, 583333);
   assert.equal(data.summary.nextMonthForecast, 7000000);
-  assert.equal(data.businesses[0].health, "green");
-  assert.ok(data.businesses[0].lastPostAt);
+  const myBusiness = data.businesses.find((business) => business.id === "dev-workspace-1");
+  assert.equal(myBusiness.health, "green");
+  assert.ok(myBusiness.lastPostAt);
+});
+
+test("admin payment review stays linked to the business that submitted it", async () => {
+  const db = getDatabase();
+  db.prepare(`
+    INSERT INTO dev_payments (
+      id, workspace_id, plan, billing_type, amount, full_amount, balance,
+      reference, proof_file_id, status, payment_method, reconciliation_status, created_at
+    ) VALUES ('print-garage-review', 'dev-workspace-print-garage', 'gold', 'yearly',
+      7000000, 7000000, 0, 'MB-GOLD-PRINT-001', 'local-proof', 'pending',
+      'mtn_momo', 'needs_review', ?)
+  `).run(new Date().toISOString());
+  db.close();
+
+  const list = await request("/dev-sandbox/admin/payments");
+  const payment = list.data.payments.find((item) => item.id === "print-garage-review");
+  assert.equal(payment.workspaceId, "dev-workspace-print-garage");
+  assert.match(payment.proofUrl, /workspace=dev-workspace-print-garage/);
+  const review = await request("/dev-sandbox/admin/payments/print-garage-review/review", {
+    method: "POST",
+    headers: { "x-acs-dev-workspace": "dev-workspace-print-garage" },
+    body: { action: "approve" },
+  });
+  assert.equal(review.response.status, 200);
+  const verify = getDatabase();
+  const subscription = verify.prepare(
+    "SELECT status FROM dev_subscriptions WHERE workspace_id = 'dev-workspace-print-garage'",
+  ).get();
+  verify.close();
+  assert.equal(subscription.status, "active");
 });
 
 test("health changes to yellow and red when the latest published post ages", async () => {
@@ -92,12 +123,13 @@ test("health changes to yellow and red when the latest published post ages", asy
   db.prepare("UPDATE dev_posts SET created_at = ? WHERE id = 'admin-health-post'").run(postedAt(10));
   db.close();
   let result = await request("/dev-sandbox/admin/businesses");
-  assert.equal(result.data.businesses[0].health, "yellow");
+  const myBusiness = result.data.businesses.find((business) => business.id === "dev-workspace-1");
+  assert.equal(myBusiness.health, "yellow");
   const next = getDatabase();
   next.prepare("UPDATE dev_posts SET created_at = ? WHERE id = 'admin-health-post'").run(postedAt(16));
   next.close();
   result = await request("/dev-sandbox/admin/businesses");
-  assert.equal(result.data.businesses[0].health, "red");
+  assert.equal(result.data.businesses.find((business) => business.id === "dev-workspace-1").health, "red");
 });
 
 test("bulk pause changes the business state and blocks creation limits in the sandbox", async () => {
