@@ -528,6 +528,47 @@ function priceLineForIdea(prices: string, idea: string) {
   return /ask for quote/i.test(price) ? " Ask us for a quote." : ` Price: ${price}.`;
 }
 
+function cleanTemplatePrice(price: string) {
+  return price.split(" · ", 1)[0].trim();
+}
+
+function templateHashtags(workspaceName: string, serviceName: string) {
+  const service = serviceName.toLowerCase();
+  if (workspaceName === "Print Garage") {
+    if (service === "banner") return "#PrintGarage #BrimasMedia #PrintingKampala #KampalaPrints #BannerPrinting";
+    if (service === "t-shirt") return "#PrintGarage #BrimasMedia #PrintingKampala #KampalaPrints #TShirtPrinting";
+    if (service === "overall") return "#PrintGarage #BrimasMedia #PrintingKampala #KampalaPrints #Overall";
+    if (service === "business card") return "#PrintGarage #BrimasMedia #PrintingKampala #KampalaPrints #BusinessCard";
+    if (service === "large format") return "#PrintGarage #BrimasMedia #PrintingKampala #KampalaPrints #LargeFormat";
+    return "#PrintGarage #BrimasMedia #PrintingKampala #KampalaPrints #Branding";
+  }
+  if (service === "banner") return "#BannerPrinting #Kampala";
+  if (service === "t-shirt") return "#TShirtPrinting #CustomTee";
+  if (service === "overall") return "#Branding #Overall";
+  return `#${serviceName.replace(/[^a-z0-9]/gi, "")} #Kampala`;
+}
+
+function buildServiceTemplateFormats(
+  brand: ReturnType<typeof readBrandProfile>,
+  serviceName: string,
+  price: string,
+  hashtags: string,
+  idea: string,
+) {
+  const business = brand.businessName || "My Business";
+  const location = brand.location || "Kampala";
+  const priceText = /ask for quote/i.test(price) ? "Ask us for a quote" : price;
+  const topic = idea.trim() || `${serviceName} service`;
+  const whatsappCta = brand.whatsappNumber ? "Order on WhatsApp" : "Message us to enquire";
+  const verifiedBio = brand.bio.trim();
+  return {
+    Feed: `🔥 ${topic}\n${serviceName} — ${priceText}\n📍 ${location}${verifiedBio ? `\n${verifiedBio}` : ""}\n${whatsappCta}\n${hashtags}`,
+    Story: `✨ ${serviceName}\n${priceText}\n${business} · ${location}\n${whatsappCta}`,
+    Reel: `Service spotlight: ${serviceName}\nShow the service and display the verified price: ${priceText}.\nLocation: ${location}.\nCTA: ${whatsappCta}.\n${hashtags}`,
+    WhatsApp: `Hello! Thank you for asking about ${serviceName} at ${business}.\nPrice: ${priceText}.\nLocation: ${location}.\n${verifiedBio ? `${verifiedBio}\n` : ""}Reply here to enquire or place an order.`,
+  };
+}
+
 function whatsappSource(value: unknown): "facebook" | "instagram" | "tiktok" | "direct" {
   return value === "facebook" || value === "instagram" || value === "tiktok" ? value : "direct";
 }
@@ -847,6 +888,57 @@ router.get("/dev-sandbox/brand", async (_req, res, next) => {
   try {
     const db = await getDatabase();
     res.json({ brand: readBrandProfile(db) });
+  } catch (error) {
+    next(error);
+  }
+});
+
+function readTemplateLibrary(database: DatabaseSync) {
+  const workspaceId = activeWorkspaceId();
+  const workspace = database.prepare(
+    "SELECT name FROM dev_workspaces WHERE id = ?",
+  ).get(workspaceId) as { name: string } | undefined;
+  const brand = readBrandProfile(database);
+  return readWhatsAppProducts(database).map((product) => ({
+    id: product.id,
+    name: product.name,
+    price: cleanTemplatePrice(product.price),
+    hashtags: templateHashtags(workspace?.name || brand.businessName, product.name),
+    imageRequiredForOrder: !product.imageFileId,
+  }));
+}
+
+router.get("/dev-sandbox/templates", async (_req, res, next) => {
+  try {
+    const db = await getDatabase();
+    res.json({
+      workspaceId: activeWorkspaceId(),
+      workspaceName: (db.prepare("SELECT name FROM dev_workspaces WHERE id = ?")
+        .get(activeWorkspaceId()) as { name: string } | undefined)?.name || "My Business",
+      templates: readTemplateLibrary(db),
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post("/dev-sandbox/templates/:templateId/preview", async (req, res, next) => {
+  try {
+    const db = await getDatabase();
+    const template = readTemplateLibrary(db).find((item) => item.id === req.params.templateId);
+    if (!template) {
+      res.status(404).json({ error: "That service template was not found in this workspace." });
+      return;
+    }
+    const brand = readBrandProfile(db);
+    const formats = buildServiceTemplateFormats(
+      brand,
+      template.name,
+      template.price,
+      template.hashtags,
+      typeof req.body?.idea === "string" ? req.body.idea.slice(0, 1000) : "",
+    );
+    res.json({ template, formats });
   } catch (error) {
     next(error);
   }
@@ -2090,6 +2182,7 @@ router.post("/dev-sandbox/posts", async (req, res, next) => {
     ? [...new Set<string>((req.body.platforms as unknown[]).filter((platform): platform is string => typeof platform === "string"))]
     : [];
   const mediaFileId = typeof req.body?.mediaFileId === "string" ? req.body.mediaFileId : null;
+  const templateId = typeof req.body?.templateId === "string" ? req.body.templateId : "";
   if (!idea || idea.length > 4000) {
     res.status(400).json({ error: "Add an idea up to 4,000 characters." });
     return;
@@ -2152,6 +2245,13 @@ router.post("/dev-sandbox/posts", async (req, res, next) => {
       tone: "funny" | "professional" | "luxury";
       targetAudience: string;
     };
+    const selectedTemplate = templateId
+      ? readTemplateLibrary(db).find((template) => template.id === templateId)
+      : undefined;
+    if (templateId && !selectedTemplate) {
+      res.status(400).json({ error: "Choose a service template from this workspace." });
+      return;
+    }
     const toneLead = brand.tone === "funny"
       ? "Good news, your scroll break has a purpose: "
       : brand.tone === "luxury"
@@ -2171,6 +2271,18 @@ router.post("/dev-sandbox/posts", async (req, res, next) => {
       "X Short": `${base} ${product} · ${place}${priceLine}`.slice(0, 280),
       Story: `Frame 1: ${idea}\nFrame 2: ${product} · ${place}${priceLine}\nFrame 3: Message ${brand.businessName} today.`,
     };
+    if (selectedTemplate) {
+      Object.assign(
+        formats,
+        buildServiceTemplateFormats(
+          readBrandProfile(db),
+          selectedTemplate.name,
+          selectedTemplate.price,
+          selectedTemplate.hashtags,
+          idea,
+        ),
+      );
+    }
     const now = new Date();
     const post = {
       id: randomUUID(),

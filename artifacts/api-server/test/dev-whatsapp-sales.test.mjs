@@ -94,6 +94,55 @@ test("Print Garage is a separate seeded workspace and workspace-scoped billing s
   assert.equal(invalid.response.status, 404);
 });
 
+test("template and price library is workspace-scoped and saves the selected service formats", async () => {
+  const printHeaders = { "x-acs-dev-workspace": "dev-workspace-print-garage" };
+  const printLibrary = await request("/dev-sandbox/templates", { headers: printHeaders });
+  assert.equal(printLibrary.response.status, 200);
+  assert.equal(printLibrary.data.templates.length, 6);
+  const banner = printLibrary.data.templates.find((template) => template.name === "Banner");
+  assert.equal(banner.price, "UGX 17,700/m");
+  assert.match(banner.hashtags, /#PrintGarage/);
+  assert.match(banner.hashtags, /#PrintingKampala/);
+
+  const preview = await request(`/dev-sandbox/templates/${banner.id}/preview`, {
+    method: "POST",
+    headers: printHeaders,
+    body: { idea: "Show our banner printing service" },
+  });
+  assert.equal(preview.response.status, 200);
+  assert.match(preview.data.formats.Feed, /UGX 17,700\/m/);
+  assert.match(preview.data.formats.Story, /Print Garage \/ Brimas Media/);
+  assert.match(preview.data.formats.Reel, /#KampalaPrints/);
+  assert.doesNotMatch(JSON.stringify(preview.data.formats), /256781155288/);
+
+  const db = getDatabase();
+  db.prepare("UPDATE dev_subscriptions SET status = 'active' WHERE workspace_id = 'dev-workspace-print-garage'").run();
+  db.prepare(`
+    INSERT OR REPLACE INTO dev_platform_accounts (id, workspace_id, platform, status, followers, connected_at)
+    VALUES ('template-test-account', 'dev-workspace-print-garage', 'facebook', 'connected', 0, ?)
+  `).run(new Date().toISOString());
+  db.close();
+  const saved = await request("/dev-sandbox/posts", {
+    method: "POST",
+    headers: printHeaders,
+    body: {
+      title: "Banner print",
+      idea: "Show our banner printing service",
+      platforms: ["facebook"],
+      templateId: banner.id,
+    },
+  });
+  assert.equal(saved.response.status, 201);
+  assert.match(saved.data.post.formats.Feed, /UGX 17,700\/m/);
+  assert.match(saved.data.post.formats.WhatsApp, /Payment is required before work begins/);
+
+  const myBusiness = await request("/dev-sandbox/templates");
+  assert.equal(myBusiness.response.status, 200);
+  assert.deepEqual(myBusiness.data.templates, []);
+  const missing = await request(`/dev-sandbox/templates/${banner.id}/preview`, { method: "POST" });
+  assert.equal(missing.response.status, 404);
+});
+
 test("product order links prefill WhatsApp and track source, product, catalogue, and follow-up state locally", async () => {
   const denied = await fetch(`${baseUrl}/dev-sandbox/whatsapp/stats`);
   assert.equal(denied.status, 401);

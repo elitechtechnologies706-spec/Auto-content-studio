@@ -54,6 +54,17 @@ type DevWhatsAppStats = {
   followups: Array<{ id: string; productName: string; platform: string; postId: string | null; createdAt: string }>;
   recent: Array<{ id: string; productName: string; platform: string; postId: string | null; soldAt: string | null; createdAt: string }>;
 };
+type DevContentTemplate = {
+  id: string;
+  name: string;
+  price: string;
+  hashtags: string;
+  imageRequiredForOrder: boolean;
+};
+type DevTemplatePreview = {
+  template: DevContentTemplate;
+  formats: Record<string, string>;
+};
 
 const DEV_HEADERS = { 'x-acs-dev-session': 'dev-user-1' };
 const ADMIN_HEADERS = { 'x-acs-dev-admin': 'dev-admin-1' };
@@ -147,9 +158,10 @@ function DevStyles() {
     .dev-loading{display:grid;gap:10px}.dev-skeleton{height:54px;border-radius:10px;background:linear-gradient(100deg,#e9eee6 25%,#f3f5ef 42%,#e9eee6 60%);background-size:200% 100%;animation:dev-shimmer 1.3s infinite}.dev-empty{text-align:center;padding:30px 18px;border:1px dashed #d5dfd4;border-radius:12px;color:#728075;font-size:11px;line-height:1.6}.dev-empty svg{color:#779782;margin-bottom:9px}.dev-empty strong{display:block;color:#465c4d;font-size:12px}.dev-footer{display:flex;align-items:center;gap:8px;color:#829087;font-size:9px;margin-top:20px}.dev-footer svg{color:#648a6d}
     .dev-plan-price{display:block;margin-top:14px;color:var(--green-dark);font-size:16px}.dev-plan-price small{color:var(--muted);font-size:9px;font-weight:500}.dev-savings{display:block;margin-top:5px;color:#3e7752;font-size:9px;font-weight:700}.dev-radio input{accent-color:var(--green)}
     .dev-inline-dashboard{display:grid;gap:14px;color:var(--ink)}.dev-inline-heading{display:flex;justify-content:space-between;align-items:end;gap:15px}.dev-inline-heading h1{margin:7px 0 5px;font:700 clamp(25px,4vw,36px)/1.05 var(--app-font-serif,Georgia,serif);letter-spacing:-1px}.dev-inline-heading p{margin:0;color:var(--muted);font-size:11px}.dev-inline-summary{padding:17px 19px;border:1px solid var(--line);border-radius:15px;background:var(--surface)}.dev-inline-plan,.dev-inline-platforms{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.dev-inline-plan > div:first-of-type{display:grid;gap:6px;flex:1;min-width:220px}.dev-inline-plan strong{font-size:12px}.dev-inline-logo{width:40px;height:40px;object-fit:contain;border:1px solid var(--line);border-radius:10px;background:var(--paper)}.dev-inline-logo-empty{display:grid;place-items:center;color:var(--green)}.dev-inline-platforms{justify-content:space-between;padding-top:13px;margin-top:13px;border-top:1px solid var(--line)}.dev-inline-platforms > div{display:grid;gap:5px}.dev-inline-platforms strong{font-size:11px}.dev-inline-icons{display:flex;gap:5px}.dev-inline-icons span{display:grid;place-items:center;width:25px;height:25px;border:1px solid var(--line);border-radius:8px;color:var(--green);background:var(--paper)}.dev-inline-pending{margin:12px 0 0;color:#966629;font-size:10px}.dev-inline-pending a{font-weight:700;text-decoration:underline}.dev-inline-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.dev-inline-stats article{display:grid;gap:6px;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}.dev-inline-stats span{color:var(--muted);font-size:10px}.dev-inline-stats strong{font-size:22px}.dev-inline-stats small{color:var(--muted);font-size:9px;line-height:1.4}.dev-brand-facts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.dev-brand-facts span{display:grid;gap:5px;color:var(--muted);font-size:10px;overflow-wrap:anywhere}.dev-brand-facts strong{color:var(--ink);font-size:9px;text-transform:uppercase;letter-spacing:.4px}.dev-create-form{display:grid;gap:13px;padding-top:10px}.dev-field>span,.dev-post-platforms legend{display:block;margin-bottom:6px;color:#5a6b60;font-size:10px;font-weight:700}.dev-post-upload{width:max-content;max-width:100%;position:relative}.dev-post-upload input{position:absolute;inset:0;width:100%;opacity:0;cursor:pointer}.dev-post-platforms{display:flex;flex-wrap:wrap;gap:8px 13px;margin:0;padding:12px;border:1px solid var(--line);border-radius:10px}.dev-post-platforms legend{padding:0 4px}.dev-post-platforms label{display:inline-flex;align-items:center;gap:5px;color:var(--ink);font-size:10px}.dev-post-platforms input{accent-color:var(--green)}.dev-post-platforms p{margin:0;color:var(--muted);font-size:10px}.dev-formats{margin-top:17px;padding-top:17px;border-top:1px solid var(--line)}.dev-formats h3{margin:0;font-size:12px}.dev-format-tabs{display:flex;flex-wrap:wrap;gap:6px}.dev-format-tabs button{border:1px solid var(--line);border-radius:8px;background:transparent;color:var(--muted);padding:8px 10px;font-size:9px;cursor:pointer}.dev-format-tabs button.active{background:#edf4e8;border-color:#9bb9a0;color:var(--green-dark)}.dev-format-copy{padding:14px;border:1px solid var(--line);border-radius:10px;background:var(--paper);font-size:11px;line-height:1.6;white-space:pre-wrap}.dev-list details{grid-column:1/-1;color:var(--muted);font-size:10px}.dev-list details p{padding:9px;border-radius:8px;background:var(--paper);line-height:1.5;white-space:pre-wrap}.dev-list summary{cursor:pointer}.dev-inline-dashboard .dev-panel{background:var(--surface);border-color:var(--line);color:var(--ink)}.dev-inline-dashboard .dev-account,.dev-inline-dashboard .dev-row{background:var(--surface);border-color:var(--line)}.dev-inline-dashboard .dev-status{color:#42634b}
+    .dev-template-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}.dev-template-card{display:grid;gap:8px;min-width:0;padding:12px;border:1px solid var(--line);border-radius:11px;background:var(--paper)}.dev-template-card strong{font-size:11px}.dev-template-card small{color:var(--muted);font-size:9px;line-height:1.45;overflow-wrap:anywhere}.dev-template-preview{display:grid;gap:12px;margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}.dev-template-preview article{padding:11px;border:1px solid var(--line);border-radius:9px;background:var(--paper)}.dev-template-preview article strong{font-size:10px}.dev-template-preview article p{margin:7px 0 0;font-size:10px;line-height:1.5;white-space:pre-wrap}.dev-template-actions{display:flex;gap:8px;flex-wrap:wrap}.dev-template-idea{min-height:58px!important}
     .dark .dev-feature{--ink:#e4ece7;--muted:#a0aca4;--line:#33443b;--paper:#101a17;--surface:#17231e;--green:#62b991;--green-dark:#9dd9b4;--amber:#dab071;--red:#e29a8e;background:radial-gradient(ellipse at 90% 0%,#21352a 0,transparent 35%),var(--paper);color:var(--ink)}.dark .dev-plan,.dark .dev-account,.dark .dev-row,.dark .dev-summary,.dark .dev-input,.dark .dev-field textarea,.dark .dev-field select{background:#17231e;color:#e4ece7;border-color:#33443b}.dark .dev-plan.selected,.dark .dev-choice[aria-pressed=true],.dark .dev-radio.active{background:#21382b}.dark .dev-input::placeholder,.dark .dev-field textarea::placeholder{color:#96a69b}.dark .dev-plan-detail,.dark .dev-post-platforms label,.dark .dev-brand-facts strong{color:#ccd8ce}.dark .dev-inline-summary,.dark .dev-inline-stats article,.dark .dev-format-copy,.dark .dev-list details p{background:#17231e;border-color:#33443b}.dark .dev-inline-dashboard .dev-panel,.dark .dark .dev-feature .dev-panel{background:#17231e;border-color:#33443b;color:#e4ece7}.dark .dev-upload,.dark .dev-upload-inline{background:#17231e;border-color:#44564b;color:#c6d4ca}
      .dev-workspace-picker{display:grid;gap:4px;min-width:150px}.dev-workspace-picker span{color:var(--muted);font-size:9px;font-weight:700}.dev-workspace-picker select{height:34px;max-width:220px;padding:0 9px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);font:650 10px var(--app-font-sans,system-ui,sans-serif)}.dev-workspace-picker select:disabled{opacity:.7}
-     @keyframes dev-shimmer{to{background-position:-200% 0}}@media(max-width:720px){.dev-feature{padding:20px 15px 35px}.dev-top{margin-bottom:27px;flex-wrap:wrap}.dev-top .dev-workspace-picker{order:3;width:100%}.dev-top .dev-workspace-picker select{max-width:100%}.dev-heading{align-items:flex-start;flex-direction:column}.dev-plan-grid{grid-template-columns:1fr}.dev-plan{min-height:0}.dev-payment-grid{grid-template-columns:1fr}.dev-form-grid{grid-template-columns:1fr}.dev-field.full{grid-column:auto}.dev-row{grid-template-columns:1fr 1fr;gap:11px}.dev-row-actions{grid-column:1/-1}.dev-account-grid{grid-template-columns:1fr}.dev-actions{align-items:stretch;flex-direction:column-reverse}.dev-actions .dev-btn{width:100%}}@media(prefers-reduced-motion:reduce){.dev-feature *{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+      @keyframes dev-shimmer{to{background-position:-200% 0}}@media(max-width:720px){.dev-feature{padding:20px 15px 35px}.dev-top{margin-bottom:27px;flex-wrap:wrap}.dev-top .dev-workspace-picker{order:3;width:100%}.dev-top .dev-workspace-picker select{max-width:100%}.dev-heading{align-items:flex-start;flex-direction:column}.dev-plan-grid{grid-template-columns:1fr}.dev-plan{min-height:0}.dev-payment-grid{grid-template-columns:1fr}.dev-form-grid{grid-template-columns:1fr}.dev-field.full{grid-column:auto}.dev-row{grid-template-columns:1fr 1fr;gap:11px}.dev-row-actions{grid-column:1/-1}.dev-account-grid{grid-template-columns:1fr}.dev-actions{align-items:stretch;flex-direction:column-reverse}.dev-actions .dev-btn{width:100%}.dev-template-grid{grid-template-columns:1fr}}@media(prefers-reduced-motion:reduce){.dev-feature *{animation-duration:.01ms!important;transition-duration:.01ms!important}}
   `}</style>;
 }
 
@@ -530,15 +542,33 @@ export function DevDashboardHome() {
     retry: false,
     refetchOnWindowFocus: false,
   });
+  const templates = useQuery({
+    queryKey: ['dev-sandbox-templates', dashboard.data?.workspaceId],
+    queryFn: () => devRequest<{ workspaceId: string; workspaceName: string; templates: DevContentTemplate[] }>('/api/dev-sandbox/templates'),
+    enabled: Boolean(dashboard.data?.workspaceId),
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
   const [formOpen, setFormOpen] = useState(false);
   const [title, setTitle] = useState('');
   const [idea, setIdea] = useState('');
+  const [templateIdea, setTemplateIdea] = useState('');
+  const [selectedTemplateId, setSelectedTemplateId] = useState('');
+  const [templatePreview, setTemplatePreview] = useState<DevTemplatePreview | null>(null);
   const [selectedPlatforms, setSelectedPlatforms] = useState<string[]>([]);
   const [mediaFile, setMediaFile] = useState<File | null>(null);
   const [saveError, setSaveError] = useState('');
   const [savedPost, setSavedPost] = useState<SavedDevPost | null>(null);
   const [activeFormat, setActiveFormat] = useState('');
   const [copiedReply, setCopiedReply] = useState('');
+  const previewTemplate = useMutation({
+    mutationFn: ({ id, prompt }: { id: string; prompt: string }) =>
+      devRequest<DevTemplatePreview>(`/api/dev-sandbox/templates/${encodeURIComponent(id)}/preview`, {
+        method: 'POST',
+        body: JSON.stringify({ idea: prompt }),
+      }),
+    onSuccess: setTemplatePreview,
+  });
   const connected = dashboard.data?.platforms.accounts.filter((account) => account.status === 'connected') || [];
   const subscription = dashboard.data?.subscription;
   const enabledOrderProducts = whatsappProducts.data?.products.filter((product) => product.orderEnabled) || [];
@@ -564,7 +594,7 @@ export function DevDashboardHome() {
       }
       return devRequest<{ post: SavedDevPost; usage: { used: number; limit: number } }>('/api/dev-sandbox/posts', {
         method: 'POST',
-        body: JSON.stringify({ title, idea, platforms: selectedPlatforms, mediaFileId }),
+        body: JSON.stringify({ title, idea, platforms: selectedPlatforms, mediaFileId, templateId: selectedTemplateId || undefined }),
       });
     },
     onSuccess: async (result) => {
@@ -572,6 +602,7 @@ export function DevDashboardHome() {
       setActiveFormat(Object.keys(result.post.formats)[0] || '');
       setTitle('');
       setIdea('');
+      setSelectedTemplateId('');
       setSelectedPlatforms([]);
       setMediaFile(null);
       setSaveError('');
@@ -583,6 +614,14 @@ export function DevDashboardHome() {
   const togglePlatform = (platform: string) => setSelectedPlatforms((current) =>
     current.includes(platform) ? current.filter((value) => value !== platform) : [...current, platform],
   );
+  const useTemplateInPost = (preview: DevTemplatePreview) => {
+    setSelectedTemplateId(preview.template.id);
+    setTitle(`${preview.template.name} · ${dashboard.data?.workspaceName || 'Business'}`);
+    setIdea(templateIdea.trim() || `Promote the ${preview.template.name} service.`);
+    setSaveError('');
+    setFormOpen(true);
+    document.querySelector('.dev-inline-create')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
   const copyQuickReply = async (key: string, text: string) => {
     try {
       await navigator.clipboard.writeText(text);
@@ -638,12 +677,43 @@ export function DevDashboardHome() {
       </div>
     </section>
 
+    <section className="dev-panel" aria-labelledby="dev-template-library-title">
+      <div className="dev-panel-head"><div><span className="dev-kicker"><FileText size={13} /> PHASE 2</span><h2 id="dev-template-library-title">Template + Price Library</h2><p>Service-specific copy uses this workspace’s saved prices and location. It stays in the selected business.</p></div></div>
+      {templates.isError && <DevError error={templates.error.message} retry={() => void templates.refetch()} />}
+      {templates.isLoading ? <DevLoading /> : templates.data?.templates.length ? <>
+        <div className="dev-template-grid">
+          {templates.data.templates.map((template) => <article className="dev-template-card" key={template.id} data-testid={`template-card-${template.id}`}>
+            <strong>{template.name}</strong>
+            <small>{template.price}</small>
+            <small>{template.hashtags}</small>
+            <button type="button" className="dev-btn secondary" disabled={previewTemplate.isPending} onClick={() => { setTemplatePreview(null); previewTemplate.mutate({ id: template.id, prompt: templateIdea }); }} data-testid={`button-generate-template-${template.id}`}>Generate message formats</button>
+          </article>)}
+        </div>
+        <label className="dev-field" style={{ display: 'block', marginTop: 14 }}>
+          <span>Optional message idea</span>
+          <textarea className="dev-input dev-template-idea" value={templateIdea} onChange={(event) => setTemplateIdea(event.target.value)} maxLength={1000} placeholder="Add a factual detail or customer request to highlight" data-testid="input-template-message-idea" />
+        </label>
+        {previewTemplate.isError && <div className="dev-error" role="alert">{previewTemplate.error.message}</div>}
+        {templatePreview && <div className="dev-template-preview" data-testid="template-preview">
+          <div className="dev-panel-head"><div><h3>{templatePreview.template.name} · {templatePreview.template.price}</h3><p>Preview only. Use it in Create Post to save it to this workspace.</p></div></div>
+          {Object.entries(templatePreview.formats).map(([format, copy]) => <article key={format}>
+            <strong>{format}</strong><p>{copy}</p>
+            <button type="button" className="dev-btn secondary" onClick={() => void copyQuickReply(`template-${format}`, copy)}><Copy size={12} />{copiedReply === `template-${format}` ? 'Copied' : 'Copy'}</button>
+          </article>)}
+          <div className="dev-template-actions">
+            <button type="button" className="dev-btn" onClick={() => useTemplateInPost(templatePreview)} data-testid="button-use-template-in-post"><Sparkles size={13} />Use in Create Post</button>
+            {templatePreview.template.imageRequiredForOrder && <span className="dev-note">Upload a service photo in Business settings before enabling customer WhatsApp order links.</span>}
+          </div>
+        </div>}
+      </> : <div className="dev-empty"><FileText size={20} /><strong>No service templates yet</strong>Add products or services in Business settings to build this workspace’s price library.</div>}
+    </section>
+
     <section className="dev-panel dev-inline-create">
-      <div className="dev-panel-head"><div><h2>Create a post</h2><p>One idea produces six platform-ready formats and counts as one post.</p></div><button type="button" className="dev-btn" onClick={() => { setFormOpen((value) => !value); setSaveError(''); }}><Sparkles size={14} /> {formOpen ? 'Close form' : 'Create post'}</button></div>
+      <div className="dev-panel-head"><div><h2>Create a post</h2><p>One idea produces platform-ready formats and counts as one post.</p></div><button type="button" className="dev-btn" onClick={() => { setFormOpen((value) => !value); setSaveError(''); }}><Sparkles size={14} /> {formOpen ? 'Close form' : 'Create post'}</button></div>
       {saveError && <div className="dev-error" role="alert">{saveError}</div>}
       {formOpen && <form className="dev-create-form" onSubmit={(event) => { event.preventDefault(); setSaveError(''); savePost.mutate(); }}>
         <label className="dev-field"><span>Title</span><input className="dev-input" value={title} onChange={(event) => setTitle(event.target.value)} maxLength={120} placeholder="A short working title" /></label>
-        <label className="dev-field"><span>Idea text</span><textarea className="dev-input" value={idea} onChange={(event) => setIdea(event.target.value)} rows={4} maxLength={4000} placeholder="What should this post tell customers?" required /></label>
+        <label className="dev-field"><span>Idea text{selectedTemplateId ? ' · service template selected' : ''}</span><textarea className="dev-input" value={idea} onChange={(event) => setIdea(event.target.value)} rows={4} maxLength={4000} placeholder="What should this post tell customers?" required /></label>
         <label className="dev-upload-inline dev-post-upload"><Upload size={13} />{mediaFile ? mediaFile.name : 'Upload an image'}<input type="file" accept="image/png,image/jpeg,image/webp" onChange={(event) => setMediaFile(event.target.files?.[0] || null)} /></label>
         <fieldset className="dev-post-platforms"><legend>Choose connected platforms</legend>
           {connected.length ? connected.map((account) => <label key={account.platform}><input type="checkbox" checked={selectedPlatforms.includes(account.platform)} onChange={() => togglePlatform(account.platform)} /> <PlatformMark platform={account.platform} /> {platformNames[account.platform] || account.platform}</label>) : <p>Connect a platform below before creating a post.</p>}
