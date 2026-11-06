@@ -142,12 +142,9 @@ try {
       (run_id, check_name, result, status_code, checked_at)
     VALUES (?, ?, ?, ?, ?)
   `);
-  const transaction = database.transaction((rows) => {
-    for (const row of rows) {
-      insert.run(runId, row.check_name, row.result, row.status_code, checkedAt);
-    }
-  });
-  transaction(statusRows);
+  for (const row of statusRows) {
+    insert.run(runId, row.check_name, row.result, row.status_code, checkedAt);
+  }
 } finally {
   database.close();
 }
