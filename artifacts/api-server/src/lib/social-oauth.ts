@@ -365,7 +365,7 @@ export function startSocialOAuth(
   const credentials = providerCredentials(platform);
   if (!credentials) return null;
   const state = randomBytes(32).toString("base64url");
-  const verifier = platform === "x" ? randomBytes(48).toString("base64url") : undefined;
+  const verifier = platform === "x" || platform === "twitter" ? randomBytes(48).toString("base64url") : undefined;
   const flow: OAuthFlow = {
     state,
     platform,

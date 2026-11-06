@@ -106,7 +106,8 @@ function isPostPublishingPlatform(platform: SocialConnectionPlatform): platform 
 }
 
 function PlatformIcon({ platform, size = 14 }: { platform: string; size?: number }) {
-  const option = CONNECTION_PLATFORM_OPTIONS.find((item) => item.id === platform);
+  const canonicalPlatform = platform === 'twitter' ? 'x' : platform;
+  const option = CONNECTION_PLATFORM_OPTIONS.find((item) => item.id === canonicalPlatform);
   if (!option) return null;
   return <option.Icon aria-label={option.label} size={size} />;
 }
@@ -155,7 +156,8 @@ function AccountPicker({
   onToggle: (id: string) => void;
 }) {
   const visibleAccounts = accounts.filter((account) =>
-    !platforms || (isPostPublishingPlatform(account.platform) && platforms.includes(account.platform)),
+    !platforms || (isPostPublishingPlatform(account.platform) && platforms.includes(account.platform)) ||
+      (platforms.includes('x') && account.platform === 'twitter'),
   );
   if (!visibleAccounts.length) {
     return <p className="setting-help" style={{ margin: 0 }}>No social accounts are connected{platforms?.length ? ' for the selected platforms' : ''}. Connect an account in Settings.</p>;
@@ -163,7 +165,8 @@ function AccountPicker({
   return <div style={{ display: 'grid', gap: 7 }}>
     {visibleAccounts.map((account) => {
       const canPublish = accountCanPublish(account);
-      const platform = PLATFORM_OPTIONS.find((item) => item.id === account.platform);
+      const publishingPlatform = account.platform === 'twitter' ? 'x' : account.platform;
+      const platform = PLATFORM_OPTIONS.find((item) => item.id === publishingPlatform);
       return <label key={account.id} style={{ display: 'flex', alignItems: 'center', gap: 8, border: '1px solid #34323a', borderRadius: 9, padding: '8px 10px', background: '#1E1E24', color: '#e8e6eb', cursor: 'pointer', fontSize: 11 }}>
         <input type="checkbox" checked={selected.includes(account.id)} disabled={!canPublish && !selected.includes(account.id)} onChange={() => onToggle(account.id)} aria-label={`${platform?.label || account.platform}: ${account.accountName}`} style={{ accentColor: '#FF6B00' }} />
         <PlatformIcon platform={account.platform} size={14} />

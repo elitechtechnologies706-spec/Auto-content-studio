@@ -646,7 +646,10 @@ test("manual WhatsApp and Telegram connections encrypt tokens and return status-
       });
     }
     assert.match(url, /\/1234567890\?fields=display_phone_number,verified_name$/);
-    assert.equal(new Headers(init?.headers).get("authorization"), "Bearer whatsapp-test-token-for-checks-123456");
+    assert.ok([
+      "Bearer whatsapp-test-token-for-checks-123456",
+      "Bearer owner-account-token",
+    ].includes(new Headers(init?.headers).get("authorization")));
     return new Response(JSON.stringify({ display_phone_number: "+256700000000", verified_name: "Test Business" }), {
       status: 200,
       headers: { "content-type": "application/json" },

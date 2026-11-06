@@ -636,13 +636,14 @@ router.post("/social-accounts/:id/test", async (req, res): Promise<void> => {
   }
 
   const result = await publishToPlatform({ account, post, mediaReadUrl: null });
+  const savedPlatform = account.platform === "twitter" ? "x" : account.platform;
   await db.transaction(async (tx) => {
     await tx.insert(analyticsTable).values({
       userId: authUser.id,
       contentPieceId: post.id,
       socialAccountId: account.id,
       externalPostId: result.success ? result.externalId : null,
-      platform: account.platform,
+      platform: savedPlatform,
       status: result.success ? "PUBLISHED" : "FAILED",
       note: result.note,
       insightsStatus: result.success ? "pending" : "unavailable",
@@ -659,7 +660,7 @@ router.post("/social-accounts/:id/test", async (req, res): Promise<void> => {
     });
   });
   res.json(PublishSocialTestPostResponse.parse({
-    platform: account.platform,
+    platform: savedPlatform,
     accountName: account.accountName,
     post: toPostResponse(post),
     success: result.success,
@@ -762,7 +763,7 @@ router.get("/analytics/platform-results", async (req, res): Promise<void> => {
       const accessToken = usableAccount.accessToken?.trim();
       if (!accessToken) throw new Error("Access token unavailable.");
       const insights = await fetchPlatformInsights({
-        platform: account.platform as "facebook" | "instagram" | "tiktok" | "linkedin" | "x",
+        platform: (account.platform === "twitter" ? "x" : account.platform) as "facebook" | "instagram" | "tiktok" | "linkedin" | "x",
         externalPostId: result.externalPostId,
         accessToken,
       });

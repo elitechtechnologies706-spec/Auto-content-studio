@@ -380,7 +380,7 @@ async function publishX(post: ContentPiece, token: string, mediaReadUrl: string 
 import { removeWhatsAppContactDetails } from "./whatsapp-copy";
 
 export async function publishToPlatform(input: PublishInput): Promise<PlatformPublishResult> {
-  const platform = input.account.platform as SocialPlatform;
+  const platform = (input.account.platform === "twitter" ? "x" : input.account.platform) as SocialPlatform;
   const post = {
     ...input.post,
     caption: removeWhatsAppContactDetails(input.post.caption) ?? "",

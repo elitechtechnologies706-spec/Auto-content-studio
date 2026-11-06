@@ -7,6 +7,10 @@ import {
   type SocialPlatform,
 } from "@workspace/db";
 
+function publishingPlatform(platform: string): string {
+  return platform === "twitter" ? "x" : platform;
+}
+
 export async function validateSocialAccountIds(
   userId: string,
   accountIds: string[],
@@ -30,7 +34,7 @@ export async function validateSocialAccountIds(
   if (ownedAccounts.length !== uniqueIds.length) {
     return "Choose only social accounts connected to this business.";
   }
-  if (platforms && ownedAccounts.some((account) => !platforms.includes(account.platform as SocialPlatform))) {
+  if (platforms && ownedAccounts.some((account) => !platforms.includes(publishingPlatform(account.platform) as SocialPlatform))) {
     return "Each selected account must match a platform selected for this post.";
   }
   return null;
@@ -56,7 +60,7 @@ export function selectPublishAccounts({
 
   return accounts.filter(
     (account) =>
-      platforms.includes(account.platform as SocialPlatform) &&
+      platforms.includes(publishingPlatform(account.platform) as SocialPlatform) &&
       account.status !== "disconnected" &&
       (selectedIds === null || selectedIds.includes(account.id)),
   );

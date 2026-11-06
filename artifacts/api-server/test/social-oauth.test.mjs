@@ -4,6 +4,7 @@ import {
   isSocialProviderConfigured,
   missingSocialOAuthConfiguration,
   missingSocialOAuthCredentials,
+  socialOAuthFailureRedirect,
   socialPlatform,
   startSocialOAuth,
 } from "../src/lib/social-oauth.ts";
@@ -169,4 +170,37 @@ test("missing provider or token-encryption secrets prevent an OAuth start and li
 
 test("the legacy Twitter callback segment resolves to the X connection", () => {
   assert.equal(socialPlatform("twitter"), "twitter");
+});
+
+test("Twitter uses PKCE and the safe callback handles provider denial without echoing details", () => {
+  const previousValues = new Map(Object.keys(testCredentials).map((key) => [key, process.env[key]]));
+  Object.assign(process.env, testCredentials);
+  try {
+    let cookie;
+    const authorizationUrl = startSocialOAuth(
+      { secure: true },
+      { cookie: (_name, value) => { cookie = JSON.parse(value); } },
+      "11111111-1111-4111-8111-111111111111",
+      "twitter",
+    );
+    assert.ok(authorizationUrl);
+    const parsed = new URL(authorizationUrl);
+    assert.ok(parsed.searchParams.get("code_challenge"));
+    assert.equal(parsed.searchParams.get("code_challenge_method"), "S256");
+    assert.ok(cookie.verifier);
+
+    const denied = new URL(socialOAuthFailureRedirect("instagram", "access_denied"));
+    assert.equal(denied.pathname, "/dashboard");
+    assert.equal(denied.searchParams.get("error"), "access_denied");
+    const failed = new URL(socialOAuthFailureRedirect("instagram", "secret-token-or-provider-body"));
+    assert.equal(failed.searchParams.get("error"), "connection_failed");
+    assert.doesNotMatch(failed.toString(), /secret-token|provider-body/);
+    assert.equal(startSocialOAuth({ secure: true }, { cookie: () => {} }, "owner", "whatsapp"), null);
+    assert.match(missingSocialOAuthCredentials("whatsapp")[0], /entered manually/);
+  } finally {
+    for (const [key, value] of previousValues) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
 });

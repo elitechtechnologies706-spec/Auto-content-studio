@@ -7,6 +7,7 @@
 - [Sales-led captions](sales-led-captions.md) — every caption should encourage a purchase or inquiry using verified business and media facts, never invented offers or prices.
 - [Client-scoped product facts](product-facts-scope.md) — keep saved product prices and descriptions isolated to the business they belong to.
 - [Admin workspace scope](admin-workspace-scope.md) — verify admin access server-side, keep credentials hidden, and preserve client-specific entitlements when switching workspaces.
+- [Social connection boundaries](social-connection-boundaries.md) — keep WhatsApp manual, encrypt every saved token, and normalize Twitter to legacy X only at publishing boundaries.
 - [Existing UI preservation](existing-ui-preservation.md) — preserve Auto Content Studio's existing screens and visual system unless a visual change is explicitly requested.
 - [Free support AI](free-support-ai.md) — use free-tier AI; save client-scoped chats and expose the inbox only to the server allowlist.
 - [Supabase database URLs](supabase-db-connection.md) — normalize database URIs in memory and verify the project before any production migration.
