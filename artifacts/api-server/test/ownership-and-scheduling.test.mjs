@@ -109,7 +109,10 @@ const tables = {
     "id", "userId", "contentPieceId", "caption", "hashtags", "mediaUrl",
     "platform", "scheduledAt", "status", "createdAt", "updatedAt",
   ]),
-  socialAccountsTable: makeTable("social_accounts", ["id", "userId", "platform", "status", "accessToken", "metadata", "updatedAt"]),
+  socialAccountsTable: makeTable("social_accounts", [
+    "id", "userId", "platform", "status", "accessToken", "metadata", "updatedAt",
+    "accountId", "pageId", "accountName", "connectedAt", "expiresAt",
+  ]),
   optimizationLogsTable: makeTable("optimization_logs", [
     "id", "userId", "contentPieceId", "action", "rationale", "beforeValue", "afterValue", "createdAt",
   ]),
@@ -123,6 +126,7 @@ let mockEndCardMediaUrl = null;
 let endCardCalls = [];
 let structuredGenerationResult = { configured: false };
 let lastStructuredSystemPrompt = "";
+let mockSocialProviderResponse = null;
 
 function matches(row, condition) {
   if (!condition) return true;
@@ -287,10 +291,22 @@ class UpdateQuery {
   then(resolve, reject) { return Promise.resolve(this.execute()).then(resolve, reject); }
 }
 
+class DeleteQuery {
+  constructor(table) { this.table = table; }
+  where(condition) { this.condition = condition; return this; }
+  returning(projection) {
+    const tableRows = rows[this.table.__tableName] ?? [];
+    const removed = tableRows.filter((row) => matches(row, this.condition));
+    rows[this.table.__tableName] = tableRows.filter((row) => !matches(row, this.condition));
+    return Promise.resolve(removed.map((row) => project(row, projection)));
+  }
+}
+
 const db = {
   select: (projection) => new SelectQuery(projection),
   insert: (table) => new InsertQuery(table),
   update: (table) => new UpdateQuery(table),
+  delete: (table) => new DeleteQuery(table),
   transaction: (callback) => callback(db),
 };
 
@@ -457,6 +473,10 @@ globalThis.fetch = async (input, init) => {
       data: { public_metrics: { impression_count: 82, like_count: 9, reply_count: 2 } },
     }), { status: 200, headers: { "content-type": "application/json" } });
   }
+  if (mockSocialProviderResponse && (
+    url.startsWith("https://api.telegram.org/") ||
+    url.startsWith("https://graph.facebook.com/")
+  )) return mockSocialProviderResponse(url, init);
   return originalFetch(input, init);
 };
 
@@ -474,6 +494,7 @@ after(async () => {
 });
 beforeEach(() => {
   for (const tableRows of Object.values(rows)) tableRows.splice(0);
+  mockSocialProviderResponse = null;
   failEndCard = false;
   mockUploadedContentType = "image/jpeg";
   mockVisionDescription = null;
@@ -598,6 +619,88 @@ async function request(path, token, options = {}) {
     },
   });
 }
+
+test("social connection cards are owner-scoped and expose no stored credentials", async () => {
+  const unauthenticated = await request("/accounts");
+  assert.equal(unauthenticated.status, 401);
+
+  const response = await request("/accounts", "owner-token");
+  assert.equal(response.status, 200);
+  const accounts = await response.json();
+  assert.equal(accounts.length, 10);
+  assert.deepEqual(new Set(accounts.map((account) => account.platform)), new Set([
+    "instagram", "facebook", "twitter", "linkedin", "tiktok",
+    "youtube", "whatsapp", "threads", "pinterest", "telegram",
+  ]));
+  assert.ok(accounts.every((account) => !("accessToken" in account) && !("token" in account)));
+});
+
+test("manual WhatsApp and Telegram connections encrypt tokens and return status-only tests", async () => {
+  const previousSecret = process.env.SESSION_SECRET;
+  process.env.SESSION_SECRET = "test-social-token-encryption-secret";
+  mockSocialProviderResponse = (url, init) => {
+    if (url.startsWith("https://api.telegram.org/")) {
+      return new Response(JSON.stringify({ ok: true, result: { username: "demo_bot" } }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }
+    assert.match(url, /\/1234567890\?fields=display_phone_number,verified_name$/);
+    assert.equal(new Headers(init?.headers).get("authorization"), "Bearer whatsapp-test-token-for-checks-123456");
+    return new Response(JSON.stringify({ display_phone_number: "+256700000000", verified_name: "Test Business" }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  };
+  try {
+    const botToken = `12345:${"a".repeat(25)}`;
+    const telegram = await request("/accounts/telegram", "owner-token", {
+      method: "POST",
+      body: JSON.stringify({ botToken, chatId: "-100123456", businessName: "Owner Business" }),
+    });
+    assert.equal(telegram.status, 201);
+    const telegramResult = await telegram.json();
+    assert.deepEqual(telegramResult, { platform: "telegram", username: "@demo_bot", status: "connected" });
+    assert.doesNotMatch(JSON.stringify(telegramResult), /12345:|accessToken/i);
+
+    const telegramAccount = rows.social_accounts.find((account) => account.platform === "telegram");
+    assert.ok(telegramAccount.accessToken.startsWith("enc:v1:"));
+    assert.notEqual(telegramAccount.accessToken, botToken);
+    const telegramTest = await request("/telegram/test", "owner-token");
+    assert.deepEqual(await telegramTest.json(), { platform: "telegram", statusCode: 200, result: "PASS" });
+
+    const whatsappToken = "whatsapp-test-token-for-checks-123456";
+    const whatsapp = await request("/accounts/whatsapp", "owner-token", {
+      method: "POST",
+      body: JSON.stringify({
+        phoneNumberId: "1234567890",
+        accessToken: whatsappToken,
+        businessName: "Owner Business",
+      }),
+    });
+    assert.equal(whatsapp.status, 201);
+    const whatsappResult = await whatsapp.json();
+    assert.deepEqual(whatsappResult, { platform: "whatsapp", username: "Owner Business", status: "connected" });
+    assert.doesNotMatch(JSON.stringify(whatsappResult), /whatsapp-test-token|accessToken/i);
+
+    const whatsappAccount = rows.social_accounts.find((account) => account.platform === "whatsapp");
+    assert.ok(whatsappAccount.accessToken.startsWith("enc:v1:"));
+    assert.notEqual(whatsappAccount.accessToken, whatsappToken);
+    const whatsappTest = await request("/whatsapp/test", "owner-token");
+    assert.deepEqual(await whatsappTest.json(), { platform: "whatsapp", statusCode: 200, result: "PASS" });
+
+    const disconnected = await request(`/accounts/${telegramAccount.id}/disconnect`, "owner-token", { method: "POST" });
+    assert.equal(disconnected.status, 204);
+    assert.equal(rows.social_accounts.some((account) => account.id === telegramAccount.id), false);
+    const accountsResponse = await request("/accounts", "owner-token");
+    const listed = await accountsResponse.json();
+    assert.equal(listed.find((account) => account.platform === "telegram").status, "not_connected");
+  } finally {
+    if (previousSecret === undefined) delete process.env.SESSION_SECRET;
+    else process.env.SESSION_SECRET = previousSecret;
+    mockSocialProviderResponse = null;
+  }
+});
 
 test("profile reads are scoped to the authenticated business account", async () => {
   const response = await request("/profile", "owner-token");

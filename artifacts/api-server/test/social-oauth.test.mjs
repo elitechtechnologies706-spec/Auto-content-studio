@@ -20,11 +20,19 @@ const testCredentials = {
   GOOGLE_CLIENT_SECRET: "test-google-secret",
   TWITTER_API_KEY: "test-twitter-key",
   TWITTER_API_SECRET: "test-twitter-secret",
+  TWITTER_REDIRECT_URI: "https://autocontentstudio.site/api/auth/callback/twitter",
   LINKEDIN_CLIENT_ID: "test-linkedin-id",
   LINKEDIN_CLIENT_SECRET: "test-linkedin-secret",
+  LINKEDIN_REDIRECT_URI: "https://autocontentstudio.site/api/auth/callback/linkedin",
   META_APP_ID: "test-meta-id",
   META_APP_SECRET: "test-meta-secret",
   META_REDIRECT_URI: "https://autocontentstudio.site/api/auth/callback/instagram",
+  FACEBOOK_REDIRECT_URI: "https://autocontentstudio.site/api/auth/callback/facebook",
+  INSTAGRAM_REDIRECT_URI: "https://autocontentstudio.site/api/auth/callback/instagram",
+  TIKTOK_REDIRECT_URI: "https://autocontentstudio.site/api/auth/callback/tiktok",
+  YOUTUBE_REDIRECT_URI: "https://autocontentstudio.site/api/auth/callback/youtube",
+  THREADS_REDIRECT_URI: "https://autocontentstudio.site/api/auth/callback/threads",
+  PINTEREST_REDIRECT_URI: "https://autocontentstudio.site/api/auth/callback/pinterest",
   PINTEREST_APP_ID: "test-pinterest-id",
   PINTEREST_APP_SECRET: "test-pinterest-secret",
 };
@@ -34,6 +42,7 @@ const callbackPaths = {
   tiktok: "tiktok",
   youtube: "youtube",
   x: "twitter",
+  twitter: "twitter",
   linkedin: "linkedin",
   threads: "threads",
   pinterest: "pinterest",
@@ -44,6 +53,7 @@ const authorizationHosts = {
   tiktok: "www.tiktok.com",
   youtube: "accounts.google.com",
   x: "twitter.com",
+  twitter: "twitter.com",
   linkedin: "www.linkedin.com",
   threads: "www.threads.net",
   pinterest: "www.pinterest.com",
@@ -158,5 +168,5 @@ test("missing provider or token-encryption secrets prevent an OAuth start and li
 });
 
 test("the legacy Twitter callback segment resolves to the X connection", () => {
-  assert.equal(socialPlatform("twitter"), "x");
+  assert.equal(socialPlatform("twitter"), "twitter");
 });

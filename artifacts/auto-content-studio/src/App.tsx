@@ -68,6 +68,7 @@ const Phase2Posts = lazy(() => import('@/features/phase2/Phase2Surfaces').then((
 const Phase2Approvals = lazy(() => import('@/features/phase2/Phase2Surfaces').then((module) => ({ default: module.Phase2Approvals })));
 const Phase2Analytics = lazy(() => import('@/features/phase2/Phase2Surfaces').then((module) => ({ default: module.Phase2Analytics })));
 const Phase2Integrations = lazy(() => import('@/features/phase2/Phase2Surfaces').then((module) => ({ default: module.Phase2Integrations })));
+const SocialConnectionsPanel = lazy(() => import('@/features/phase2/Phase2Surfaces').then((module) => ({ default: module.SocialConnectionsPanel })));
 const CreatePipeline = lazy(() => import('@/features/phase2/Phase2Surfaces').then((module) => ({ default: module.CreatePipeline })));
 
 const queryClient = new QueryClient({
@@ -1097,10 +1098,13 @@ function SettingsContent() {
     {!profile.isLoading && !profile.isError && <Suspense fallback={<div className="settings-card" style={{ marginTop: 18 }} role="status">Loading product tools…</div>}>
       <ProductCatalog />
     </Suspense>}
+    {!profile.isLoading && !profile.isError && <Suspense fallback={<div className="settings-card" style={{ marginTop: 18 }} role="status">Loading social accounts…</div>}>
+      <SocialConnectionsPanel />
+    </Suspense>}
     {!profile.isLoading && !profile.isError && <section className="settings-card" style={{ marginTop: 18 }}>
-      <div className="panel-head"><div><h2>Connected social accounts <span className="social-account-total">{socialAccounts.data?.length ?? 0} connected</span></h2><p className="subcopy" style={{ margin: '6px 0 0' }}>Connect accounts to publish scheduled posts. Tokens stay on the server and are encrypted at rest.</p></div></div>
+      <div className="panel-head"><div><h2>Publishing test tools</h2><p className="subcopy" style={{ margin: '6px 0 0' }}>Social connections are managed in the cards above. Use the optional public test below only when you want to publish a real test post.</p></div></div>
       {socialMessage && <div className={isFailureMessage(socialMessage) ? 'form-error' : 'save-message'} role="status" data-testid="status-social-accounts">{socialMessage}</div>}
-      {socialAccounts.isLoading ? <div className="setting-help" role="status">Loading connected accounts…</div> : socialAccounts.isError ? <div className="error-state" role="alert"><span>{errorMessage(socialAccounts.error, 'Connected accounts could not be loaded.')}</span><button type="button" onClick={() => socialAccounts.refetch()}>Try again</button></div> : <div style={{ display: 'grid', gap: 10, marginTop: 14 }}>
+      {socialAccounts.isLoading ? <div className="setting-help" role="status">Loading connected accounts…</div> : socialAccounts.isError ? <div className="error-state" role="alert"><span>{errorMessage(socialAccounts.error, 'Connected accounts could not be loaded.')}</span><button type="button" onClick={() => socialAccounts.refetch()}>Try again</button></div> : <div aria-hidden="true" style={{ display: 'none' }}>
         {CONNECTION_PLATFORM_OPTIONS.map(({ id, label, Icon }) => {
           const accounts = (socialAccounts.data || []).filter((account) => account.platform === id);
           const needsReconnect = accounts.some((account) => account.status !== 'connected' || account.expiresSoon);

@@ -1,4 +1,4 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { Router, type IRouter } from "express";
 import {
   DeleteSocialAccountParams,
@@ -9,7 +9,6 @@ import {
   PublishSocialTestPostResponse,
   StartSocialAccountConnectionParams,
   StartSocialAccountConnectionResponse,
-  ListInstagramAccountsResponse,
 } from "@workspace/api-zod";
 import {
   activityLogsTable,
@@ -19,6 +18,7 @@ import {
   db,
   mediaAssetsTable,
   socialAccountsTable,
+  type SocialAccount,
   usersTable,
 } from "@workspace/db";
 import { getOwnedMediaFile } from "../lib/app-storage";
@@ -27,7 +27,7 @@ import { publishToPlatform } from "../lib/platform-publisher";
 import { fetchPlatformInsights, PlatformInsightsError } from "../lib/platform-insights";
 import { accountWithUsableToken } from "../lib/social-account-tokens";
 import { getSocialAccountExpiryInfo } from "../lib/social-account-expiry";
-import { decryptMetadataToken } from "../lib/social-token-crypto";
+import { decryptMetadataToken, encryptSocialToken } from "../lib/social-token-crypto";
 import {
   completeSocialOAuth,
   socialOAuthFailureRedirect,
@@ -40,105 +40,138 @@ import {
 import { requireAuthenticatedUser } from "../lib/supabase-auth";
 
 const router: IRouter = Router();
+const SOCIAL_PLATFORM_ORDER = [
+  "instagram", "facebook", "twitter", "linkedin", "tiktok",
+  "youtube", "whatsapp", "threads", "pinterest", "telegram",
+] as const;
 
-router.get("/auth/instagram", async (req, res): Promise<void> => {
-  const authUser = await requireAuthenticatedUser(req, res);
-  if (!authUser) return;
-  const authorizationUrl = startSocialOAuth(req, res, authUser.id, "instagram");
-  if (!authorizationUrl) {
-    res.status(503).json({ error: "Instagram OAuth needs its Meta app credentials and redirect URI configured." });
-    return;
-  }
-  res.redirect(302, authorizationUrl);
-});
+function displayPlatform(platform: string) {
+  return platform === "x" ? "twitter" : platform;
+}
 
-router.get("/auth/instagram/callback", async (req, res): Promise<void> => {
-  if (typeof req.query.error === "string") {
-    clearSocialOAuthFlowCookie(res);
-    res.redirect(socialOAuthFailureRedirect("instagram", "permission_denied"));
-    return;
-  }
-  try {
-    res.redirect(302, await completeSocialOAuth(req, res, "instagram"));
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "connection_failed";
-    req.log.warn({ platform: "instagram", reason: message.slice(0, 120) }, "Instagram account connection failed");
-    res.redirect(socialOAuthFailureRedirect("instagram", message));
-  }
-});
+function publicConnectionStatus(status: string, expiresAt: string | null) {
+  const expired = expiresAt !== null && Date.parse(expiresAt) <= Date.now();
+  return expired || ["expired", "reconnect_required", "needs_permissions"].includes(status)
+    ? "needs_reconnect"
+    : status === "connected" ? "connected" : status;
+}
 
-router.get("/accounts", async (req, res): Promise<void> => {
-  const authUser = await requireAuthenticatedUser(req, res);
-  if (!authUser) return;
-  const accounts = await db.select({
-    accountName: socialAccountsTable.accountName,
-    status: socialAccountsTable.status,
-    metadata: socialAccountsTable.metadata,
-  }).from(socialAccountsTable)
-    .where(and(
-      eq(socialAccountsTable.userId, authUser.id),
-      eq(socialAccountsTable.platform, "instagram"),
-    ))
-    .orderBy(desc(socialAccountsTable.connectedAt));
-  const safeAccounts = accounts.map((account) => {
-    const expiry = getSocialAccountExpiryInfo(account.metadata ?? {}).expiresAt;
-    const expired = expiry !== null && Date.parse(expiry) <= Date.now();
-    return {
-      username: account.accountName.replace(/^@/, ""),
-      status: expired && account.status === "connected" ? "expired" : account.status,
-    };
-  });
-  res.json(ListInstagramAccountsResponse.parse(safeAccounts));
-});
-
-router.get("/instagram/test", async (req, res): Promise<void> => {
-  const authUser = await requireAuthenticatedUser(req, res);
-  if (!authUser) return;
-  const [account] = await db.select().from(socialAccountsTable)
-    .where(and(
-      eq(socialAccountsTable.userId, authUser.id),
-      eq(socialAccountsTable.platform, "instagram"),
-    ))
-    .orderBy(desc(socialAccountsTable.connectedAt))
-    .limit(1);
-  if (!account) {
-    res.status(404).json({ statusCode: 404, result: "FAIL" });
-    return;
-  }
-
+async function testStoredSocialAccount(account: SocialAccount) {
+  const platform = displayPlatform(account.platform);
   let statusCode: number | null = null;
   let result: "PASS" | "FAIL" = "FAIL";
   try {
-    const usableAccount = await accountWithUsableToken(account);
-    const token = decryptMetadataToken(usableAccount.metadata ?? {}, "instagramUserToken") ||
-      usableAccount.accessToken;
+    const usable = await accountWithUsableToken(account);
+    const token = usable.accessToken;
+    if (!token) return { platform, statusCode: null, result: "FAIL" as const };
     const version = process.env.META_GRAPH_API_VERSION || "v26.0";
-    const response = await fetch(
-      `https://graph.facebook.com/${version}/me?fields=id,username`,
-      {
-        headers: { Authorization: `Bearer ${token}` },
-        signal: AbortSignal.timeout(15_000),
-      },
-    );
-    statusCode = response.status;
-    result = response.ok ? "PASS" : "FAIL";
-    if (response.body) await response.body.cancel().catch(() => {});
+    const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
+    let url = "";
+    switch (platform) {
+      case "instagram":
+        url = `https://graph.facebook.com/${version}/me?fields=id,username`;
+        if (account.metadata && typeof account.metadata.instagramUserToken === "string") {
+          const userToken = decryptMetadataToken(account.metadata, "instagramUserToken");
+          if (userToken) headers.Authorization = `Bearer ${userToken}`;
+        }
+        break;
+      case "facebook":
+        url = `https://graph.facebook.com/${version}/${encodeURIComponent(account.pageId || account.accountId || "")}?fields=id,name`;
+        break;
+      case "twitter":
+      case "x":
+        url = "https://api.x.com/2/users/me";
+        break;
+      case "linkedin":
+        url = "https://api.linkedin.com/v2/userinfo";
+        break;
+      case "tiktok":
+        url = "https://open.tiktokapis.com/v2/user/info/?fields=open_id,display_name,username";
+        break;
+      case "youtube":
+        url = "https://youtube.googleapis.com/youtube/v3/channels?part=snippet&mine=true";
+        break;
+      case "whatsapp":
+        url = `https://graph.facebook.com/${version}/${encodeURIComponent(account.accountId || "")}?fields=display_phone_number,verified_name`;
+        break;
+      case "threads":
+        url = "https://graph.threads.net/v1.0/me?fields=id,username";
+        break;
+      case "pinterest":
+        url = "https://api.pinterest.com/v5/user_account";
+        break;
+      case "telegram": {
+        const response = await fetch(`https://api.telegram.org/bot${encodeURIComponent(token)}/getMe`, {
+          signal: AbortSignal.timeout(12_000),
+        });
+        statusCode = response.status;
+        const data = await response.json().catch(() => ({})) as { ok?: unknown };
+        result = response.ok && data.ok === true ? "PASS" : "FAIL";
+        break;
+      }
+      default:
+        return { platform: displayPlatform(account.platform), statusCode: null, result: "FAIL" as const };
+    }
+    if (platform !== "telegram") {
+      if (!url) return { platform, statusCode: null, result: "FAIL" as const };
+      const response = await fetch(url, { headers, signal: AbortSignal.timeout(12_000) });
+      statusCode = response.status;
+      result = response.ok ? "PASS" : "FAIL";
+      if (response.body) await response.body.cancel().catch(() => {});
+    }
   } catch {
-    // Never return provider response bodies, tokens, or error details.
+    // Return only status and result; provider bodies and tokens stay private.
   }
-  res.json({ statusCode, result });
-});
+  return { platform: displayPlatform(account.platform), statusCode, result };
+}
+
+async function saveManualSocialAccount(input: {
+  userId: string;
+  platform: "whatsapp" | "telegram";
+  accountId: string;
+  accountName: string;
+  accessToken: string;
+  metadata?: Record<string, unknown>;
+}) {
+  const encrypted = encryptSocialToken(input.accessToken);
+  const [existing] = await db.select({ id: socialAccountsTable.id }).from(socialAccountsTable)
+    .where(and(
+      eq(socialAccountsTable.userId, input.userId),
+      eq(socialAccountsTable.platform, input.platform),
+      eq(socialAccountsTable.accountId, input.accountId),
+    ))
+    .limit(1);
+  const values = {
+    userId: input.userId,
+    platform: input.platform,
+    accountId: input.accountId,
+    pageId: null,
+    accountName: input.accountName,
+    accessToken: encrypted,
+    status: "connected",
+    metadata: { connectionMethod: "manual", ...(input.metadata ?? {}) },
+    connectedAt: new Date(),
+    updatedAt: new Date(),
+  };
+  if (existing) {
+    await db.update(socialAccountsTable).set(values).where(eq(socialAccountsTable.id, existing.id));
+  } else {
+    await db.insert(socialAccountsTable).values(values);
+  }
+}
 
 router.get("/social-accounts/providers", async (req, res): Promise<void> => {
   const authUser = await requireAuthenticatedUser(req, res);
   if (!authUser) return;
-  const platforms = ["facebook", "instagram", "tiktok", "youtube", "x", "linkedin", "threads", "pinterest"] as const;
-  const publishingPlatforms = new Set(["facebook", "instagram", "tiktok", "linkedin", "x"]);
-  res.json(platforms.map((platform) => {
+  const publishingPlatforms = new Set(["facebook", "instagram", "tiktok", "linkedin", "x", "twitter"]);
+  res.json(SOCIAL_PLATFORM_ORDER.map((entry) => {
+    const platform = socialPlatform(entry)!;
     const missingCredentials = missingSocialOAuthConfiguration(platform);
     return {
       platform,
-      configured: missingCredentials.length === 0,
+      configured: platform === "telegram"
+        ? missingCredentials.length === 0
+        : platform !== "whatsapp" && missingCredentials.length === 0,
       missingCredentials,
       publishingSupported: publishingPlatforms.has(platform),
     };
@@ -188,7 +221,13 @@ router.post("/social-accounts/:platform/connect", async (req, res): Promise<void
     res.status(400).json({ error: "Choose one of the supported social platforms." });
     return;
   }
-  const authorizationUrl = startSocialOAuth(req, res, authUser.id, platform);
+  let authorizationUrl: string | null = null;
+  try {
+    authorizationUrl = startSocialOAuth(req, res, authUser.id, platform);
+  } catch {
+    res.status(503).json({ error: "Platform OAuth setup is incomplete in Netlify environment variables." });
+    return;
+  }
   if (!authorizationUrl) {
       const missingCredentials = missingSocialOAuthConfiguration(platform);
     res.status(503).json({
@@ -212,10 +251,9 @@ router.get("/social-accounts/oauth/callback/:platform", async (req, res): Promis
   try {
     const destination = await completeSocialOAuth(req, res, platform);
     res.redirect(destination);
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "connection_failed";
-    req.log.warn({ platform, reason: message.slice(0, 120) }, "Social account connection failed");
-    res.redirect(socialOAuthFailureRedirect(platform, message));
+  } catch {
+    req.log.warn({ platform }, "Social account OAuth callback failed");
+    res.redirect(socialOAuthFailureRedirect(platform, "connection_failed"));
   }
 });
 
@@ -233,10 +271,9 @@ router.get("/auth/callback/:platform", async (req, res): Promise<void> => {
   try {
     const destination = await completeSocialOAuth(req, res, platform);
     res.redirect(destination);
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "connection_failed";
-    req.log.warn({ platform, reason: message.slice(0, 120) }, "Social account connection failed");
-    res.redirect(socialOAuthFailureRedirect(platform, message));
+  } catch {
+    req.log.warn({ platform }, "Social account OAuth callback failed");
+    res.redirect(socialOAuthFailureRedirect(platform, "connection_failed"));
   }
 });
 
@@ -255,11 +292,244 @@ router.get("/auth/callback", async (req, res): Promise<void> => {
   try {
     const destination = await completeSocialOAuth(req, res, platform);
     res.redirect(destination);
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "connection_failed";
-    req.log.warn({ platform, reason: message.slice(0, 120) }, "Social account connection failed");
-    res.redirect(socialOAuthFailureRedirect(platform, message));
+  } catch {
+    req.log.warn({ platform }, "Social account OAuth callback failed");
+    res.redirect(socialOAuthFailureRedirect(platform, "connection_failed"));
   }
+});
+
+router.get("/auth/:platform", async (req, res): Promise<void> => {
+  const authUser = await requireAuthenticatedUser(req, res);
+  if (!authUser) return;
+  const platform = socialPlatform(req.params.platform);
+  if (!platform) {
+    res.status(400).json({ error: "Choose one of the supported social platforms." });
+    return;
+  }
+  if (platform === "whatsapp" || platform === "telegram") {
+    res.status(400).json({ error: "This platform uses manual connection setup." });
+    return;
+  }
+  try {
+    const authorizationUrl = startSocialOAuth(req, res, authUser.id, platform);
+    if (!authorizationUrl) {
+      res.status(503).json({ error: "Platform OAuth setup is incomplete in Netlify environment variables." });
+      return;
+    }
+    res.redirect(302, authorizationUrl);
+  } catch {
+    res.status(503).json({ error: "Platform OAuth setup is incomplete in Netlify environment variables." });
+  }
+});
+
+router.get("/auth/:platform/callback", async (req, res): Promise<void> => {
+  const platform = socialPlatform(req.params.platform);
+  if (!platform || platform === "whatsapp" || platform === "telegram") {
+    res.status(400).send("Unsupported OAuth platform.");
+    return;
+  }
+  if (typeof req.query.error === "string") {
+    clearSocialOAuthFlowCookie(res);
+    const error = req.query.error === "access_denied" ? "access_denied" : "permission_denied";
+    res.redirect(302, socialOAuthFailureRedirect(platform, error));
+    return;
+  }
+  try {
+    res.redirect(302, await completeSocialOAuth(req, res, platform));
+  } catch {
+    req.log.warn({ platform }, "Social account OAuth callback failed");
+    res.redirect(302, socialOAuthFailureRedirect(platform, "connection_failed"));
+  }
+});
+
+router.get("/accounts", async (req, res): Promise<void> => {
+  const authUser = await requireAuthenticatedUser(req, res);
+  if (!authUser) return;
+  const accounts = await db.select().from(socialAccountsTable)
+    .where(eq(socialAccountsTable.userId, authUser.id))
+    .orderBy(desc(socialAccountsTable.connectedAt));
+  const rows: { id: string | null; platform: string; username: string | null; status: string; configured: boolean }[] = [];
+  for (const platform of SOCIAL_PLATFORM_ORDER) {
+    const matching = accounts.filter((account) => displayPlatform(account.platform) === platform);
+    const parsedPlatform = socialPlatform(platform)!;
+    const missing = missingSocialOAuthConfiguration(parsedPlatform);
+    const configured = platform === "telegram"
+      ? missing.length === 0
+      : platform !== "whatsapp" && missing.length === 0;
+    if (matching.length === 0) {
+      rows.push({
+        id: null,
+        platform,
+        username: null,
+        status: platform === "whatsapp" ? "setup_needed_manual" : configured ? "not_connected" : "setup_needed",
+        configured,
+      });
+      continue;
+    }
+    rows.push(...matching.map((account) => ({
+      id: account.id,
+      platform,
+      username: account.accountName.replace(/^@/, ""),
+      status: publicConnectionStatus(
+        account.status,
+        getSocialAccountExpiryInfo(account.metadata ?? {}).expiresAt,
+      ),
+      configured: true,
+    })));
+  }
+  res.json(rows);
+});
+
+router.post("/accounts/whatsapp", async (req, res): Promise<void> => {
+  const authUser = await requireAuthenticatedUser(req, res);
+  if (!authUser) return;
+  const body = req.body && typeof req.body === "object" ? req.body as Record<string, unknown> : {};
+  const phoneNumberId = typeof body.phoneNumberId === "string" ? body.phoneNumberId.trim() : "";
+  const accessToken = typeof body.accessToken === "string" ? body.accessToken.trim() : "";
+  const businessName = typeof body.businessName === "string" ? body.businessName.trim() : "";
+  if (!/^\d{5,30}$/.test(phoneNumberId) || accessToken.length < 20 || businessName.length < 1 || businessName.length > 120) {
+    res.status(400).json({ error: "Enter a valid Phone Number ID, WhatsApp token, and business name." });
+    return;
+  }
+  if (missingSocialOAuthConfiguration("whatsapp").some((item) => item.includes("SESSION_SECRET"))) {
+    res.status(503).json({ error: "Token encryption is not configured on the server." });
+    return;
+  }
+  try {
+    const version = process.env.META_GRAPH_API_VERSION || "v26.0";
+    const response = await fetch(
+      `https://graph.facebook.com/${version}/${encodeURIComponent(phoneNumberId)}?fields=display_phone_number,verified_name`,
+      { headers: { Authorization: `Bearer ${accessToken}` }, signal: AbortSignal.timeout(12_000) },
+    );
+    if (!response.ok) {
+      if (response.body) await response.body.cancel().catch(() => {});
+      res.status(400).json({ error: "WhatsApp could not verify this Phone Number ID and token." });
+      return;
+    }
+    const profile = await response.json().catch(() => ({})) as {
+      display_phone_number?: unknown;
+      verified_name?: unknown;
+    };
+    await saveManualSocialAccount({
+      userId: authUser.id,
+      platform: "whatsapp",
+      accountId: phoneNumberId,
+      accountName: businessName,
+      accessToken,
+      metadata: {
+        displayPhoneNumber: typeof profile.display_phone_number === "string" ? profile.display_phone_number : null,
+        verifiedName: typeof profile.verified_name === "string" ? profile.verified_name : null,
+      },
+    });
+    res.status(201).json({ platform: "whatsapp", username: businessName, status: "connected" });
+  } catch {
+    res.status(400).json({ error: "WhatsApp could not verify this Phone Number ID and token." });
+  }
+});
+
+router.post("/accounts/telegram", async (req, res): Promise<void> => {
+  const authUser = await requireAuthenticatedUser(req, res);
+  if (!authUser) return;
+  const body = req.body && typeof req.body === "object" ? req.body as Record<string, unknown> : {};
+  const botToken = typeof body.botToken === "string" ? body.botToken.trim() : "";
+  const chatId = typeof body.chatId === "string" ? body.chatId.trim() : "";
+  const businessName = typeof body.businessName === "string" ? body.businessName.trim() : "";
+  if (!/^\d{5,}:[A-Za-z0-9_-]{20,}$/.test(botToken) ||
+      !/^(?:-?\d+|@[A-Za-z0-9_]{5,32})$/.test(chatId) ||
+      businessName.length < 1 || businessName.length > 120) {
+    res.status(400).json({ error: "Enter a valid Telegram bot token, chat ID, and business name." });
+    return;
+  }
+  if (missingSocialOAuthConfiguration("telegram").some((item) => item.includes("SESSION_SECRET"))) {
+    res.status(503).json({ error: "Token encryption is not configured on the server." });
+    return;
+  }
+  try {
+    const response = await fetch(`https://api.telegram.org/bot${botToken}/getMe`, {
+      signal: AbortSignal.timeout(12_000),
+    });
+    const payload = await response.json().catch(() => ({})) as {
+      ok?: unknown;
+      result?: { username?: unknown; first_name?: unknown };
+    };
+    if (!response.ok || payload.ok !== true) {
+      res.status(400).json({ error: "Telegram could not verify this bot token." });
+      return;
+    }
+    const username = typeof payload.result?.username === "string"
+      ? `@${payload.result.username}`
+      : businessName;
+    await saveManualSocialAccount({
+      userId: authUser.id,
+      platform: "telegram",
+      accountId: chatId,
+      accountName: username,
+      accessToken: botToken,
+      metadata: { businessName },
+    });
+    res.status(201).json({ platform: "telegram", username, status: "connected" });
+  } catch {
+    res.status(400).json({ error: "Telegram could not verify this bot token." });
+  }
+});
+
+router.post("/accounts/:id/disconnect", async (req, res): Promise<void> => {
+  const authUser = await requireAuthenticatedUser(req, res);
+  if (!authUser) return;
+  const params = DeleteSocialAccountParams.safeParse(req.params);
+  if (!params.success) {
+    res.status(400).json({ error: "The social account ID is invalid." });
+    return;
+  }
+  const removed = await db.transaction(async (tx) => {
+    const [account] = await tx.delete(socialAccountsTable)
+      .where(and(
+        eq(socialAccountsTable.id, params.data.id),
+        eq(socialAccountsTable.userId, authUser.id),
+      ))
+      .returning({ id: socialAccountsTable.id });
+    if (!account) return false;
+    await tx.update(usersTable)
+      .set({
+        defaultSocialAccountIds: sql`array_remove(${usersTable.defaultSocialAccountIds}, ${account.id}::text)`,
+        updatedAt: new Date(),
+      })
+      .where(eq(usersTable.id, authUser.id));
+    return true;
+  });
+  if (!removed) {
+    res.status(404).json({ error: "Social account not found." });
+    return;
+  }
+  res.status(204).end();
+});
+
+router.get("/test-all", async (req, res): Promise<void> => {
+  const authUser = await requireAuthenticatedUser(req, res);
+  if (!authUser) return;
+  const accounts = await db.select().from(socialAccountsTable)
+    .where(eq(socialAccountsTable.userId, authUser.id));
+  const results = await Promise.all(accounts.map(testStoredSocialAccount));
+  res.json(results);
+});
+
+router.get("/:platform/test", async (req, res): Promise<void> => {
+  const authUser = await requireAuthenticatedUser(req, res);
+  if (!authUser) return;
+  const platform = socialPlatform(req.params.platform);
+  if (!platform) {
+    res.status(400).json({ error: "Unsupported social platform." });
+    return;
+  }
+  const accounts = await db.select().from(socialAccountsTable)
+    .where(eq(socialAccountsTable.userId, authUser.id))
+    .orderBy(desc(socialAccountsTable.connectedAt));
+  const account = accounts.find((item) => displayPlatform(item.platform) === displayPlatform(platform));
+  if (!account) {
+    res.status(404).json({ platform: displayPlatform(platform), statusCode: 404, result: "FAIL" });
+    return;
+  }
+  res.json(await testStoredSocialAccount(account));
 });
 
 router.delete("/social-accounts/:id", async (req, res): Promise<void> => {

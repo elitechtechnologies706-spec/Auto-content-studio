@@ -65,8 +65,6 @@ import type {
   IdeaGenerateInput,
   ImageMotionInput,
   ImageMotionResponse,
-  InstagramAccountList,
-  InstagramConnectionTest,
   LifetimeAccessUpdate,
   ListFlowPrompts200,
   ListIdeas200,
@@ -108,6 +106,9 @@ import type {
   SmartFollowupPreview,
   SmartGenerateResult,
   SocialAccountSummary,
+  SocialConnectionAccountList,
+  SocialConnectionCheckList,
+  SocialConnectionCheckResult,
   SocialConnectionPlatform,
   SocialConnectionStart,
   SocialProviderStatus,
@@ -117,6 +118,8 @@ import type {
   SupportChatInput,
   SupportChatResponse,
   SupportConversationResponse,
+  TelegramAccountInput,
+  TelegramAccountResult,
   UploadUrlRequest,
   UploadUrlResponse,
   UserProfile,
@@ -127,6 +130,8 @@ import type {
   VideoVoiceoverInput,
   ViralRewriteResult,
   ViralScore,
+  WhatsAppAccountInput,
+  WhatsAppAccountResult,
   WhatsAppApprovalResponse
 } from './api.schemas';
 
@@ -5728,20 +5733,20 @@ export function useCompleteSocialAccountOAuthCallback<TData = Awaited<ReturnType
 
 
 
-export const getStartInstagramOAuthUrl = () => {
+export const getStartSocialOAuthForPlatformUrl = (platform: SocialConnectionPlatform,) => {
 
 
 
 
-  return `/api/auth/instagram`
+  return `/api/auth/${platform}`
 }
 
 /**
- * @summary Redirect the signed-in user to Instagram OAuth
+ * @summary Redirect the signed-in user to a supported social provider
  */
-export const startInstagramOAuth = async ( options?: Parameters<typeof customFetch>[1]): Promise<unknown> => {
+export const startSocialOAuthForPlatform = async (platform: SocialConnectionPlatform, options?: Parameters<typeof customFetch>[1]): Promise<unknown> => {
 
-  return customFetch<unknown>(getStartInstagramOAuthUrl(),
+  return customFetch<unknown>(getStartSocialOAuthForPlatformUrl(platform),
   {
     ...options,
     method: 'GET'
@@ -5754,45 +5759,45 @@ export const startInstagramOAuth = async ( options?: Parameters<typeof customFet
 
 
 
-export const getStartInstagramOAuthQueryKey = () => {
+export const getStartSocialOAuthForPlatformQueryKey = (platform: SocialConnectionPlatform,) => {
     return [
-    `/api/auth/instagram`
+    `/api/auth/${platform}`
     ] as const;
     }
 
 
-export const getStartInstagramOAuthQueryOptions = <TData = Awaited<ReturnType<typeof startInstagramOAuth>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof startInstagramOAuth>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+export const getStartSocialOAuthForPlatformQueryOptions = <TData = Awaited<ReturnType<typeof startSocialOAuthForPlatform>>, TError = ErrorType<void>>(platform: SocialConnectionPlatform, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof startSocialOAuthForPlatform>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
 
-  const queryKey =  queryOptions?.queryKey ?? getStartInstagramOAuthQueryKey();
+  const queryKey =  queryOptions?.queryKey ?? getStartSocialOAuthForPlatformQueryKey(platform);
 
 
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof startInstagramOAuth>>> = ({ signal }) => startInstagramOAuth({ signal, ...requestOptions });
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof startSocialOAuthForPlatform>>> = ({ signal }) => startSocialOAuthForPlatform(platform, { signal, ...requestOptions });
 
 
 
 
 
-   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof startInstagramOAuth>>, TError, TData> & { queryKey: QueryKey }
+   return  { queryKey, queryFn, enabled: platform !== null && platform !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof startSocialOAuthForPlatform>>, TError, TData> & { queryKey: QueryKey }
 }
 
-export type StartInstagramOAuthQueryResult = NonNullable<Awaited<ReturnType<typeof startInstagramOAuth>>>
-export type StartInstagramOAuthQueryError = ErrorType<void>
+export type StartSocialOAuthForPlatformQueryResult = NonNullable<Awaited<ReturnType<typeof startSocialOAuthForPlatform>>>
+export type StartSocialOAuthForPlatformQueryError = ErrorType<void>
 
 
 /**
- * @summary Redirect the signed-in user to Instagram OAuth
+ * @summary Redirect the signed-in user to a supported social provider
  */
 
-export function useStartInstagramOAuth<TData = Awaited<ReturnType<typeof startInstagramOAuth>>, TError = ErrorType<void>>(
-  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof startInstagramOAuth>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+export function useStartSocialOAuthForPlatform<TData = Awaited<ReturnType<typeof startSocialOAuthForPlatform>>, TError = ErrorType<void>>(
+ platform: SocialConnectionPlatform, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof startSocialOAuthForPlatform>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
-  const queryOptions = getStartInstagramOAuthQueryOptions(options)
+  const queryOptions = getStartSocialOAuthForPlatformQueryOptions(platform,options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 
@@ -5805,20 +5810,20 @@ export function useStartInstagramOAuth<TData = Awaited<ReturnType<typeof startIn
 
 
 
-export const getCompleteInstagramOAuthUrl = () => {
+export const getCompleteSocialOAuthForPlatformUrl = (platform: SocialConnectionPlatform,) => {
 
 
 
 
-  return `/api/auth/instagram/callback`
+  return `/api/auth/${platform}/callback`
 }
 
 /**
- * @summary Complete the Instagram OAuth callback
+ * @summary Complete a platform OAuth callback
  */
-export const completeInstagramOAuth = async ( options?: Parameters<typeof customFetch>[1]): Promise<unknown> => {
+export const completeSocialOAuthForPlatform = async (platform: SocialConnectionPlatform, options?: Parameters<typeof customFetch>[1]): Promise<unknown> => {
 
-  return customFetch<unknown>(getCompleteInstagramOAuthUrl(),
+  return customFetch<unknown>(getCompleteSocialOAuthForPlatformUrl(platform),
   {
     ...options,
     method: 'GET'
@@ -5831,45 +5836,45 @@ export const completeInstagramOAuth = async ( options?: Parameters<typeof custom
 
 
 
-export const getCompleteInstagramOAuthQueryKey = () => {
+export const getCompleteSocialOAuthForPlatformQueryKey = (platform: SocialConnectionPlatform,) => {
     return [
-    `/api/auth/instagram/callback`
+    `/api/auth/${platform}/callback`
     ] as const;
     }
 
 
-export const getCompleteInstagramOAuthQueryOptions = <TData = Awaited<ReturnType<typeof completeInstagramOAuth>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof completeInstagramOAuth>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+export const getCompleteSocialOAuthForPlatformQueryOptions = <TData = Awaited<ReturnType<typeof completeSocialOAuthForPlatform>>, TError = ErrorType<void>>(platform: SocialConnectionPlatform, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof completeSocialOAuthForPlatform>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
 
-  const queryKey =  queryOptions?.queryKey ?? getCompleteInstagramOAuthQueryKey();
+  const queryKey =  queryOptions?.queryKey ?? getCompleteSocialOAuthForPlatformQueryKey(platform);
 
 
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof completeInstagramOAuth>>> = ({ signal }) => completeInstagramOAuth({ signal, ...requestOptions });
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof completeSocialOAuthForPlatform>>> = ({ signal }) => completeSocialOAuthForPlatform(platform, { signal, ...requestOptions });
 
 
 
 
 
-   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof completeInstagramOAuth>>, TError, TData> & { queryKey: QueryKey }
+   return  { queryKey, queryFn, enabled: platform !== null && platform !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof completeSocialOAuthForPlatform>>, TError, TData> & { queryKey: QueryKey }
 }
 
-export type CompleteInstagramOAuthQueryResult = NonNullable<Awaited<ReturnType<typeof completeInstagramOAuth>>>
-export type CompleteInstagramOAuthQueryError = ErrorType<void>
+export type CompleteSocialOAuthForPlatformQueryResult = NonNullable<Awaited<ReturnType<typeof completeSocialOAuthForPlatform>>>
+export type CompleteSocialOAuthForPlatformQueryError = ErrorType<void>
 
 
 /**
- * @summary Complete the Instagram OAuth callback
+ * @summary Complete a platform OAuth callback
  */
 
-export function useCompleteInstagramOAuth<TData = Awaited<ReturnType<typeof completeInstagramOAuth>>, TError = ErrorType<void>>(
-  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof completeInstagramOAuth>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+export function useCompleteSocialOAuthForPlatform<TData = Awaited<ReturnType<typeof completeSocialOAuthForPlatform>>, TError = ErrorType<void>>(
+ platform: SocialConnectionPlatform, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof completeSocialOAuthForPlatform>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
-  const queryOptions = getCompleteInstagramOAuthQueryOptions(options)
+  const queryOptions = getCompleteSocialOAuthForPlatformQueryOptions(platform,options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 
@@ -5882,7 +5887,7 @@ export function useCompleteInstagramOAuth<TData = Awaited<ReturnType<typeof comp
 
 
 
-export const getListInstagramAccountsUrl = () => {
+export const getListConnectedSocialAccountsUrl = () => {
 
 
 
@@ -5891,11 +5896,11 @@ export const getListInstagramAccountsUrl = () => {
 }
 
 /**
- * @summary List the current user's Instagram usernames and connection statuses
+ * @summary List all social platforms and account statuses without credentials
  */
-export const listInstagramAccounts = async ( options?: Parameters<typeof customFetch>[1]): Promise<InstagramAccountList> => {
+export const listConnectedSocialAccounts = async ( options?: Parameters<typeof customFetch>[1]): Promise<SocialConnectionAccountList> => {
 
-  return customFetch<InstagramAccountList>(getListInstagramAccountsUrl(),
+  return customFetch<SocialConnectionAccountList>(getListConnectedSocialAccountsUrl(),
   {
     ...options,
     method: 'GET'
@@ -5908,45 +5913,45 @@ export const listInstagramAccounts = async ( options?: Parameters<typeof customF
 
 
 
-export const getListInstagramAccountsQueryKey = () => {
+export const getListConnectedSocialAccountsQueryKey = () => {
     return [
     `/api/accounts`
     ] as const;
     }
 
 
-export const getListInstagramAccountsQueryOptions = <TData = Awaited<ReturnType<typeof listInstagramAccounts>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listInstagramAccounts>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+export const getListConnectedSocialAccountsQueryOptions = <TData = Awaited<ReturnType<typeof listConnectedSocialAccounts>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listConnectedSocialAccounts>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
 
-  const queryKey =  queryOptions?.queryKey ?? getListInstagramAccountsQueryKey();
+  const queryKey =  queryOptions?.queryKey ?? getListConnectedSocialAccountsQueryKey();
 
 
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof listInstagramAccounts>>> = ({ signal }) => listInstagramAccounts({ signal, ...requestOptions });
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listConnectedSocialAccounts>>> = ({ signal }) => listConnectedSocialAccounts({ signal, ...requestOptions });
 
 
 
 
 
-   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listInstagramAccounts>>, TError, TData> & { queryKey: QueryKey }
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listConnectedSocialAccounts>>, TError, TData> & { queryKey: QueryKey }
 }
 
-export type ListInstagramAccountsQueryResult = NonNullable<Awaited<ReturnType<typeof listInstagramAccounts>>>
-export type ListInstagramAccountsQueryError = ErrorType<void>
+export type ListConnectedSocialAccountsQueryResult = NonNullable<Awaited<ReturnType<typeof listConnectedSocialAccounts>>>
+export type ListConnectedSocialAccountsQueryError = ErrorType<void>
 
 
 /**
- * @summary List the current user's Instagram usernames and connection statuses
+ * @summary List all social platforms and account statuses without credentials
  */
 
-export function useListInstagramAccounts<TData = Awaited<ReturnType<typeof listInstagramAccounts>>, TError = ErrorType<void>>(
-  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listInstagramAccounts>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+export function useListConnectedSocialAccounts<TData = Awaited<ReturnType<typeof listConnectedSocialAccounts>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listConnectedSocialAccounts>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
-  const queryOptions = getListInstagramAccountsQueryOptions(options)
+  const queryOptions = getListConnectedSocialAccountsQueryOptions(options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 
@@ -5959,20 +5964,270 @@ export function useListInstagramAccounts<TData = Awaited<ReturnType<typeof listI
 
 
 
-export const getTestInstagramConnectionUrl = () => {
+export const getSaveTelegramBotConnectionUrl = () => {
 
 
 
 
-  return `/api/instagram/test`
+  return `/api/accounts/telegram`
 }
 
 /**
- * @summary Test the current user's Instagram token without returning it
+ * @summary Validate and save a Telegram bot connection
  */
-export const testInstagramConnection = async ( options?: Parameters<typeof customFetch>[1]): Promise<InstagramConnectionTest> => {
+export const saveTelegramBotConnection = async (telegramAccountInput: TelegramAccountInput, options?: Parameters<typeof customFetch>[1]): Promise<TelegramAccountResult> => {
 
-  return customFetch<InstagramConnectionTest>(getTestInstagramConnectionUrl(),
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<TelegramAccountResult>(getSaveTelegramBotConnectionUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(telegramAccountInput)
+  }
+);}
+
+
+
+
+
+export const getSaveTelegramBotConnectionMutationKey = () => ['saveTelegramBotConnection'] as const;
+
+export const getSaveTelegramBotConnectionMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveTelegramBotConnection>>, TError,SaveTelegramBotConnectionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof saveTelegramBotConnection>>, TError,SaveTelegramBotConnectionMutationVariables, TContext> => {
+
+const mutationKey = getSaveTelegramBotConnectionMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof saveTelegramBotConnection>>, SaveTelegramBotConnectionMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  saveTelegramBotConnection(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SaveTelegramBotConnectionMutationResult = NonNullable<Awaited<ReturnType<typeof saveTelegramBotConnection>>>
+    export type SaveTelegramBotConnectionMutationBody = BodyType<TelegramAccountInput>
+    export type SaveTelegramBotConnectionMutationError = ErrorType<void>
+    export type SaveTelegramBotConnectionMutationVariables = {data: BodyType<TelegramAccountInput>}
+
+    /**
+ * @summary Validate and save a Telegram bot connection
+ */
+export const useSaveTelegramBotConnection = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveTelegramBotConnection>>, TError,SaveTelegramBotConnectionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof saveTelegramBotConnection>>,
+        TError,
+        SaveTelegramBotConnectionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSaveTelegramBotConnectionMutationOptions(options));
+    }
+
+export const getSaveWhatsAppManualConnectionUrl = () => {
+
+
+
+
+  return `/api/accounts/whatsapp`
+}
+
+/**
+ * @summary Validate and save a manually configured WhatsApp Business connection
+ */
+export const saveWhatsAppManualConnection = async (whatsAppAccountInput: WhatsAppAccountInput, options?: Parameters<typeof customFetch>[1]): Promise<WhatsAppAccountResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<WhatsAppAccountResult>(getSaveWhatsAppManualConnectionUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(whatsAppAccountInput)
+  }
+);}
+
+
+
+
+
+export const getSaveWhatsAppManualConnectionMutationKey = () => ['saveWhatsAppManualConnection'] as const;
+
+export const getSaveWhatsAppManualConnectionMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveWhatsAppManualConnection>>, TError,SaveWhatsAppManualConnectionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof saveWhatsAppManualConnection>>, TError,SaveWhatsAppManualConnectionMutationVariables, TContext> => {
+
+const mutationKey = getSaveWhatsAppManualConnectionMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof saveWhatsAppManualConnection>>, SaveWhatsAppManualConnectionMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  saveWhatsAppManualConnection(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SaveWhatsAppManualConnectionMutationResult = NonNullable<Awaited<ReturnType<typeof saveWhatsAppManualConnection>>>
+    export type SaveWhatsAppManualConnectionMutationBody = BodyType<WhatsAppAccountInput>
+    export type SaveWhatsAppManualConnectionMutationError = ErrorType<void>
+    export type SaveWhatsAppManualConnectionMutationVariables = {data: BodyType<WhatsAppAccountInput>}
+
+    /**
+ * @summary Validate and save a manually configured WhatsApp Business connection
+ */
+export const useSaveWhatsAppManualConnection = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveWhatsAppManualConnection>>, TError,SaveWhatsAppManualConnectionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof saveWhatsAppManualConnection>>,
+        TError,
+        SaveWhatsAppManualConnectionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSaveWhatsAppManualConnectionMutationOptions(options));
+    }
+
+export const getDisconnectSocialAccountUrl = (id: string,) => {
+
+
+
+
+  return `/api/accounts/${id}/disconnect`
+}
+
+/**
+ * @summary Disconnect an account owned by the current user
+ */
+export const disconnectSocialAccount = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+
+  return customFetch<void>(getDisconnectSocialAccountUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getDisconnectSocialAccountMutationKey = () => ['disconnectSocialAccount'] as const;
+
+export const getDisconnectSocialAccountMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof disconnectSocialAccount>>, TError,DisconnectSocialAccountMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof disconnectSocialAccount>>, TError,DisconnectSocialAccountMutationVariables, TContext> => {
+
+const mutationKey = getDisconnectSocialAccountMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof disconnectSocialAccount>>, DisconnectSocialAccountMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  disconnectSocialAccount(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DisconnectSocialAccountMutationResult = NonNullable<Awaited<ReturnType<typeof disconnectSocialAccount>>>
+
+    export type DisconnectSocialAccountMutationError = ErrorType<void>
+    export type DisconnectSocialAccountMutationVariables = {id: string}
+
+    /**
+ * @summary Disconnect an account owned by the current user
+ */
+export const useDisconnectSocialAccount = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof disconnectSocialAccount>>, TError,DisconnectSocialAccountMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof disconnectSocialAccount>>,
+        TError,
+        DisconnectSocialAccountMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDisconnectSocialAccountMutationOptions(options));
+    }
+
+export const getTestSocialAccountConnectionUrl = (platform: SocialConnectionPlatform,) => {
+
+
+
+
+  return `/api/${platform}/test`
+}
+
+/**
+ * @summary Test a connected provider and return only HTTP status and result
+ */
+export const testSocialAccountConnection = async (platform: SocialConnectionPlatform, options?: Parameters<typeof customFetch>[1]): Promise<SocialConnectionCheckResult> => {
+
+  return customFetch<SocialConnectionCheckResult>(getTestSocialAccountConnectionUrl(platform),
   {
     ...options,
     method: 'GET'
@@ -5985,45 +6240,122 @@ export const testInstagramConnection = async ( options?: Parameters<typeof custo
 
 
 
-export const getTestInstagramConnectionQueryKey = () => {
+export const getTestSocialAccountConnectionQueryKey = (platform: SocialConnectionPlatform,) => {
     return [
-    `/api/instagram/test`
+    `/api/${platform}/test`
     ] as const;
     }
 
 
-export const getTestInstagramConnectionQueryOptions = <TData = Awaited<ReturnType<typeof testInstagramConnection>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof testInstagramConnection>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+export const getTestSocialAccountConnectionQueryOptions = <TData = Awaited<ReturnType<typeof testSocialAccountConnection>>, TError = ErrorType<void>>(platform: SocialConnectionPlatform, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof testSocialAccountConnection>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
 
-  const queryKey =  queryOptions?.queryKey ?? getTestInstagramConnectionQueryKey();
+  const queryKey =  queryOptions?.queryKey ?? getTestSocialAccountConnectionQueryKey(platform);
 
 
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof testInstagramConnection>>> = ({ signal }) => testInstagramConnection({ signal, ...requestOptions });
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof testSocialAccountConnection>>> = ({ signal }) => testSocialAccountConnection(platform, { signal, ...requestOptions });
 
 
 
 
 
-   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof testInstagramConnection>>, TError, TData> & { queryKey: QueryKey }
+   return  { queryKey, queryFn, enabled: platform !== null && platform !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof testSocialAccountConnection>>, TError, TData> & { queryKey: QueryKey }
 }
 
-export type TestInstagramConnectionQueryResult = NonNullable<Awaited<ReturnType<typeof testInstagramConnection>>>
-export type TestInstagramConnectionQueryError = ErrorType<void>
+export type TestSocialAccountConnectionQueryResult = NonNullable<Awaited<ReturnType<typeof testSocialAccountConnection>>>
+export type TestSocialAccountConnectionQueryError = ErrorType<void>
 
 
 /**
- * @summary Test the current user's Instagram token without returning it
+ * @summary Test a connected provider and return only HTTP status and result
  */
 
-export function useTestInstagramConnection<TData = Awaited<ReturnType<typeof testInstagramConnection>>, TError = ErrorType<void>>(
-  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof testInstagramConnection>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+export function useTestSocialAccountConnection<TData = Awaited<ReturnType<typeof testSocialAccountConnection>>, TError = ErrorType<void>>(
+ platform: SocialConnectionPlatform, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof testSocialAccountConnection>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
-  const queryOptions = getTestInstagramConnectionQueryOptions(options)
+  const queryOptions = getTestSocialAccountConnectionQueryOptions(platform,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getTestAllSocialAccountConnectionsUrl = () => {
+
+
+
+
+  return `/api/test-all`
+}
+
+/**
+ * @summary Test all connected social accounts without returning credentials
+ */
+export const testAllSocialAccountConnections = async ( options?: Parameters<typeof customFetch>[1]): Promise<SocialConnectionCheckList> => {
+
+  return customFetch<SocialConnectionCheckList>(getTestAllSocialAccountConnectionsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getTestAllSocialAccountConnectionsQueryKey = () => {
+    return [
+    `/api/test-all`
+    ] as const;
+    }
+
+
+export const getTestAllSocialAccountConnectionsQueryOptions = <TData = Awaited<ReturnType<typeof testAllSocialAccountConnections>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof testAllSocialAccountConnections>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getTestAllSocialAccountConnectionsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof testAllSocialAccountConnections>>> = ({ signal }) => testAllSocialAccountConnections({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof testAllSocialAccountConnections>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type TestAllSocialAccountConnectionsQueryResult = NonNullable<Awaited<ReturnType<typeof testAllSocialAccountConnections>>>
+export type TestAllSocialAccountConnectionsQueryError = ErrorType<void>
+
+
+/**
+ * @summary Test all connected social accounts without returning credentials
+ */
+
+export function useTestAllSocialAccountConnections<TData = Awaited<ReturnType<typeof testAllSocialAccountConnections>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof testAllSocialAccountConnections>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getTestAllSocialAccountConnectionsQueryOptions(options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 

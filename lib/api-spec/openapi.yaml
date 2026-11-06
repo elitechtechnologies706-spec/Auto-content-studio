@@ -1401,58 +1401,159 @@ paths:
           description: Redirect to the business profile with connection result
         "400":
           description: Unsupported platform
-  /auth/instagram:
+  /auth/{platform}:
     get:
-      operationId: startInstagramOAuth
+      operationId: startSocialOAuthForPlatform
       tags: [social]
-      summary: Redirect the signed-in user to Instagram OAuth
+      summary: Redirect the signed-in user to a supported social provider
+      parameters:
+        - name: platform
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/SocialConnectionPlatform"
       responses:
         "302":
-          description: Redirect to Meta authorization
+          description: Redirect to the provider authorization page
         "401":
           description: Authentication required
+        "400":
+          description: Unsupported provider
         "503":
-          description: Instagram OAuth is not configured
-  /auth/instagram/callback:
+          description: Provider setup is incomplete
+  /auth/{platform}/callback:
     get:
-      operationId: completeInstagramOAuth
+      operationId: completeSocialOAuthForPlatform
       tags: [social]
-      summary: Complete the Instagram OAuth callback
+      summary: Complete a platform OAuth callback
+      parameters:
+        - name: platform
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/SocialConnectionPlatform"
       responses:
         "302":
-          description: Redirect to the dashboard with connection status
+          description: Redirect to the dashboard with a safe connection result
         "400":
           description: Invalid or expired OAuth state
   /accounts:
     get:
-      operationId: listInstagramAccounts
+      operationId: listConnectedSocialAccounts
       tags: [social]
-      summary: List the current user's Instagram usernames and connection statuses
+      summary: List all social platforms and account statuses without credentials
       responses:
         "200":
-          description: Instagram account names and statuses only
+          description: Connected accounts and setup status for each platform
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/InstagramAccountList"
+                $ref: "#/components/schemas/SocialConnectionAccountList"
         "401":
           description: Authentication required
-  /instagram/test:
-    get:
-      operationId: testInstagramConnection
+  /accounts/telegram:
+    post:
+      operationId: saveTelegramBotConnection
       tags: [social]
-      summary: Test the current user's Instagram token without returning it
+      summary: Validate and save a Telegram bot connection
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TelegramAccountInput"
       responses:
-        "200":
-          description: Instagram Graph API status and pass/fail only
+        "201":
+          description: Telegram bot connected without returning its token
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/InstagramConnectionTest"
+                $ref: "#/components/schemas/TelegramAccountResult"
+        "400":
+          description: Telegram token or chat ID was rejected
+        "401":
+          description: Authentication required
+        "503":
+          description: Token encryption is not configured
+  /accounts/whatsapp:
+    post:
+      operationId: saveWhatsAppManualConnection
+      tags: [social]
+      summary: Validate and save a manually configured WhatsApp Business connection
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WhatsAppAccountInput"
+      responses:
+        "201":
+          description: WhatsApp account connected without returning its token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WhatsAppAccountResult"
+        "400":
+          description: Phone Number ID or WhatsApp token was rejected
+        "401":
+          description: Authentication required
+        "503":
+          description: Token encryption is not configured
+  /accounts/{id}/disconnect:
+    post:
+      operationId: disconnectSocialAccount
+      tags: [social]
+      summary: Disconnect an account owned by the current user
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Account disconnected and token deleted
         "401":
           description: Authentication required
         "404":
-          description: No Instagram account is connected
+          description: Account not found
+  /{platform}/test:
+    get:
+      operationId: testSocialAccountConnection
+      tags: [social]
+      summary: Test a connected provider and return only HTTP status and result
+      parameters:
+        - name: platform
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/SocialConnectionPlatform"
+      responses:
+        "200":
+          description: Provider HTTP status and PASS or FAIL only
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SocialConnectionCheckResult"
+        "401":
+          description: Authentication required
+        "404":
+          description: No account is connected for this provider
+  /test-all:
+    get:
+      operationId: testAllSocialAccountConnections
+      tags: [social]
+      summary: Test all connected social accounts without returning credentials
+      responses:
+        "200":
+          description: PASS/FAIL and HTTP status for each connected account
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SocialConnectionCheckList"
+        "401":
+          description: Authentication required
   /social-accounts/{id}:
     delete:
       operationId: deleteSocialAccount
@@ -2403,7 +2504,7 @@ components:
       enum: [instagram, facebook, tiktok, linkedin, x]
     SocialConnectionPlatform:
       type: string
-      enum: [instagram, facebook, tiktok, linkedin, x, youtube, threads, pinterest]
+      enum: [instagram, facebook, tiktok, linkedin, x, twitter, youtube, whatsapp, threads, pinterest, telegram]
     SocialProviderStatus:
       type: object
       properties:
@@ -3680,27 +3781,94 @@ components:
         lastError:
           type: ["string", "null"]
       required: [id, platform, accountName, accountId, status, connectedAt, expiresAt, refreshExpiresAt, expiresSoon, expiryDataAvailable, scopes, missingScopes, lastError]
-    InstagramAccount:
+    SocialConnectionAccount:
       type: object
       properties:
+        id:
+          type: ["string", "null"]
+          format: uuid
+        platform:
+          $ref: "#/components/schemas/SocialConnectionPlatform"
+        username:
+          type: ["string", "null"]
+        status:
+          type: string
+        configured:
+          type: boolean
+      required: [id, platform, username, status, configured]
+    SocialConnectionAccountList:
+      type: array
+      items:
+        $ref: "#/components/schemas/SocialConnectionAccount"
+    TelegramAccountInput:
+      type: object
+      properties:
+        botToken:
+          type: string
+          minLength: 20
+          maxLength: 300
+          writeOnly: true
+        chatId:
+          type: string
+          minLength: 1
+          maxLength: 120
+        businessName:
+          type: string
+          minLength: 1
+          maxLength: 120
+      required: [botToken, chatId, businessName]
+    WhatsAppAccountInput:
+      type: object
+      properties:
+        phoneNumberId:
+          type: string
+          minLength: 1
+          maxLength: 120
+        accessToken:
+          type: string
+          minLength: 20
+          maxLength: 1000
+          writeOnly: true
+        businessName:
+          type: string
+          minLength: 1
+          maxLength: 120
+      required: [phoneNumberId, accessToken, businessName]
+    TelegramAccountResult:
+      type: object
+      properties:
+        platform:
+          $ref: "#/components/schemas/SocialConnectionPlatform"
         username:
           type: string
         status:
           type: string
-      required: [username, status]
-    InstagramAccountList:
-      type: array
-      items:
-        $ref: "#/components/schemas/InstagramAccount"
-    InstagramConnectionTest:
+      required: [platform, username, status]
+    WhatsAppAccountResult:
       type: object
       properties:
+        platform:
+          $ref: "#/components/schemas/SocialConnectionPlatform"
+        username:
+          type: string
+        status:
+          type: string
+      required: [platform, username, status]
+    SocialConnectionCheckResult:
+      type: object
+      properties:
+        platform:
+          $ref: "#/components/schemas/SocialConnectionPlatform"
         statusCode:
           type: ["integer", "null"]
         result:
           type: string
           enum: [PASS, FAIL]
-      required: [statusCode, result]
+      required: [platform, statusCode, result]
+    SocialConnectionCheckList:
+      type: array
+      items:
+        $ref: "#/components/schemas/SocialConnectionCheckResult"
     SocialConnectionStart:
       type: object
       properties:

@@ -5,8 +5,10 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { SocialConnectionPlatform } from './socialConnectionPlatform';
 
-export interface InstagramAccount {
+export interface WhatsAppAccountResult {
+  platform: SocialConnectionPlatform;
   username: string;
   status: string;
 }

@@ -556,9 +556,12 @@ export const SocialConnectionPlatform = {
   tiktok: 'tiktok',
   linkedin: 'linkedin',
   x: 'x',
+  twitter: 'twitter',
   youtube: 'youtube',
+  whatsapp: 'whatsapp',
   threads: 'threads',
   pinterest: 'pinterest',
+  telegram: 'telegram',
 } as const;
 
 export interface SocialProviderStatus {
@@ -1478,26 +1481,82 @@ export interface SocialAccountSummary {
   lastError: string | null;
 }
 
-export interface InstagramAccount {
+export interface SocialConnectionAccount {
+  /** @nullable */
+  id: string | null;
+  platform: SocialConnectionPlatform;
+  /** @nullable */
+  username: string | null;
+  status: string;
+  configured: boolean;
+}
+
+export type SocialConnectionAccountList = SocialConnectionAccount[];
+
+export interface TelegramAccountInput {
+  /**
+     * @minLength 20
+     * @maxLength 300
+     */
+  botToken: string;
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  chatId: string;
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  businessName: string;
+}
+
+export interface WhatsAppAccountInput {
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  phoneNumberId: string;
+  /**
+     * @minLength 20
+     * @maxLength 1000
+     */
+  accessToken: string;
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  businessName: string;
+}
+
+export interface TelegramAccountResult {
+  platform: SocialConnectionPlatform;
   username: string;
   status: string;
 }
 
-export type InstagramAccountList = InstagramAccount[];
+export interface WhatsAppAccountResult {
+  platform: SocialConnectionPlatform;
+  username: string;
+  status: string;
+}
 
-export type InstagramConnectionTestResult = typeof InstagramConnectionTestResult[keyof typeof InstagramConnectionTestResult];
+export type SocialConnectionCheckResultResult = typeof SocialConnectionCheckResultResult[keyof typeof SocialConnectionCheckResultResult];
 
 
-export const InstagramConnectionTestResult = {
+export const SocialConnectionCheckResultResult = {
   PASS: 'PASS',
   FAIL: 'FAIL',
 } as const;
 
-export interface InstagramConnectionTest {
+export interface SocialConnectionCheckResult {
+  platform: SocialConnectionPlatform;
   /** @nullable */
   statusCode: number | null;
-  result: InstagramConnectionTestResult;
+  result: SocialConnectionCheckResultResult;
 }
+
+export type SocialConnectionCheckList = SocialConnectionCheckResult[];
 
 export interface SocialConnectionStart {
   authorizationUrl: string;

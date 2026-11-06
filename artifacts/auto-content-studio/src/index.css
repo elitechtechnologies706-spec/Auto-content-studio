@@ -665,6 +665,27 @@ a { color: inherit; text-decoration: none; }
 .p2-integration h2 { margin: 4px 0; font: 700 14px var(--app-font-serif); }
 .p2-integration p, .p2-integration small { display: block; margin: 0; color: #8b8791; font-size: 9px; line-height: 1.5; }
 .p2-integration small { margin-top: 5px; color: #e1aa78; }
+.p2-social-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+.p2-social-card { display: flex; min-width: 0; flex-direction: column; gap: 10px; padding: 13px; border: 1px solid #302e36; border-radius: 13px; background: #1e1e24; color: #f1f2f4; }
+.p2-social-card-head { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.p2-social-mark { display: grid; width: 36px; height: 36px; flex: 0 0 36px; place-items: center; border-radius: 11px; background: #29262f; color: #e8e5ec; font-size: 12px; font-weight: 800; }
+.p2-social-title { display: grid; min-width: 0; gap: 4px; }
+.p2-social-title strong { overflow: hidden; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.p2-social-status { width: fit-content; color: #aaa6b0; font-size: 9px; }
+.p2-social-status.connected { color: #5dd49b; }
+.p2-social-status.setup, .p2-social-status.reconnect { color: #f1b86a; }
+.p2-social-username { min-height: 14px; margin: 0; overflow-wrap: anywhere; color: #a9a5af; font-size: 10px; }
+.p2-social-help, .p2-social-check { color: #aaa6b0; font-size: 9px; line-height: 1.45; }
+.p2-social-check.pass { color: #5dd49b; }
+.p2-social-check.fail { color: #ff9d94; }
+.p2-social-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: auto; }
+.p2-social-actions .p2-button { min-height: 29px; padding: 6px 8px; font-size: 9px; }
+.p2-social-manual { width: 100%; }
+.p2-social-manual summary { width: fit-content; cursor: pointer; color: #67c2b4; font-size: 10px; font-weight: 700; }
+.p2-social-manual form { display: grid; gap: 8px; margin-top: 9px; }
+.p2-social-manual label { display: grid; gap: 4px; color: #aaa6b0; font-size: 9px; }
+.p2-social-manual input { width: 100%; min-width: 0; min-height: 34px; padding: 7px 9px; border: 1px solid #46424c; border-radius: 7px; background: #15151a; color: #f3f4f6; font: inherit; }
+.p2-social-message { margin: 0 0 10px; color: #67c2b4; font-size: 11px; }
 .p2-pipeline { padding: 16px 18px; margin-bottom: 21px; border: 1px solid #302e36; border-radius: 13px; background: #19191e; }
 .p2-step-count { color: #827d89; font-size: 9px; }
 .p2-pipeline ol { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; margin: 0; padding: 0; list-style: none; }
@@ -948,7 +969,7 @@ body { background: #f2f6f8; color: #1b2b42; }
 .p2-heading h1, .page-heading h1, .admin-heading h1 { color: #1d3045; }
 .p2-heading p, .page-heading p { color: #718095; }
 .p2-page { color: #24374b; }
-.p2-panel, .p2-post, .p2-kpi, .p2-calendar-toolbar, .p2-calendar, .p2-integration, .p2-pipeline, .admin-panel, .admin-throughput, .settings-card, .panel, .summary-card {
+.p2-panel, .p2-post, .p2-kpi, .p2-calendar-toolbar, .p2-calendar, .p2-integration, .p2-social-card, .p2-pipeline, .admin-panel, .admin-throughput, .settings-card, .panel, .summary-card {
   border-color: #e0e8ec; background: #fff; box-shadow: 0 2px 8px rgba(29,48,69,.025);
 }
 .p2-welcome { border-color: #d3e7e5; background: linear-gradient(108deg,#eaf5f3,#f7fbfa 72%); }
@@ -1020,6 +1041,11 @@ body { background: #f2f6f8; color: #1b2b42; }
 .p2-section-head > a { color: #147c76; }
 .p2-integration p, .p2-integration small { color: #718194; }
 .p2-integration-icon { background: #edf4f5; }
+.p2-social-card { border-color: #dce3e8; background: #fff; color: #1a202c; }
+.p2-social-mark { background: #eef2f5; color: #304052; }
+.p2-social-status { color: #64748b; }
+.p2-social-username, .p2-social-help, .p2-social-manual label { color: #64748b; }
+.p2-social-manual input { border-color: #d5dde4; background: #fff; color: #1a202c; }
 .p2-pipeline li { background: #f8fafb; }
 .p2-pipeline li strong { color: #485a6e; }
 .p2-step-count { color: #78889a; }
@@ -1096,7 +1122,11 @@ body { background: #f2f6f8; color: #1b2b42; }
 .dark .p2-kicker { color: #73d0c5; }
 .dark .p2-heading h1, .dark .page-heading h1, .dark .admin-heading h1 { color: #e4edf4; }
 .dark .p2-heading p, .dark .page-heading p, .dark .admin-heading p { color: #9aabba; }
-.dark .p2-panel, .dark .p2-post, .dark .p2-kpi, .dark .p2-calendar-toolbar, .dark .p2-calendar, .dark .p2-integration, .dark .p2-pipeline, .dark .admin-panel, .dark .admin-throughput, .dark .settings-card, .dark .panel, .dark .summary-card { border-color: #293b4f; background: #172638; box-shadow: none; }
+.dark .p2-panel, .dark .p2-post, .dark .p2-kpi, .dark .p2-calendar-toolbar, .dark .p2-calendar, .dark .p2-integration, .dark .p2-social-card, .dark .p2-pipeline, .dark .admin-panel, .dark .admin-throughput, .dark .settings-card, .dark .panel, .dark .summary-card { border-color: #293b4f; background: #172638; box-shadow: none; }
+.dark .p2-social-card { color: #e2ebf3; }
+.dark .p2-social-mark { background: #26374a; color: #e2ebf3; }
+.dark .p2-social-username, .dark .p2-social-help, .dark .p2-social-manual label { color: #a2b1c0; }
+.dark .p2-social-manual input { border-color: #38516a; background: #102033; color: #e2ebf3; }
 .dark .p2-welcome { border-color: #2d5554; background: linear-gradient(108deg,#183536,#192b3c 75%); }
 .dark .p2-welcome h2, .dark .p2-section-head h2, .dark .p2-post h3, .dark .admin-panel-head h2, .dark .settings-card h2 { color: #e2ebf3; }
 .dark .p2-welcome p, .dark .p2-plan-summary, .dark .p2-caption, .dark .p2-account-line small, .dark .p2-plan-items article small { color: #a2b1c0; }
@@ -2312,4 +2342,17 @@ html.dark .admin-support-error { border-color: #754b4a; color: #f5b7af; backgrou
   .admin-support-layout { grid-template-columns: minmax(0, 1fr); }
   .admin-support-thread-list { max-height: 230px; }
   .admin-support-transcript { min-height: 220px; }
+}
+
+@media (max-width: 1100px) {
+  .p2-social-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 720px) {
+  .p2-social-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .p2-social-card { padding: 11px; }
+  .p2-social-connections .p2-section-head { align-items: flex-start; }
+}
+@media (max-width: 440px) {
+  .p2-social-grid { grid-template-columns: minmax(0, 1fr); }
+  .p2-social-actions .p2-button { flex: 1 1 auto; justify-content: center; }
 }

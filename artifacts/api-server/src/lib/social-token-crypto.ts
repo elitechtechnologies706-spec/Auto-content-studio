@@ -32,7 +32,7 @@ export function decryptSocialToken(stored: string): { token: string; wasEncrypte
 
 export function encryptMetadataTokens(metadata: Record<string, unknown>): Record<string, unknown> {
   const result = { ...metadata };
-  for (const key of ["refreshToken", "instagramUserToken"] as const) {
+  for (const key of ["refreshToken", "instagramUserToken", "metaUserToken"] as const) {
     const value = result[key];
     if (typeof value === "string" && value && !value.startsWith("enc:v1:")) {
       result[key] = encryptSocialToken(value);

@@ -15,9 +15,20 @@ import { expiryFromDuration } from "./social-account-expiry";
 const META_VERSION = process.env.META_GRAPH_API_VERSION || "v26.0";
 const FLOW_COOKIE = "social_oauth_flow";
 const FLOW_COOKIE_PATH = "/api/auth";
-type SocialPlatform = "facebook" | "instagram" | "tiktok" | "linkedin" | "x" | "youtube" | "threads" | "pinterest";
+type SocialPlatform =
+  | "facebook"
+  | "instagram"
+  | "tiktok"
+  | "linkedin"
+  | "twitter"
+  | "x"
+  | "youtube"
+  | "whatsapp"
+  | "threads"
+  | "pinterest"
+  | "telegram";
 const REQUIRED_SCOPES: Record<SocialPlatform, string[]> = {
-  facebook: ["pages_show_list", "pages_read_engagement", "pages_manage_posts"],
+  facebook: ["pages_show_list", "pages_read_engagement", "pages_manage_posts", "pages_manage_metadata"],
   instagram: [
     "instagram_basic",
     "instagram_content_publish",
@@ -26,12 +37,15 @@ const REQUIRED_SCOPES: Record<SocialPlatform, string[]> = {
     "pages_show_list",
     "pages_read_engagement",
   ],
-  tiktok: ["user.info.basic", "video.publish", "video.upload", "video.list"],
+  tiktok: ["user.info.basic", "video.list", "video.publish"],
   linkedin: ["openid", "profile", "w_member_social", "w_organization_social"],
-  x: ["users.read", "tweet.read", "tweet.write", "media.write", "offline.access"],
-  youtube: ["openid", "email", "profile", "https://www.googleapis.com/auth/youtube.readonly", "https://www.googleapis.com/auth/youtube.upload"],
-  threads: ["threads_basic", "threads_content_publish", "threads_manage_insights"],
+  twitter: ["tweet.read", "tweet.write", "users.read", "offline.access"],
+  x: ["tweet.read", "tweet.write", "users.read", "offline.access"],
+  youtube: ["https://www.googleapis.com/auth/youtube.upload", "https://www.googleapis.com/auth/youtube.readonly"],
+  whatsapp: ["whatsapp_business_messaging", "whatsapp_business_management"],
+  threads: ["threads_basic", "threads_content_publish"],
   pinterest: ["user_accounts:read", "boards:read", "pins:read", "pins:write"],
+  telegram: [],
 };
 
 type OAuthFlow = {
@@ -87,8 +101,8 @@ function providerCredentials(platform: SocialPlatform): { clientId: string; clie
     return clientId && clientSecret ? { clientId, clientSecret } : null;
   }
   if (platform === "youtube") {
-    const clientId = process.env.GOOGLE_CLIENT_ID;
-    const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
+    const clientId = process.env.YOUTUBE_CLIENT_ID || process.env.GOOGLE_CLIENT_ID;
+    const clientSecret = process.env.YOUTUBE_CLIENT_SECRET || process.env.GOOGLE_CLIENT_SECRET;
     return clientId && clientSecret ? { clientId, clientSecret } : null;
   }
   if (platform === "threads") {
@@ -101,6 +115,12 @@ function providerCredentials(platform: SocialPlatform): { clientId: string; clie
     const clientSecret = process.env.PINTEREST_APP_SECRET || process.env.PINTEREST_CLIENT_SECRET;
     return clientId && clientSecret ? { clientId, clientSecret } : null;
   }
+  if (platform === "telegram" || platform === "whatsapp") return null;
+  if (platform === "twitter" || platform === "x") {
+    const clientId = process.env.TWITTER_CLIENT_ID || process.env.TWITTER_API_KEY || process.env.X_CLIENT_ID;
+    const clientSecret = process.env.TWITTER_CLIENT_SECRET || process.env.TWITTER_API_SECRET || process.env.X_CLIENT_SECRET;
+    return clientId && clientSecret ? { clientId, clientSecret } : null;
+  }
   const clientId = process.env.TWITTER_API_KEY || process.env.X_CLIENT_ID;
   const clientSecret = process.env.TWITTER_API_SECRET || process.env.X_CLIENT_SECRET;
   return clientId && clientSecret ? { clientId, clientSecret } : null;
@@ -111,42 +131,55 @@ export function missingSocialOAuthCredentials(platform: SocialPlatform): string[
     return [
       !process.env.FACEBOOK_APP_ID && !process.env.FACEBOOK_CLIENT_ID && !process.env.META_APP_ID ? "FACEBOOK_APP_ID (or META_APP_ID)" : null,
       !process.env.FACEBOOK_APP_SECRET && !process.env.FACEBOOK_CLIENT_SECRET && !process.env.META_APP_SECRET ? "FACEBOOK_APP_SECRET (or META_APP_SECRET)" : null,
+      !process.env.FACEBOOK_REDIRECT_URI && !process.env.META_REDIRECT_URI ? "FACEBOOK_REDIRECT_URI (or META_REDIRECT_URI)" : null,
     ].filter((key): key is string => Boolean(key));
   }
   if (platform === "instagram") {
     return [
       !process.env.INSTAGRAM_APP_ID && !process.env.INSTAGRAM_CLIENT_ID && !process.env.META_APP_ID ? "INSTAGRAM_APP_ID (or META_APP_ID)" : null,
       !process.env.INSTAGRAM_APP_SECRET && !process.env.INSTAGRAM_CLIENT_SECRET && !process.env.META_APP_SECRET ? "INSTAGRAM_APP_SECRET (or META_APP_SECRET)" : null,
-      !process.env.META_REDIRECT_URI?.trim() ? "META_REDIRECT_URI" : null,
+      !process.env.INSTAGRAM_REDIRECT_URI?.trim() && !process.env.META_REDIRECT_URI?.trim() ? "INSTAGRAM_REDIRECT_URI (or META_REDIRECT_URI)" : null,
     ].filter((key): key is string => Boolean(key));
   }
   if (platform === "tiktok") {
     return [
       !process.env.TIKTOK_CLIENT_KEY && !process.env.CLIENT_TIKTOK_KEY ? "TIKTOK_CLIENT_KEY (or CLIENT_TIKTOK_KEY)" : null,
       !process.env.TIKTOK_CLIENT_SECRET && !process.env.CLIENT_TIKTOK_SECRET ? "TIKTOK_CLIENT_SECRET" : null,
+      !process.env.TIKTOK_REDIRECT_URI?.trim() ? "TIKTOK_REDIRECT_URI" : null,
     ].filter((key): key is string => Boolean(key));
   }
   if (platform === "linkedin") {
-    return ["LINKEDIN_CLIENT_ID", "LINKEDIN_CLIENT_SECRET"].filter((key) => !process.env[key]);
+    return ["LINKEDIN_CLIENT_ID", "LINKEDIN_CLIENT_SECRET", "LINKEDIN_REDIRECT_URI"].filter((key) => !process.env[key]?.trim());
   }
   if (platform === "youtube") {
-    return ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"].filter((key) => !process.env[key]);
+    return [
+      !process.env.YOUTUBE_CLIENT_ID && !process.env.GOOGLE_CLIENT_ID ? "YOUTUBE_CLIENT_ID (or GOOGLE_CLIENT_ID)" : null,
+      !process.env.YOUTUBE_CLIENT_SECRET && !process.env.GOOGLE_CLIENT_SECRET ? "YOUTUBE_CLIENT_SECRET (or GOOGLE_CLIENT_SECRET)" : null,
+      !process.env.YOUTUBE_REDIRECT_URI?.trim() ? "YOUTUBE_REDIRECT_URI" : null,
+    ].filter((key): key is string => Boolean(key));
+  }
+  if (platform === "whatsapp") {
+    return ["Phone Number ID and WhatsApp token are entered manually."];
   }
   if (platform === "threads") {
     return [
       !process.env.THREADS_CLIENT_ID && !process.env.META_APP_ID ? "META_APP_ID (or THREADS_CLIENT_ID)" : null,
       !process.env.THREADS_CLIENT_SECRET && !process.env.META_APP_SECRET ? "META_APP_SECRET (or THREADS_CLIENT_SECRET)" : null,
+      !process.env.THREADS_REDIRECT_URI?.trim() && !process.env.META_REDIRECT_URI?.trim() ? "THREADS_REDIRECT_URI (or META_REDIRECT_URI)" : null,
     ].filter((key): key is string => Boolean(key));
   }
   if (platform === "pinterest") {
     return [
       !process.env.PINTEREST_APP_ID && !process.env.PINTEREST_CLIENT_ID ? "PINTEREST_APP_ID" : null,
       !process.env.PINTEREST_APP_SECRET && !process.env.PINTEREST_CLIENT_SECRET ? "PINTEREST_APP_SECRET" : null,
+      !process.env.PINTEREST_REDIRECT_URI?.trim() ? "PINTEREST_REDIRECT_URI" : null,
     ].filter((key): key is string => Boolean(key));
   }
+  if (platform === "telegram") return [];
   return [
-    !process.env.TWITTER_API_KEY && !process.env.X_CLIENT_ID ? "TWITTER_API_KEY (or X_CLIENT_ID)" : null,
-    !process.env.TWITTER_API_SECRET && !process.env.X_CLIENT_SECRET ? "TWITTER_API_SECRET (or X_CLIENT_SECRET)" : null,
+    !process.env.TWITTER_CLIENT_ID && !process.env.TWITTER_API_KEY && !process.env.X_CLIENT_ID ? "TWITTER_CLIENT_ID (or X_CLIENT_ID)" : null,
+    !process.env.TWITTER_CLIENT_SECRET && !process.env.TWITTER_API_SECRET && !process.env.X_CLIENT_SECRET ? "TWITTER_CLIENT_SECRET (or X_CLIENT_SECRET)" : null,
+    !process.env.TWITTER_REDIRECT_URI?.trim() ? "TWITTER_REDIRECT_URI" : null,
   ].filter((key): key is string => Boolean(key));
 }
 
@@ -159,10 +192,9 @@ export function missingSocialOAuthConfiguration(platform: SocialPlatform): strin
 }
 
 export function socialPlatform(value: unknown): SocialPlatform | null {
-  if (value === "twitter") return "x";
   return value === "instagram" || value === "facebook" || value === "tiktok" ||
-    value === "linkedin" || value === "x" || value === "youtube" ||
-    value === "threads" || value === "pinterest"
+    value === "linkedin" || value === "x" || value === "twitter" || value === "youtube" ||
+    value === "whatsapp" || value === "threads" || value === "pinterest" || value === "telegram"
     ? value
     : null;
 }
@@ -183,40 +215,43 @@ export function clearSocialOAuthFlowCookie(res: ExpressResponse): void {
 }
 
 function callbackUrl(platform: SocialPlatform): string {
-  if (platform === "instagram") {
-    const configured = process.env.META_REDIRECT_URI?.trim();
-    if (configured) {
-      let parsed: URL;
-      try {
-        parsed = new URL(configured);
-      } catch {
-        throw new Error("META_REDIRECT_URI must be a valid HTTPS callback URL.");
-      }
-      if (parsed.protocol !== "https:" && parsed.hostname !== "localhost") {
-        throw new Error("META_REDIRECT_URI must use HTTPS.");
-      }
-      return configured;
-    }
+  const configured = platform === "instagram"
+    ? process.env.INSTAGRAM_REDIRECT_URI || process.env.META_REDIRECT_URI
+    : platform === "facebook"
+      ? process.env.FACEBOOK_REDIRECT_URI || process.env.META_REDIRECT_URI
+      : platform === "twitter" || platform === "x"
+        ? process.env.TWITTER_REDIRECT_URI || process.env.X_REDIRECT_URI
+        : platform === "linkedin"
+          ? process.env.LINKEDIN_REDIRECT_URI
+          : platform === "tiktok"
+            ? process.env.TIKTOK_REDIRECT_URI
+            : platform === "youtube"
+              ? process.env.YOUTUBE_REDIRECT_URI
+              : platform === "threads"
+                ? process.env.THREADS_REDIRECT_URI || process.env.META_REDIRECT_URI
+                : platform === "pinterest"
+                  ? process.env.PINTEREST_REDIRECT_URI
+                  : undefined;
+  if (!configured?.trim()) throw new Error(`${platform} production redirect URI is not configured.`);
+  let parsed: URL;
+  try {
+    parsed = new URL(configured);
+  } catch {
+    throw new Error(`${platform} production redirect URI is invalid.`);
   }
-  const callbackPlatform = platform === "x" ? "twitter" : platform;
-  return `https://autocontentstudio.site/api/auth/callback/${callbackPlatform}`;
-}
-
-function appSettingsUrl(): URL {
-  const raw = process.env.SOCIAL_OAUTH_APP_URL || "https://autocontentstudio.site";
-  const url = new URL(raw);
-  if (url.protocol !== "https:" && url.hostname !== "localhost") {
-    throw new Error("SOCIAL_OAUTH_APP_URL must use HTTPS.");
+  if (parsed.protocol !== "https:") throw new Error(`${platform} production redirect URI must use HTTPS.`);
+  if (
+    process.env.NODE_ENV === "production" &&
+    (!/^(?:autocontentstudio\.site|www\.autocontentstudio\.site|[a-z0-9-]+\.netlify\.app)$/i.test(parsed.hostname) ||
+      /\.replit\.dev$|\.repl\.co$/i.test(parsed.hostname))
+  ) {
+    throw new Error(`${platform} callback must use the configured Netlify production domain.`);
   }
-  const basePath = url.pathname.replace(/\/+$/, "");
-  url.pathname = basePath.endsWith("/settings") ? basePath : `${basePath}/settings`;
-  url.search = "";
-  url.hash = "";
-  return url;
+  return configured.trim();
 }
 
 function appDashboardUrl(): URL {
-  const raw = process.env.SOCIAL_OAUTH_APP_URL || "https://autocontentstudio.site";
+  const raw = process.env.SOCIAL_OAUTH_APP_URL || process.env.APP_URL || "https://autocontentstudio.site";
   const url = new URL(raw);
   if (url.protocol !== "https:" && url.hostname !== "localhost") {
     throw new Error("SOCIAL_OAUTH_APP_URL must use HTTPS.");
@@ -325,6 +360,7 @@ export function startSocialOAuth(
   userId: string,
   platform: SocialPlatform,
 ): string | null {
+  if (platform === "telegram" || platform === "whatsapp") return null;
   if (missingSocialOAuthConfiguration(platform).length > 0) return null;
   const credentials = providerCredentials(platform);
   if (!credentials) return null;
@@ -437,7 +473,7 @@ async function exchangeCode(
     return (result.data as OAuthToken | undefined) ?? {};
   }
   if (platform === "threads") {
-    return await requestJson("https://graph.threads.net/oauth/access_token", {
+    const shortLived = await requestJson("https://graph.threads.net/oauth/access_token", {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({
@@ -448,6 +484,17 @@ async function exchangeCode(
         redirect_uri: redirectUri,
       }),
     }) as OAuthToken;
+    if (typeof shortLived.access_token !== "string") return shortLived;
+    const longLivedUrl = new URL("https://graph.threads.net/access_token");
+    longLivedUrl.search = new URLSearchParams({
+      grant_type: "th_exchange_token",
+      client_secret: credentials.clientSecret ?? "",
+      access_token: shortLived.access_token,
+    }).toString();
+    return {
+      ...shortLived,
+      ...await requestJson(longLivedUrl.toString()) as OAuthToken,
+    };
   }
   if (platform === "youtube") {
     return await requestJson("https://oauth2.googleapis.com/token", {
@@ -553,6 +600,7 @@ async function connectedAccounts(
               ? instagramAccount.profile_picture_url
               : null,
             instagramUserToken: accessToken,
+              metaUserToken: accessToken,
           },
         });
         continue;
@@ -563,9 +611,9 @@ async function connectedAccounts(
         pageId: page.id,
         accountName: page.name,
         accessToken: pageToken,
-        expiresIn: null,
+        expiresIn: typeof token.expires_in === "number" ? token.expires_in : null,
         scopes: [...granted],
-        metadata: { missingScopes: missing },
+        metadata: { missingScopes: missing, metaUserToken: accessToken },
       });
     }
     if (!accounts.length) {
@@ -578,7 +626,8 @@ async function connectedAccounts(
 
   if (platform === "threads") {
     const profile = await requestJson(
-      `https://graph.threads.net/v1.0/me?fields=id,username&access_token=${encodeURIComponent(accessToken)}`,
+      "https://graph.threads.net/v1.0/me?fields=id,username,threads_profile_picture_url",
+      { headers: { Authorization: `Bearer ${accessToken}` } },
     );
     const accountId = typeof profile.id === "string" ? profile.id :
       typeof token.user_id === "string" ? token.user_id : "";
@@ -594,7 +643,12 @@ async function connectedAccounts(
       expiresIn: typeof token.expires_in === "number" ? token.expires_in : null,
       refreshExpiresIn: typeof token.refresh_token_expires_in === "number" ? token.refresh_token_expires_in : null,
       scopes,
-      metadata: { missingScopes },
+      metadata: {
+        missingScopes,
+        profilePictureUrl: typeof profile.threads_profile_picture_url === "string"
+          ? profile.threads_profile_picture_url
+          : null,
+      },
     }];
   }
 
@@ -620,7 +674,15 @@ async function connectedAccounts(
       refreshToken: typeof token.refresh_token === "string" ? token.refresh_token : null,
       expiresIn: typeof token.expires_in === "number" ? token.expires_in : null,
       scopes,
-      metadata: { missingScopes },
+      metadata: {
+        missingScopes,
+        refreshToken: typeof token.refresh_token === "string" ? token.refresh_token : null,
+        profilePictureUrl: (() => {
+          const thumbnails = snippet?.thumbnails as Record<string, unknown> | undefined;
+          const defaultImage = thumbnails?.default as Record<string, unknown> | undefined;
+          return typeof defaultImage?.url === "string" ? defaultImage.url : null;
+        })(),
+      },
     }];
   }
 
@@ -645,13 +707,16 @@ async function connectedAccounts(
       expiresIn: typeof token.expires_in === "number" ? token.expires_in : null,
       refreshExpiresIn: typeof token.refresh_token_expires_in === "number" ? token.refresh_token_expires_in : null,
       scopes,
-      metadata: { missingScopes },
+      metadata: {
+        missingScopes,
+        profilePictureUrl: typeof profile.profile_image === "string" ? profile.profile_image : null,
+      },
     }];
   }
 
   if (platform === "tiktok") {
     const profile = await requestJson(
-      "https://open.tiktokapis.com/v2/user/info/?fields=open_id,display_name,username",
+      "https://open.tiktokapis.com/v2/user/info/?fields=open_id,display_name,username,avatar_url",
       { headers: { Authorization: `Bearer ${accessToken}` } },
     );
     const user = (profile.data as Record<string, unknown> | undefined)?.user as Record<string, unknown> | undefined;
@@ -668,7 +733,11 @@ async function connectedAccounts(
       refreshExpiresIn: typeof token.refresh_expires_in === "number"
         ? token.refresh_expires_in
         : typeof token.refresh_token_expires_in === "number" ? token.refresh_token_expires_in : null,
-      scopes, metadata: { missingScopes, refreshExpiresIn: token.refresh_expires_in ?? null },
+      scopes, metadata: {
+        missingScopes,
+        refreshExpiresIn: token.refresh_expires_in ?? null,
+        profilePictureUrl: typeof user?.avatar_url === "string" ? user.avatar_url : null,
+      },
     }];
   }
 
@@ -689,7 +758,11 @@ async function connectedAccounts(
       refreshExpiresIn: typeof token.refresh_expires_in === "number"
         ? token.refresh_expires_in
         : typeof token.refresh_token_expires_in === "number" ? token.refresh_token_expires_in : null,
-      scopes, metadata: { accountType: "member", missingScopes: memberMissingScopes },
+      scopes, metadata: {
+        accountType: "member",
+        missingScopes: memberMissingScopes,
+        profilePictureUrl: typeof profile.picture === "string" ? profile.picture : null,
+      },
     }];
     try {
       const organizations = await requestJson(
@@ -727,7 +800,7 @@ async function connectedAccounts(
     return accounts;
   }
 
-  const profile = await requestJson("https://api.x.com/2/users/me?user.fields=name,username", {
+  const profile = await requestJson("https://api.x.com/2/users/me?user.fields=name,username,profile_image_url", {
     headers: { Authorization: `Bearer ${accessToken}` },
   });
   const user = profile.data as Record<string, unknown> | undefined;
@@ -743,7 +816,10 @@ async function connectedAccounts(
     refreshExpiresIn: typeof token.refresh_expires_in === "number"
       ? token.refresh_expires_in
       : typeof token.refresh_token_expires_in === "number" ? token.refresh_token_expires_in : null,
-    scopes, metadata: { missingScopes },
+    scopes, metadata: {
+      missingScopes,
+      profilePictureUrl: typeof user?.profile_image_url === "string" ? user.profile_image_url : null,
+    },
   }];
 }
 
@@ -829,17 +905,17 @@ export async function completeSocialOAuth(
   const token = await exchangeCode(platform, code, flow);
   const accounts = await connectedAccounts(platform, token);
   for (const account of accounts) await saveConnectedAccount(flow.userId, account);
-  const url = platform === "instagram" ? appDashboardUrl() : appSettingsUrl();
+  const url = appDashboardUrl();
   url.searchParams.set("social", "connected");
   url.searchParams.set("platform", platform);
   return url.toString();
 }
 
 export function socialOAuthFailureRedirect(platform: SocialPlatform, reason: string): string {
-  const url = appSettingsUrl();
+  const url = appDashboardUrl();
   url.searchParams.set("social", "error");
   url.searchParams.set("platform", platform);
-  url.searchParams.set("reason", reason.slice(0, 180));
+  url.searchParams.set("error", reason === "access_denied" || reason === "permission_denied" ? "access_denied" : "connection_failed");
   return url.toString();
 }
 

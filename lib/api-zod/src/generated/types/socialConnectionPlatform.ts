@@ -15,7 +15,10 @@ export const SocialConnectionPlatform = {
   tiktok: 'tiktok',
   linkedin: 'linkedin',
   x: 'x',
+  twitter: 'twitter',
   youtube: 'youtube',
+  whatsapp: 'whatsapp',
   threads: 'threads',
   pinterest: 'pinterest',
+  telegram: 'telegram',
 } as const;

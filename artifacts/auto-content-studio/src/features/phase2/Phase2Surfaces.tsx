@@ -41,6 +41,29 @@ const navItems = [
   { path: '/settings', label: 'Settings', icon: Settings2 },
 ];
 const platformChoices: PostItem['platforms'] = ['instagram', 'facebook', 'tiktok', 'linkedin', 'x'];
+const SOCIAL_PLATFORM_ORDER = [
+  'instagram', 'facebook', 'twitter', 'linkedin', 'tiktok',
+  'youtube', 'whatsapp', 'threads', 'pinterest', 'telegram',
+] as const;
+type SocialConnectionCardData = {
+  id: string | null;
+  platform: string;
+  username: string | null;
+  status: string;
+  configured: boolean;
+};
+const socialPlatformLabels: Record<string, { name: string; mark: string }> = {
+  instagram: { name: 'Instagram', mark: 'IG' },
+  facebook: { name: 'Facebook', mark: 'f' },
+  twitter: { name: 'X / Twitter', mark: 'X' },
+  linkedin: { name: 'LinkedIn', mark: 'in' },
+  tiktok: { name: 'TikTok', mark: '♪' },
+  youtube: { name: 'YouTube', mark: '▶' },
+  whatsapp: { name: 'WhatsApp', mark: 'WA' },
+  threads: { name: 'Threads', mark: '@' },
+  pinterest: { name: 'Pinterest', mark: 'P' },
+  telegram: { name: 'Telegram', mark: 'TG' },
+};
 
 export function useClientScope(initializeIfEmpty = false) {
   const session = useAuthSession();
@@ -396,7 +419,6 @@ export function Phase2Dashboard() {
   const activity = useGetDashboardActivity({ query: { queryKey: getGetDashboardActivityQueryKey(), enabled: !!clientId && profile.data?.isAdmin === true }, request: cookieRequest });
   const results = useGetPlatformResults({ clientId }, { query: { queryKey: getGetPlatformResultsQueryKey({ clientId }), enabled: !!clientId }, request: cookieRequest });
   const accounts = useListSocialAccounts({ query: { queryKey: getListSocialAccountsQueryKey(), enabled: !!clientId }, request: cookieRequest });
-  const instagramAccount = accounts.data?.find((account) => account.platform === 'instagram');
   useEffect(() => {
     if (profile.data?.isAdmin !== true || window.location.hash !== '#workspace-activity' || scope.list.isLoading || scope.list.isError) return;
     const timer = window.setTimeout(() => document.getElementById('workspace-activity')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 0);
@@ -413,12 +435,10 @@ export function Phase2Dashboard() {
     {scope.isAdmin && <div className="p2-client-pills" role="group" aria-label="Choose a client workspace">
       {scope.clients.map((client) => <button type="button" className={scope.selectedClientId === client.id ? 'active' : ''} aria-pressed={scope.selectedClientId === client.id} onClick={() => scope.selectClient(client.id)} key={client.id}>{client.name}</button>)}
     </div>}
-     <section className="p2-welcome"><div><span className="p2-overline">KAMPALA TIME · AFRICA/KAMPALA</span><h2>Good work travels when it shows up.</h2><p>Your content, review, and publishing activity in one place.</p></div><div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-       {instagramAccount?.status === 'connected'
-         ? <span className="p2-button" role="status" data-testid="instagram-connected-dashboard"><Instagram size={15} /> @{instagramAccount.accountName.replace(/^@/, '')} · Connected</span>
-         : <a href="/api/auth/instagram" className="p2-button" data-testid="button-connect-instagram-dashboard"><Instagram size={15} /> Connect Instagram</a>}
+      <section className="p2-welcome"><div><span className="p2-overline">KAMPALA TIME · AFRICA/KAMPALA</span><h2>Good work travels when it shows up.</h2><p>Your content, review, and publishing activity in one place.</p></div><div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
        <Link href="/create" className="p2-button primary"><Plus size={15} /> Create post</Link>
      </div></section>
+     <SocialConnectionsPanel compact />
     {summary.isLoading ? <div className="p2-kpi-grid">{[0,1,2,3].map((item) => <div className="p2-kpi" key={item}><span className="p2-skeleton" /><span className="p2-skeleton wide" /></div>)}</div>
       : summary.isError ? <ErrorBlock text="Summary metrics could not be loaded." retry={() => void summary.refetch()} />
       : <section className="p2-kpi-grid" aria-label="Client content summary">
@@ -789,18 +809,167 @@ export function Phase2Analytics() {
   </PageFrame>;
 }
 
+export function SocialConnectionsPanel({ compact = false }: { compact?: boolean }) {
+  const queryClient = useQueryClient();
+  const accounts = useQuery({
+    queryKey: ['social-connection-cards'],
+    queryFn: async () => {
+      const response = await fetch('/api/accounts', cookieRequest);
+      if (!response.ok) throw new Error('Unable to load account status.');
+      return await response.json() as SocialConnectionCardData[];
+    },
+    refetchInterval: 30_000,
+    retry: false,
+  });
+  const [checking, setChecking] = useState<string | null>(null);
+  const [saving, setSaving] = useState<string | null>(null);
+  const [checkResults, setCheckResults] = useState<Record<string, string>>({});
+  const [message, setMessage] = useState('');
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('social') === 'connected') {
+      const platform = params.get('platform');
+      setMessage(`${socialPlatformLabels[platform || '']?.name || 'Social account'} connected.`);
+      void queryClient.invalidateQueries({ queryKey: ['social-connection-cards'] });
+      void queryClient.invalidateQueries({ queryKey: getListSocialAccountsQueryKey() });
+      window.history.replaceState({}, '', `${window.location.pathname}${window.location.hash}`);
+    } else if (params.get('social') === 'error') {
+      setMessage(params.get('error') === 'access_denied'
+        ? 'Connection cancelled. You can try again when ready.'
+        : 'Could not connect this account. Check its setup and try again.');
+      window.history.replaceState({}, '', `${window.location.pathname}${window.location.hash}`);
+    }
+  }, [queryClient]);
+
+  async function checkAccount(platform: string) {
+    setChecking(platform);
+    setMessage('');
+    try {
+      const response = await fetch(`/api/${encodeURIComponent(platform)}/test`, cookieRequest);
+      const data = await response.json().catch(() => ({})) as { result?: string; statusCode?: number | null };
+      setCheckResults((previous) => ({
+        ...previous,
+        [platform]: `${data.result === 'PASS' ? 'PASS' : 'FAIL'}${data.statusCode ? ` · HTTP ${data.statusCode}` : ''}`,
+      }));
+    } catch {
+      setCheckResults((previous) => ({ ...previous, [platform]: 'FAIL' }));
+    } finally {
+      setChecking(null);
+    }
+  }
+
+  async function disconnectAccount(id: string) {
+    setMessage('');
+    try {
+      const response = await fetch(`/api/accounts/${encodeURIComponent(id)}/disconnect`, {
+        method: 'POST',
+        ...cookieRequest,
+      });
+      if (!response.ok) throw new Error('Disconnect failed.');
+      setMessage('Account disconnected.');
+      await queryClient.invalidateQueries({ queryKey: ['social-connection-cards'] });
+      await queryClient.invalidateQueries({ queryKey: getListSocialAccountsQueryKey() });
+    } catch {
+      setMessage('Could not disconnect this account. Please retry.');
+    }
+  }
+
+  async function saveManual(platform: 'whatsapp' | 'telegram', event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const values = new FormData(form);
+    const payload = platform === 'whatsapp'
+      ? {
+          phoneNumberId: String(values.get('phoneNumberId') || ''),
+          accessToken: String(values.get('accessToken') || ''),
+          businessName: String(values.get('businessName') || ''),
+        }
+      : {
+          botToken: String(values.get('botToken') || ''),
+          chatId: String(values.get('chatId') || ''),
+          businessName: String(values.get('businessName') || ''),
+        };
+    setSaving(platform);
+    setMessage('');
+    try {
+      const response = await fetch(`/api/accounts/${platform}`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await response.json().catch(() => ({})) as { error?: string };
+      if (!response.ok) throw new Error(data.error || 'Connection could not be verified.');
+      form.reset();
+      setMessage(`${socialPlatformLabels[platform].name} connected.`);
+      await queryClient.invalidateQueries({ queryKey: ['social-connection-cards'] });
+      await queryClient.invalidateQueries({ queryKey: getListSocialAccountsQueryKey() });
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Connection could not be verified.');
+    } finally {
+      setSaving(null);
+    }
+  }
+
+  const content = accounts.data || [];
+  return <section className={`p2-panel p2-social-connections${compact ? ' compact' : ''}`} aria-label="Social account connections">
+    <div className="p2-section-head">
+      <div><span className="p2-overline">CONNECTED DESTINATIONS</span><h2>Social accounts</h2><p className="p2-caption">Connect and check each account. Credentials stay encrypted on the server.</p></div>
+      <Link href="/integrations">Manage</Link>
+    </div>
+    {message && <p className="p2-social-message" role="status">{message}</p>}
+    {accounts.isLoading ? <LoadingBlock /> : accounts.isError ? <ErrorBlock text="Social accounts could not be loaded." retry={() => void accounts.refetch()} /> : (
+      <div className="p2-social-grid">
+        {SOCIAL_PLATFORM_ORDER.map((platform) => {
+          const item = content.find((account) => account.platform === platform);
+          const meta = socialPlatformLabels[platform];
+          const isConnected = item?.id && item.status === 'connected';
+          const setupNeeded = item?.status === 'setup_needed';
+          const manual = platform === 'whatsapp' || platform === 'telegram';
+          const needsReconnect = item?.status === 'needs_reconnect';
+          return <article className="p2-social-card" key={platform} data-testid={`social-card-${platform}`}>
+            <div className="p2-social-card-head">
+              <span className={`p2-social-mark ${platform}`} aria-hidden="true">{meta.mark}</span>
+              <div className="p2-social-title"><strong>{meta.name}</strong><span className={`p2-social-status ${isConnected ? 'connected' : setupNeeded ? 'setup' : needsReconnect ? 'reconnect' : ''}`}>
+                {isConnected ? 'Connected' : item?.status === 'setup_needed_manual' ? 'Setup needed · Manual' : needsReconnect ? 'Needs reconnect' : setupNeeded ? 'Setup needed · Add keys' : 'Not connected'}
+              </span></div>
+            </div>
+            <p className="p2-social-username">{item?.username || (manual ? 'Manual setup required' : 'No account connected')}</p>
+            {checkResults[platform] && <small className={`p2-social-check ${checkResults[platform].startsWith('PASS') ? 'pass' : 'fail'}`} role="status">{checkResults[platform]}</small>}
+            {setupNeeded && <small className="p2-social-help">Add this platform’s OAuth credentials and production redirect URI to Netlify, then redeploy.</small>}
+            <div className="p2-social-actions">
+              {manual ? <details className="p2-social-manual">
+                <summary>{isConnected ? 'Update setup' : 'Enter account details'}</summary>
+                {platform === 'whatsapp'
+                  ? <form onSubmit={(event) => void saveManual('whatsapp', event)}>
+                    <label>Business name<input name="businessName" required maxLength={120} autoComplete="organization" /></label>
+                    <label>Phone Number ID<input name="phoneNumberId" required inputMode="numeric" /></label>
+                    <label>WhatsApp access token<input name="accessToken" type="password" required minLength={20} autoComplete="new-password" /></label>
+                    <button className="p2-button primary" type="submit" disabled={saving === 'whatsapp'}>{saving === 'whatsapp' ? 'Verifying…' : 'Save and verify'}</button>
+                  </form>
+                  : <form onSubmit={(event) => void saveManual('telegram', event)}>
+                    <label>Business name<input name="businessName" required maxLength={120} autoComplete="organization" /></label>
+                    <label>Telegram bot token<input name="botToken" type="password" required minLength={20} autoComplete="new-password" /></label>
+                    <label>Chat ID<input name="chatId" required placeholder="Group/user ID or @channel" /></label>
+                    <button className="p2-button primary" type="submit" disabled={saving === 'telegram'}>{saving === 'telegram' ? 'Verifying…' : 'Save and verify'}</button>
+                  </form>}
+              </details> : setupNeeded
+                ? <button className="p2-button secondary" type="button" disabled>Setup needed</button>
+                : <a className="p2-button primary" href={`/api/auth/${platform}`} data-testid={`button-connect-${platform}`}>
+                  {needsReconnect ? 'Reconnect' : isConnected ? 'Connect another' : 'Connect'}
+                </a>}
+              {item?.id && <button className="p2-button secondary" type="button" disabled={checking === platform} onClick={() => void checkAccount(platform)}>{checking === platform ? 'Testing…' : 'Test'}</button>}
+              {item?.id && <button className="p2-button secondary" type="button" onClick={() => void disconnectAccount(item.id!)}>Disconnect</button>}
+            </div>
+          </article>;
+        })}
+      </div>
+    )}
+  </section>;
+}
+
 export function Phase2Integrations() {
-  const accounts = useListSocialAccounts({ query: { queryKey: getListSocialAccountsQueryKey(), refetchInterval: 30000 }, request: cookieRequest });
   return <PageFrame title="Integrations" intro="Social destinations connected to your workspace." action={<Link href="/settings" className="p2-button secondary"><Settings2 size={14} /> Account settings</Link>}>
-    <>
-      {accounts.isLoading ? <LoadingBlock /> : accounts.isError ? <ErrorBlock text="Social accounts could not be loaded." retry={() => void accounts.refetch()} /> : accounts.data?.length
-        ? <div className="p2-integration-list">{accounts.data.map((account) => <article className="p2-integration" key={account.id}><div className="p2-integration-icon"><span className={`p2-platform-mark ${account.platform}`}>{account.platform.slice(0, 1).toUpperCase()}</span></div><div><span className="p2-overline">{account.platform}</span><h2>{account.accountName}</h2><p>{account.status === 'connected' ? 'Ready as a publishing destination.' : account.lastError || 'This connection needs attention.'}</p>{account.missingScopes.length > 0 && <small>Missing permissions: {account.missingScopes.join(', ')}</small>}</div><StatusPill status={account.status.toUpperCase()} /></article>)}</div>
-        : <EmptyBlock title="No social accounts connected" detail="Connect an account to prepare destinations for approved content. Account linking remains available in the existing settings flow." link="/settings" />}
-      <article className="p2-integration">
-        <div className="p2-integration-icon"><span className="p2-platform-mark">W</span></div>
-        <div><span className="p2-overline">WhatsApp notifications</span><h2>WhatsApp: Not connected</h2><p>V1 reserves WhatsApp for post-published notifications. WhatsApp Status posting is not enabled.</p></div>
-        <StatusPill status="NOT_CONNECTED" />
-      </article>
-    </>
+    <SocialConnectionsPanel />
   </PageFrame>;
 }

@@ -1692,7 +1692,7 @@ export const GetDashboardContentResponse = zod.object({
  */
 export const ListSocialAccountsResponseItem = zod.object({
   "id": zod.string().uuid(),
-  "platform": zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x', 'youtube', 'threads', 'pinterest']),
+  "platform": zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x', 'twitter', 'youtube', 'whatsapp', 'threads', 'pinterest', 'telegram']),
   "accountName": zod.string(),
   "accountId": zod.string().nullable(),
   "status": zod.string(),
@@ -1712,7 +1712,7 @@ export const ListSocialAccountsResponse = zod.array(ListSocialAccountsResponseIt
  * @summary List OAuth setup status for social providers
  */
 export const GetSocialProviderStatusResponseItem = zod.object({
-  "platform": zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x', 'youtube', 'threads', 'pinterest']),
+  "platform": zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x', 'twitter', 'youtube', 'whatsapp', 'threads', 'pinterest', 'telegram']),
   "configured": zod.boolean(),
   "missingCredentials": zod.array(zod.string()),
   "publishingSupported": zod.boolean()
@@ -1724,7 +1724,7 @@ export const GetSocialProviderStatusResponse = zod.array(GetSocialProviderStatus
  * @summary Start a secure OAuth connection for a supported social platform
  */
 export const StartSocialAccountConnectionParams = zod.object({
-  "platform": zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x', 'youtube', 'threads', 'pinterest'])
+  "platform": zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x', 'twitter', 'youtube', 'whatsapp', 'threads', 'pinterest', 'telegram'])
 })
 
 export const StartSocialAccountConnectionResponse = zod.object({
@@ -1736,7 +1736,7 @@ export const StartSocialAccountConnectionResponse = zod.object({
  * @summary Complete a social account OAuth callback
  */
 export const CompleteSocialAccountConnectionParams = zod.object({
-  "platform": zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x', 'youtube', 'threads', 'pinterest'])
+  "platform": zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x', 'twitter', 'youtube', 'whatsapp', 'threads', 'pinterest', 'telegram'])
 })
 
 export const CompleteSocialAccountConnectionResponse = zod.void()
@@ -1746,41 +1746,128 @@ export const CompleteSocialAccountConnectionResponse = zod.void()
  * @summary Complete a platform-specific social OAuth callback
  */
 export const CompleteSocialAccountOAuthCallbackParams = zod.object({
-  "platform": zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x', 'youtube', 'threads', 'pinterest'])
+  "platform": zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x', 'twitter', 'youtube', 'whatsapp', 'threads', 'pinterest', 'telegram'])
 })
 
 export const CompleteSocialAccountOAuthCallbackResponse = zod.void()
 
 
 /**
- * @summary Redirect the signed-in user to Instagram OAuth
+ * @summary Redirect the signed-in user to a supported social provider
  */
-export const StartInstagramOAuthResponse = zod.void()
+export const StartSocialOAuthForPlatformParams = zod.object({
+  "platform": zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x', 'twitter', 'youtube', 'whatsapp', 'threads', 'pinterest', 'telegram'])
+})
+
+export const StartSocialOAuthForPlatformResponse = zod.void()
 
 
 /**
- * @summary Complete the Instagram OAuth callback
+ * @summary Complete a platform OAuth callback
  */
-export const CompleteInstagramOAuthResponse = zod.void()
+export const CompleteSocialOAuthForPlatformParams = zod.object({
+  "platform": zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x', 'twitter', 'youtube', 'whatsapp', 'threads', 'pinterest', 'telegram'])
+})
+
+export const CompleteSocialOAuthForPlatformResponse = zod.void()
 
 
 /**
- * @summary List the current user's Instagram usernames and connection statuses
+ * @summary List all social platforms and account statuses without credentials
  */
-export const ListInstagramAccountsResponseItem = zod.object({
+export const ListConnectedSocialAccountsResponseItem = zod.object({
+  "id": zod.string().uuid().nullable(),
+  "platform": zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x', 'twitter', 'youtube', 'whatsapp', 'threads', 'pinterest', 'telegram']),
+  "username": zod.string().nullable(),
+  "status": zod.string(),
+  "configured": zod.boolean()
+})
+export const ListConnectedSocialAccountsResponse = zod.array(ListConnectedSocialAccountsResponseItem)
+
+
+/**
+ * @summary Validate and save a Telegram bot connection
+ */
+export const saveTelegramBotConnectionBodyBotTokenMin = 20;
+export const saveTelegramBotConnectionBodyBotTokenMax = 300;
+
+export const saveTelegramBotConnectionBodyChatIdMax = 120;
+
+export const saveTelegramBotConnectionBodyBusinessNameMax = 120;
+
+
+
+export const SaveTelegramBotConnectionBody = zod.object({
+  "botToken": zod.string().min(saveTelegramBotConnectionBodyBotTokenMin).max(saveTelegramBotConnectionBodyBotTokenMax),
+  "chatId": zod.string().min(1).max(saveTelegramBotConnectionBodyChatIdMax),
+  "businessName": zod.string().min(1).max(saveTelegramBotConnectionBodyBusinessNameMax)
+})
+
+export const SaveTelegramBotConnectionResponse = zod.object({
+  "platform": zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x', 'twitter', 'youtube', 'whatsapp', 'threads', 'pinterest', 'telegram']),
   "username": zod.string(),
   "status": zod.string()
 })
-export const ListInstagramAccountsResponse = zod.array(ListInstagramAccountsResponseItem)
 
 
 /**
- * @summary Test the current user's Instagram token without returning it
+ * @summary Validate and save a manually configured WhatsApp Business connection
  */
-export const TestInstagramConnectionResponse = zod.object({
+export const saveWhatsAppManualConnectionBodyPhoneNumberIdMax = 120;
+
+export const saveWhatsAppManualConnectionBodyAccessTokenMin = 20;
+export const saveWhatsAppManualConnectionBodyAccessTokenMax = 1000;
+
+export const saveWhatsAppManualConnectionBodyBusinessNameMax = 120;
+
+
+
+export const SaveWhatsAppManualConnectionBody = zod.object({
+  "phoneNumberId": zod.string().min(1).max(saveWhatsAppManualConnectionBodyPhoneNumberIdMax),
+  "accessToken": zod.string().min(saveWhatsAppManualConnectionBodyAccessTokenMin).max(saveWhatsAppManualConnectionBodyAccessTokenMax),
+  "businessName": zod.string().min(1).max(saveWhatsAppManualConnectionBodyBusinessNameMax)
+})
+
+export const SaveWhatsAppManualConnectionResponse = zod.object({
+  "platform": zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x', 'twitter', 'youtube', 'whatsapp', 'threads', 'pinterest', 'telegram']),
+  "username": zod.string(),
+  "status": zod.string()
+})
+
+
+/**
+ * @summary Disconnect an account owned by the current user
+ */
+export const DisconnectSocialAccountParams = zod.object({
+  "id": zod.coerce.string().uuid()
+})
+
+export const DisconnectSocialAccountResponse = zod.void()
+
+
+/**
+ * @summary Test a connected provider and return only HTTP status and result
+ */
+export const TestSocialAccountConnectionParams = zod.object({
+  "platform": zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x', 'twitter', 'youtube', 'whatsapp', 'threads', 'pinterest', 'telegram'])
+})
+
+export const TestSocialAccountConnectionResponse = zod.object({
+  "platform": zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x', 'twitter', 'youtube', 'whatsapp', 'threads', 'pinterest', 'telegram']),
   "statusCode": zod.number().int().nullable(),
   "result": zod.enum(['PASS', 'FAIL'])
 })
+
+
+/**
+ * @summary Test all connected social accounts without returning credentials
+ */
+export const TestAllSocialAccountConnectionsResponseItem = zod.object({
+  "platform": zod.enum(['instagram', 'facebook', 'tiktok', 'linkedin', 'x', 'twitter', 'youtube', 'whatsapp', 'threads', 'pinterest', 'telegram']),
+  "statusCode": zod.number().int().nullable(),
+  "result": zod.enum(['PASS', 'FAIL'])
+})
+export const TestAllSocialAccountConnectionsResponse = zod.array(TestAllSocialAccountConnectionsResponseItem)
 
 
 /**
