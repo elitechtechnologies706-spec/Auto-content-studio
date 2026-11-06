@@ -1,3 +1,4 @@
+// TODO: Rotate META_APP_SECRET, SUPABASE_SERVICE_ROLE_KEY, DATABASE_URL before production launch
 import { createHash, randomBytes } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import type { Request, Response as ExpressResponse } from "express";
@@ -13,11 +14,18 @@ import { expiryFromDuration } from "./social-account-expiry";
 
 const META_VERSION = process.env.META_GRAPH_API_VERSION || "v26.0";
 const FLOW_COOKIE = "social_oauth_flow";
-const FLOW_COOKIE_PATH = "/api/auth/callback";
+const FLOW_COOKIE_PATH = "/api/auth";
 type SocialPlatform = "facebook" | "instagram" | "tiktok" | "linkedin" | "x" | "youtube" | "threads" | "pinterest";
 const REQUIRED_SCOPES: Record<SocialPlatform, string[]> = {
   facebook: ["pages_show_list", "pages_read_engagement", "pages_manage_posts"],
-  instagram: ["pages_show_list", "instagram_basic", "instagram_content_publish", "instagram_manage_insights"],
+  instagram: [
+    "instagram_basic",
+    "instagram_content_publish",
+    "instagram_manage_comments",
+    "instagram_manage_messages",
+    "pages_show_list",
+    "pages_read_engagement",
+  ],
   tiktok: ["user.info.basic", "video.publish", "video.upload", "video.list"],
   linkedin: ["openid", "profile", "w_member_social", "w_organization_social"],
   x: ["users.read", "tweet.read", "tweet.write", "media.write", "offline.access"],
@@ -64,8 +72,8 @@ function providerCredentials(platform: SocialPlatform): { clientId: string; clie
     return clientId && clientSecret ? { clientId, clientSecret } : null;
   }
   if (platform === "instagram") {
-    const clientId = process.env.INSTAGRAM_APP_ID || process.env.INSTAGRAM_CLIENT_ID || process.env.META_APP_ID;
-    const clientSecret = process.env.INSTAGRAM_APP_SECRET || process.env.INSTAGRAM_CLIENT_SECRET || process.env.META_APP_SECRET;
+    const clientId = process.env.META_APP_ID || process.env.INSTAGRAM_APP_ID || process.env.INSTAGRAM_CLIENT_ID;
+    const clientSecret = process.env.META_APP_SECRET || process.env.INSTAGRAM_APP_SECRET || process.env.INSTAGRAM_CLIENT_SECRET;
     return clientId && clientSecret ? { clientId, clientSecret } : null;
   }
   if (platform === "tiktok") {
@@ -109,6 +117,7 @@ export function missingSocialOAuthCredentials(platform: SocialPlatform): string[
     return [
       !process.env.INSTAGRAM_APP_ID && !process.env.INSTAGRAM_CLIENT_ID && !process.env.META_APP_ID ? "INSTAGRAM_APP_ID (or META_APP_ID)" : null,
       !process.env.INSTAGRAM_APP_SECRET && !process.env.INSTAGRAM_CLIENT_SECRET && !process.env.META_APP_SECRET ? "INSTAGRAM_APP_SECRET (or META_APP_SECRET)" : null,
+      !process.env.META_REDIRECT_URI?.trim() ? "META_REDIRECT_URI" : null,
     ].filter((key): key is string => Boolean(key));
   }
   if (platform === "tiktok") {
@@ -174,6 +183,21 @@ export function clearSocialOAuthFlowCookie(res: ExpressResponse): void {
 }
 
 function callbackUrl(platform: SocialPlatform): string {
+  if (platform === "instagram") {
+    const configured = process.env.META_REDIRECT_URI?.trim();
+    if (configured) {
+      let parsed: URL;
+      try {
+        parsed = new URL(configured);
+      } catch {
+        throw new Error("META_REDIRECT_URI must be a valid HTTPS callback URL.");
+      }
+      if (parsed.protocol !== "https:" && parsed.hostname !== "localhost") {
+        throw new Error("META_REDIRECT_URI must use HTTPS.");
+      }
+      return configured;
+    }
+  }
   const callbackPlatform = platform === "x" ? "twitter" : platform;
   return `https://autocontentstudio.site/api/auth/callback/${callbackPlatform}`;
 }
@@ -186,6 +210,18 @@ function appSettingsUrl(): URL {
   }
   const basePath = url.pathname.replace(/\/+$/, "");
   url.pathname = basePath.endsWith("/settings") ? basePath : `${basePath}/settings`;
+  url.search = "";
+  url.hash = "";
+  return url;
+}
+
+function appDashboardUrl(): URL {
+  const raw = process.env.SOCIAL_OAUTH_APP_URL || "https://autocontentstudio.site";
+  const url = new URL(raw);
+  if (url.protocol !== "https:" && url.hostname !== "localhost") {
+    throw new Error("SOCIAL_OAUTH_APP_URL must use HTTPS.");
+  }
+  url.pathname = `${url.pathname.replace(/\/+$/, "")}/dashboard`;
   url.search = "";
   url.hash = "";
   return url;
@@ -366,7 +402,25 @@ async function exchangeCode(
       redirect_uri: redirectUri,
       code,
     }).toString();
-    return await requestJson(url.toString()) as OAuthToken;
+    const shortLivedToken = await requestJson(url.toString()) as OAuthToken;
+    if (platform !== "instagram") return shortLivedToken;
+
+    const longLivedUrl = new URL(`https://graph.facebook.com/${META_VERSION}/oauth/access_token`);
+    longLivedUrl.search = new URLSearchParams({
+      grant_type: "fb_exchange_token",
+      client_id: credentials.clientId,
+      client_secret: credentials.clientSecret ?? "",
+      fb_exchange_token: typeof shortLivedToken.access_token === "string" ? shortLivedToken.access_token : "",
+    }).toString();
+    const longLivedToken = await requestJson(longLivedUrl.toString()) as OAuthToken;
+    if (typeof longLivedToken.access_token !== "string") {
+      throw new Error("Meta did not issue a long-lived Instagram access token.");
+    }
+    return {
+      ...shortLivedToken,
+      ...longLivedToken,
+      scope: longLivedToken.scope ?? shortLivedToken.scope,
+    };
   }
   if (platform === "tiktok") {
     const result = await requestJson("https://open.tiktokapis.com/v2/oauth/token/", {
@@ -464,11 +518,13 @@ async function connectedAccounts(
   if (platform === "facebook" || platform === "instagram") {
     const version = META_VERSION;
     const pagesResult = await requestJson(
-      `https://graph.facebook.com/${version}/me/accounts?fields=id,name,access_token,instagram_business_account{id,username}&access_token=${encodeURIComponent(accessToken)}`,
+      `https://graph.facebook.com/${version}/me/accounts?fields=id,name,access_token,instagram_business_account{id,username,profile_picture_url}`,
+      { headers: { Authorization: `Bearer ${accessToken}` } },
     );
     const pages = Array.isArray(pagesResult.data) ? pagesResult.data as Record<string, unknown>[] : [];
     const permissions = await requestJson(
-      `https://graph.facebook.com/${version}/me/permissions?access_token=${encodeURIComponent(accessToken)}`,
+      `https://graph.facebook.com/${version}/me/permissions`,
+      { headers: { Authorization: `Bearer ${accessToken}` } },
     );
     const permissionRows = Array.isArray(permissions.data) ? permissions.data as Record<string, unknown>[] : [];
     const granted = new Set(permissionRows.filter((item) => item.status === "granted").map((item) => String(item.permission)));
@@ -488,9 +544,16 @@ async function connectedAccounts(
           pageId: page.id,
           accountName: name,
           accessToken: pageToken,
-          expiresIn: null,
+          expiresIn: typeof token.expires_in === "number" ? token.expires_in : null,
           scopes: [...granted],
-          metadata: { missingScopes: missing, pageName: page.name },
+          metadata: {
+            missingScopes: missing,
+            pageName: page.name,
+            profilePictureUrl: typeof instagramAccount.profile_picture_url === "string"
+              ? instagramAccount.profile_picture_url
+              : null,
+            instagramUserToken: accessToken,
+          },
         });
         continue;
       }
@@ -766,7 +829,7 @@ export async function completeSocialOAuth(
   const token = await exchangeCode(platform, code, flow);
   const accounts = await connectedAccounts(platform, token);
   for (const account of accounts) await saveConnectedAccount(flow.userId, account);
-  const url = appSettingsUrl();
+  const url = platform === "instagram" ? appDashboardUrl() : appSettingsUrl();
   url.searchParams.set("social", "connected");
   url.searchParams.set("platform", platform);
   return url.toString();

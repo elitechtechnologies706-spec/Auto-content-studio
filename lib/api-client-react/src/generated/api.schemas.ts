@@ -1478,6 +1478,27 @@ export interface SocialAccountSummary {
   lastError: string | null;
 }
 
+export interface InstagramAccount {
+  username: string;
+  status: string;
+}
+
+export type InstagramAccountList = InstagramAccount[];
+
+export type InstagramConnectionTestResult = typeof InstagramConnectionTestResult[keyof typeof InstagramConnectionTestResult];
+
+
+export const InstagramConnectionTestResult = {
+  PASS: 'PASS',
+  FAIL: 'FAIL',
+} as const;
+
+export interface InstagramConnectionTest {
+  /** @nullable */
+  statusCode: number | null;
+  result: InstagramConnectionTestResult;
+}
+
 export interface SocialConnectionStart {
   authorizationUrl: string;
 }

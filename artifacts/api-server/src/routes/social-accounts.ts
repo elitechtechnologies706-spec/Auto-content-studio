@@ -9,6 +9,7 @@ import {
   PublishSocialTestPostResponse,
   StartSocialAccountConnectionParams,
   StartSocialAccountConnectionResponse,
+  ListInstagramAccountsResponse,
 } from "@workspace/api-zod";
 import {
   activityLogsTable,
@@ -26,6 +27,7 @@ import { publishToPlatform } from "../lib/platform-publisher";
 import { fetchPlatformInsights, PlatformInsightsError } from "../lib/platform-insights";
 import { accountWithUsableToken } from "../lib/social-account-tokens";
 import { getSocialAccountExpiryInfo } from "../lib/social-account-expiry";
+import { decryptMetadataToken } from "../lib/social-token-crypto";
 import {
   completeSocialOAuth,
   socialOAuthFailureRedirect,
@@ -38,6 +40,94 @@ import {
 import { requireAuthenticatedUser } from "../lib/supabase-auth";
 
 const router: IRouter = Router();
+
+router.get("/auth/instagram", async (req, res): Promise<void> => {
+  const authUser = await requireAuthenticatedUser(req, res);
+  if (!authUser) return;
+  const authorizationUrl = startSocialOAuth(req, res, authUser.id, "instagram");
+  if (!authorizationUrl) {
+    res.status(503).json({ error: "Instagram OAuth needs its Meta app credentials and redirect URI configured." });
+    return;
+  }
+  res.redirect(302, authorizationUrl);
+});
+
+router.get("/auth/instagram/callback", async (req, res): Promise<void> => {
+  if (typeof req.query.error === "string") {
+    clearSocialOAuthFlowCookie(res);
+    res.redirect(socialOAuthFailureRedirect("instagram", "permission_denied"));
+    return;
+  }
+  try {
+    res.redirect(302, await completeSocialOAuth(req, res, "instagram"));
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "connection_failed";
+    req.log.warn({ platform: "instagram", reason: message.slice(0, 120) }, "Instagram account connection failed");
+    res.redirect(socialOAuthFailureRedirect("instagram", message));
+  }
+});
+
+router.get("/accounts", async (req, res): Promise<void> => {
+  const authUser = await requireAuthenticatedUser(req, res);
+  if (!authUser) return;
+  const accounts = await db.select({
+    accountName: socialAccountsTable.accountName,
+    status: socialAccountsTable.status,
+    metadata: socialAccountsTable.metadata,
+  }).from(socialAccountsTable)
+    .where(and(
+      eq(socialAccountsTable.userId, authUser.id),
+      eq(socialAccountsTable.platform, "instagram"),
+    ))
+    .orderBy(desc(socialAccountsTable.connectedAt));
+  const safeAccounts = accounts.map((account) => {
+    const expiry = getSocialAccountExpiryInfo(account.metadata ?? {}).expiresAt;
+    const expired = expiry !== null && Date.parse(expiry) <= Date.now();
+    return {
+      username: account.accountName.replace(/^@/, ""),
+      status: expired && account.status === "connected" ? "expired" : account.status,
+    };
+  });
+  res.json(ListInstagramAccountsResponse.parse(safeAccounts));
+});
+
+router.get("/instagram/test", async (req, res): Promise<void> => {
+  const authUser = await requireAuthenticatedUser(req, res);
+  if (!authUser) return;
+  const [account] = await db.select().from(socialAccountsTable)
+    .where(and(
+      eq(socialAccountsTable.userId, authUser.id),
+      eq(socialAccountsTable.platform, "instagram"),
+    ))
+    .orderBy(desc(socialAccountsTable.connectedAt))
+    .limit(1);
+  if (!account) {
+    res.status(404).json({ statusCode: 404, result: "FAIL" });
+    return;
+  }
+
+  let statusCode: number | null = null;
+  let result: "PASS" | "FAIL" = "FAIL";
+  try {
+    const usableAccount = await accountWithUsableToken(account);
+    const token = decryptMetadataToken(usableAccount.metadata ?? {}, "instagramUserToken") ||
+      usableAccount.accessToken;
+    const version = process.env.META_GRAPH_API_VERSION || "v26.0";
+    const response = await fetch(
+      `https://graph.facebook.com/${version}/me?fields=id,username`,
+      {
+        headers: { Authorization: `Bearer ${token}` },
+        signal: AbortSignal.timeout(15_000),
+      },
+    );
+    statusCode = response.status;
+    result = response.ok ? "PASS" : "FAIL";
+    if (response.body) await response.body.cancel().catch(() => {});
+  } catch {
+    // Never return provider response bodies, tokens, or error details.
+  }
+  res.json({ statusCode, result });
+});
 
 router.get("/social-accounts/providers", async (req, res): Promise<void> => {
   const authUser = await requireAuthenticatedUser(req, res);

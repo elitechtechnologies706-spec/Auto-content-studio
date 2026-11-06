@@ -24,6 +24,7 @@ const testCredentials = {
   LINKEDIN_CLIENT_SECRET: "test-linkedin-secret",
   META_APP_ID: "test-meta-id",
   META_APP_SECRET: "test-meta-secret",
+  META_REDIRECT_URI: "https://autocontentstudio.site/api/auth/callback/instagram",
   PINTEREST_APP_ID: "test-pinterest-id",
   PINTEREST_APP_SECRET: "test-pinterest-secret",
 };
@@ -73,9 +74,47 @@ test("all configured providers start OAuth with the exact platform callback URL"
       assert.ok(parsed.searchParams.get("state"));
       assert.ok(cookie);
       assert.equal(cookie.options.httpOnly, true);
-      assert.equal(cookie.options.path, "/api/auth/callback");
+       assert.equal(cookie.options.path, "/api/auth");
       assert.equal(JSON.parse(cookie.value).platform, platform);
     }
+  } finally {
+    for (const [key, value] of previousValues) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
+
+test("Instagram OAuth uses the configured Meta redirect URI and requested scopes", () => {
+  const keys = ["META_APP_ID", "META_APP_SECRET", "META_REDIRECT_URI", "SESSION_SECRET"];
+  const previousValues = new Map(keys.map((key) => [key, process.env[key]]));
+  Object.assign(process.env, {
+    META_APP_ID: "test-meta-id",
+    META_APP_SECRET: "test-meta-secret",
+    META_REDIRECT_URI: "https://autocontentstudio.site/api/auth/instagram/callback",
+    SESSION_SECRET: "test-session-secret",
+  });
+  try {
+    let cookie;
+    const authorizationUrl = startSocialOAuth(
+      { secure: true },
+      { cookie: (_name, value, options) => { cookie = { value, options }; } },
+      "11111111-1111-4111-8111-111111111111",
+      "instagram",
+    );
+    assert.ok(authorizationUrl);
+    const parsed = new URL(authorizationUrl);
+    assert.equal(parsed.searchParams.get("redirect_uri"), process.env.META_REDIRECT_URI);
+    const scopes = new Set(parsed.searchParams.get("scope")?.split(","));
+    for (const scope of [
+      "instagram_basic",
+      "instagram_content_publish",
+      "instagram_manage_comments",
+      "instagram_manage_messages",
+      "pages_show_list",
+      "pages_read_engagement",
+    ]) assert.ok(scopes.has(scope), `Missing Instagram OAuth scope: ${scope}`);
+    assert.equal(cookie.options.path, "/api/auth");
   } finally {
     for (const [key, value] of previousValues) {
       if (value === undefined) delete process.env[key];

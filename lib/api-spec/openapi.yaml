@@ -1401,6 +1401,58 @@ paths:
           description: Redirect to the business profile with connection result
         "400":
           description: Unsupported platform
+  /auth/instagram:
+    get:
+      operationId: startInstagramOAuth
+      tags: [social]
+      summary: Redirect the signed-in user to Instagram OAuth
+      responses:
+        "302":
+          description: Redirect to Meta authorization
+        "401":
+          description: Authentication required
+        "503":
+          description: Instagram OAuth is not configured
+  /auth/instagram/callback:
+    get:
+      operationId: completeInstagramOAuth
+      tags: [social]
+      summary: Complete the Instagram OAuth callback
+      responses:
+        "302":
+          description: Redirect to the dashboard with connection status
+        "400":
+          description: Invalid or expired OAuth state
+  /accounts:
+    get:
+      operationId: listInstagramAccounts
+      tags: [social]
+      summary: List the current user's Instagram usernames and connection statuses
+      responses:
+        "200":
+          description: Instagram account names and statuses only
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InstagramAccountList"
+        "401":
+          description: Authentication required
+  /instagram/test:
+    get:
+      operationId: testInstagramConnection
+      tags: [social]
+      summary: Test the current user's Instagram token without returning it
+      responses:
+        "200":
+          description: Instagram Graph API status and pass/fail only
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InstagramConnectionTest"
+        "401":
+          description: Authentication required
+        "404":
+          description: No Instagram account is connected
   /social-accounts/{id}:
     delete:
       operationId: deleteSocialAccount
@@ -3628,6 +3680,27 @@ components:
         lastError:
           type: ["string", "null"]
       required: [id, platform, accountName, accountId, status, connectedAt, expiresAt, refreshExpiresAt, expiresSoon, expiryDataAvailable, scopes, missingScopes, lastError]
+    InstagramAccount:
+      type: object
+      properties:
+        username:
+          type: string
+        status:
+          type: string
+      required: [username, status]
+    InstagramAccountList:
+      type: array
+      items:
+        $ref: "#/components/schemas/InstagramAccount"
+    InstagramConnectionTest:
+      type: object
+      properties:
+        statusCode:
+          type: ["integer", "null"]
+        result:
+          type: string
+          enum: [PASS, FAIL]
+      required: [statusCode, result]
     SocialConnectionStart:
       type: object
       properties:

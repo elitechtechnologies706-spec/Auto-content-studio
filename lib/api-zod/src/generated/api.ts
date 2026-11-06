@@ -1753,6 +1753,37 @@ export const CompleteSocialAccountOAuthCallbackResponse = zod.void()
 
 
 /**
+ * @summary Redirect the signed-in user to Instagram OAuth
+ */
+export const StartInstagramOAuthResponse = zod.void()
+
+
+/**
+ * @summary Complete the Instagram OAuth callback
+ */
+export const CompleteInstagramOAuthResponse = zod.void()
+
+
+/**
+ * @summary List the current user's Instagram usernames and connection statuses
+ */
+export const ListInstagramAccountsResponseItem = zod.object({
+  "username": zod.string(),
+  "status": zod.string()
+})
+export const ListInstagramAccountsResponse = zod.array(ListInstagramAccountsResponseItem)
+
+
+/**
+ * @summary Test the current user's Instagram token without returning it
+ */
+export const TestInstagramConnectionResponse = zod.object({
+  "statusCode": zod.number().int().nullable(),
+  "result": zod.enum(['PASS', 'FAIL'])
+})
+
+
+/**
  * @summary Disconnect a social account owned by the current user
  */
 export const DeleteSocialAccountParams = zod.object({

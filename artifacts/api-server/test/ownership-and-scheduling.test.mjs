@@ -392,6 +392,7 @@ mock.module(new URL("../src/lib/support-ai.ts", import.meta.url).href, {
 mock.module(new URL("../src/lib/social-account-tokens.ts", import.meta.url).href, {
   namedExports: {
     accountWithUsableToken: async (account) => ({ ...account, accessToken: "owner-account-token" }),
+    refreshInstagramAccountsExpiringSoon: async () => {},
   },
 });
 let platformPublishCalls = [];

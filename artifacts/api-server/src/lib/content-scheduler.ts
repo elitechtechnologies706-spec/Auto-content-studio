@@ -18,7 +18,7 @@ import { selectPostPlatforms } from "./platforms";
 import { selectPublishAccounts } from "./social-account-selection";
 import { removeWhatsAppContactDetails } from "./whatsapp-copy";
 import { fetchPlatformInsights } from "./platform-insights";
-import { accountWithUsableToken } from "./social-account-tokens";
+import { accountWithUsableToken, refreshInstagramAccountsExpiringSoon } from "./social-account-tokens";
 
 const KAMPALA_TIME_ZONE = "Africa/Kampala";
 const DAILY_SLOTS = [9, 13, 18] as const;
@@ -765,6 +765,7 @@ export async function runContentSchedulerTick(): Promise<void> {
   if (running) return;
   running = true;
   try {
+    await refreshInstagramAccountsExpiringSoon();
     await scheduleApprovedPosts();
     await processDuePublishJobs();
   } finally {

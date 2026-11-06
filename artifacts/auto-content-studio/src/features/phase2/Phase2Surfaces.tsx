@@ -396,6 +396,7 @@ export function Phase2Dashboard() {
   const activity = useGetDashboardActivity({ query: { queryKey: getGetDashboardActivityQueryKey(), enabled: !!clientId && profile.data?.isAdmin === true }, request: cookieRequest });
   const results = useGetPlatformResults({ clientId }, { query: { queryKey: getGetPlatformResultsQueryKey({ clientId }), enabled: !!clientId }, request: cookieRequest });
   const accounts = useListSocialAccounts({ query: { queryKey: getListSocialAccountsQueryKey(), enabled: !!clientId }, request: cookieRequest });
+  const instagramAccount = accounts.data?.find((account) => account.platform === 'instagram');
   useEffect(() => {
     if (profile.data?.isAdmin !== true || window.location.hash !== '#workspace-activity' || scope.list.isLoading || scope.list.isError) return;
     const timer = window.setTimeout(() => document.getElementById('workspace-activity')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 0);
@@ -412,7 +413,12 @@ export function Phase2Dashboard() {
     {scope.isAdmin && <div className="p2-client-pills" role="group" aria-label="Choose a client workspace">
       {scope.clients.map((client) => <button type="button" className={scope.selectedClientId === client.id ? 'active' : ''} aria-pressed={scope.selectedClientId === client.id} onClick={() => scope.selectClient(client.id)} key={client.id}>{client.name}</button>)}
     </div>}
-    <section className="p2-welcome"><div><span className="p2-overline">KAMPALA TIME · AFRICA/KAMPALA</span><h2>Good work travels when it shows up.</h2><p>Your content, review, and publishing activity in one place.</p></div><Link href="/create" className="p2-button primary"><Plus size={15} /> Create post</Link></section>
+     <section className="p2-welcome"><div><span className="p2-overline">KAMPALA TIME · AFRICA/KAMPALA</span><h2>Good work travels when it shows up.</h2><p>Your content, review, and publishing activity in one place.</p></div><div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+       {instagramAccount?.status === 'connected'
+         ? <span className="p2-button" role="status" data-testid="instagram-connected-dashboard"><Instagram size={15} /> @{instagramAccount.accountName.replace(/^@/, '')} · Connected</span>
+         : <a href="/api/auth/instagram" className="p2-button" data-testid="button-connect-instagram-dashboard"><Instagram size={15} /> Connect Instagram</a>}
+       <Link href="/create" className="p2-button primary"><Plus size={15} /> Create post</Link>
+     </div></section>
     {summary.isLoading ? <div className="p2-kpi-grid">{[0,1,2,3].map((item) => <div className="p2-kpi" key={item}><span className="p2-skeleton" /><span className="p2-skeleton wide" /></div>)}</div>
       : summary.isError ? <ErrorBlock text="Summary metrics could not be loaded." retry={() => void summary.refetch()} />
       : <section className="p2-kpi-grid" aria-label="Client content summary">

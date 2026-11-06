@@ -13,12 +13,89 @@ import {
 } from "./social-token-crypto";
 import { expiryFromDuration, shouldRefreshForRefreshTokenExpiry } from "./social-account-expiry";
 
+const INSTAGRAM_REFRESH_WINDOW_MS = 10 * 24 * 60 * 60_000;
+const INSTAGRAM_REFRESH_RETRY_MS = 12 * 60 * 60_000;
+const INSTAGRAM_REFRESH_SCAN_INTERVAL_MS = 45 * 60_000;
+let lastInstagramRefreshScanAt = 0;
+
 type RefreshedToken = {
   accessToken: string;
   refreshToken?: string;
   expiresIn?: number;
   refreshExpiresIn?: number;
 };
+
+async function readInstagramRefreshJson(response: Response): Promise<Record<string, unknown>> {
+  const body = await response.json().catch(() => ({})) as Record<string, unknown>;
+  if (!response.ok) throw new Error("Instagram token refresh was rejected.");
+  return body;
+}
+
+async function refreshInstagramAccount(account: SocialAccount): Promise<SocialAccount> {
+  const metadata = account.metadata ?? {};
+  const userToken = decryptMetadataToken(metadata, "instagramUserToken");
+  const appId = process.env.META_APP_ID || process.env.INSTAGRAM_APP_ID || process.env.INSTAGRAM_CLIENT_ID;
+  const appSecret = process.env.META_APP_SECRET || process.env.INSTAGRAM_APP_SECRET || process.env.INSTAGRAM_CLIENT_SECRET;
+  if (!userToken || !appId || !appSecret || !account.pageId || !account.accountId) {
+    throw new Error("Instagram token refresh is not configured.");
+  }
+
+  const version = process.env.META_GRAPH_API_VERSION || "v26.0";
+  const refreshUrl = new URL(`https://graph.facebook.com/${version}/oauth/access_token`);
+  refreshUrl.search = new URLSearchParams({
+    grant_type: "fb_exchange_token",
+    client_id: appId,
+    client_secret: appSecret,
+    fb_exchange_token: userToken,
+  }).toString();
+  const refreshedUser = await readInstagramRefreshJson(await fetch(refreshUrl, {
+    signal: AbortSignal.timeout(20_000),
+  }));
+  if (typeof refreshedUser.access_token !== "string") {
+    throw new Error("Instagram token refresh did not return an access token.");
+  }
+
+  const pagesUrl = new URL(`https://graph.facebook.com/${version}/me/accounts`);
+  pagesUrl.searchParams.set("fields", "id,access_token,instagram_business_account{id,username,profile_picture_url}");
+  const pagesResult = await readInstagramRefreshJson(await fetch(pagesUrl, {
+    headers: { Authorization: `Bearer ${refreshedUser.access_token}` },
+    signal: AbortSignal.timeout(20_000),
+  }));
+  const pages = Array.isArray(pagesResult.data) ? pagesResult.data as Record<string, unknown>[] : [];
+  const matchingPage = pages.find((page) => {
+    const instagram = page.instagram_business_account;
+    return page.id === account.pageId &&
+      typeof instagram === "object" &&
+      instagram !== null &&
+      "id" in instagram &&
+      instagram.id === account.accountId;
+  });
+  const pageToken = typeof matchingPage?.access_token === "string" ? matchingPage.access_token : "";
+  if (!pageToken) throw new Error("Instagram account could not be refreshed.");
+
+  const now = Date.now();
+  const nextMetadata = encryptMetadataTokens({
+    ...metadata,
+    instagramUserToken: refreshedUser.access_token,
+    expiresAt: expiryFromDuration(refreshedUser.expires_in, now),
+    instagramRefreshAttemptAt: new Date(now).toISOString(),
+    lastError: null,
+  });
+  await db.update(socialAccountsTable)
+    .set({
+      accessToken: encryptSocialToken(pageToken),
+      metadata: nextMetadata,
+      status: "connected",
+      updatedAt: new Date(now),
+    })
+    .where(eq(socialAccountsTable.id, account.id));
+  return {
+    ...account,
+    accessToken: pageToken,
+    metadata: nextMetadata,
+    status: "connected",
+  };
+}
 
 async function refreshToken(
   platform: SocialPlatform,
@@ -104,6 +181,46 @@ export async function accountWithUsableToken(account: SocialAccount): Promise<So
 
   const metadata = account.metadata ?? {};
   const expiry = typeof metadata.expiresAt === "string" ? Date.parse(metadata.expiresAt) : NaN;
+  if (
+    platform === "instagram" &&
+    Number.isFinite(expiry) &&
+    expiry <= Date.now() + INSTAGRAM_REFRESH_WINDOW_MS
+  ) {
+    const lastAttempt = typeof metadata.instagramRefreshAttemptAt === "string"
+      ? Date.parse(metadata.instagramRefreshAttemptAt)
+      : NaN;
+    if (!Number.isFinite(lastAttempt) || lastAttempt <= Date.now() - INSTAGRAM_REFRESH_RETRY_MS) {
+      try {
+        return await refreshInstagramAccount({ ...account, accessToken });
+      } catch {
+        const expired = expiry <= Date.now();
+        const failedMetadata = encryptMetadataTokens({
+          ...metadata,
+          instagramRefreshAttemptAt: new Date().toISOString(),
+          lastError: "Instagram token refresh failed; automatic retry is scheduled.",
+        });
+        await db.update(socialAccountsTable)
+          .set({
+            status: expired ? "expired" : account.status,
+            metadata: failedMetadata,
+            updatedAt: new Date(),
+          })
+          .where(eq(socialAccountsTable.id, account.id));
+        if (expired) {
+          throw new Error("Instagram access expired and could not be refreshed. Reconnect the account.");
+        }
+        return { ...account, accessToken, metadata: failedMetadata };
+      }
+    }
+    if (expiry <= Date.now()) {
+      await db.update(socialAccountsTable)
+        .set({ status: "expired", updatedAt: new Date() })
+        .where(eq(socialAccountsTable.id, account.id));
+      throw new Error("Instagram access expired. Reconnect the account.");
+    }
+    return { ...account, accessToken };
+  }
+
   const shouldRefresh = account.status === "expired" ||
     (Number.isFinite(expiry) && expiry <= Date.now() + 5 * 60_000) ||
     shouldRefreshForRefreshTokenExpiry(metadata);
@@ -154,5 +271,24 @@ export async function accountWithUsableToken(account: SocialAccount): Promise<So
       })
       .where(eq(socialAccountsTable.id, account.id));
     throw new Error(message);
+  }
+}
+
+export async function refreshInstagramAccountsExpiringSoon(): Promise<void> {
+  if (Date.now() - lastInstagramRefreshScanAt < INSTAGRAM_REFRESH_SCAN_INTERVAL_MS) return;
+  lastInstagramRefreshScanAt = Date.now();
+  const accounts = await db.select().from(socialAccountsTable)
+    .where(eq(socialAccountsTable.platform, "instagram"));
+  const now = Date.now();
+  for (const account of accounts) {
+    const expiry = typeof account.metadata?.expiresAt === "string"
+      ? Date.parse(account.metadata.expiresAt)
+      : NaN;
+    if (!Number.isFinite(expiry) || expiry > now + INSTAGRAM_REFRESH_WINDOW_MS) continue;
+    try {
+      await accountWithUsableToken(account);
+    } catch {
+      // The account route keeps the last safe status; never expose provider payloads here.
+    }
   }
 }

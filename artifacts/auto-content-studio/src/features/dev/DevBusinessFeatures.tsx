@@ -657,6 +657,10 @@ export function DevDashboardHome() {
         <div><span className="dev-kicker">PLATFORMS</span><strong>{dashboard.data?.platforms.connected ?? 0}/{dashboard.data?.platforms.limit ?? 0} Connected</strong><span className="dev-inline-icons">{connected.map((account) => <span key={account.platform} title={`${platformNames[account.platform] || account.platform} · ${account.followers.toLocaleString()} followers`}><PlatformMark platform={account.platform} /></span>)}</span></div>
         <Link href="/settings" className="dev-btn secondary">Manage accounts</Link>
       </div>
+      <div className="dev-note" style={{ marginTop: 12 }}>
+        <Instagram size={15} /> Real Instagram OAuth requires a signed-in account; sandbox platform statuses are simulated.
+        <Link href="/login" className="dev-btn secondary" style={{ marginLeft: 'auto' }}>Sign in to connect Instagram</Link>
+      </div>
       {subscription?.status === 'pending' && <p className="dev-inline-pending">Payment Pending — Waiting Approval. <Link href="/billing/payment">View payment details</Link></p>}
     </section>
 

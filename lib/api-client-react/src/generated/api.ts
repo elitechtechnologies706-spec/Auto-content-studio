@@ -65,6 +65,8 @@ import type {
   IdeaGenerateInput,
   ImageMotionInput,
   ImageMotionResponse,
+  InstagramAccountList,
+  InstagramConnectionTest,
   LifetimeAccessUpdate,
   ListFlowPrompts200,
   ListIdeas200,
@@ -5714,6 +5716,314 @@ export function useCompleteSocialAccountOAuthCallback<TData = Awaited<ReturnType
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
   const queryOptions = getCompleteSocialAccountOAuthCallbackQueryOptions(platform,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getStartInstagramOAuthUrl = () => {
+
+
+
+
+  return `/api/auth/instagram`
+}
+
+/**
+ * @summary Redirect the signed-in user to Instagram OAuth
+ */
+export const startInstagramOAuth = async ( options?: Parameters<typeof customFetch>[1]): Promise<unknown> => {
+
+  return customFetch<unknown>(getStartInstagramOAuthUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getStartInstagramOAuthQueryKey = () => {
+    return [
+    `/api/auth/instagram`
+    ] as const;
+    }
+
+
+export const getStartInstagramOAuthQueryOptions = <TData = Awaited<ReturnType<typeof startInstagramOAuth>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof startInstagramOAuth>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getStartInstagramOAuthQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof startInstagramOAuth>>> = ({ signal }) => startInstagramOAuth({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof startInstagramOAuth>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type StartInstagramOAuthQueryResult = NonNullable<Awaited<ReturnType<typeof startInstagramOAuth>>>
+export type StartInstagramOAuthQueryError = ErrorType<void>
+
+
+/**
+ * @summary Redirect the signed-in user to Instagram OAuth
+ */
+
+export function useStartInstagramOAuth<TData = Awaited<ReturnType<typeof startInstagramOAuth>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof startInstagramOAuth>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getStartInstagramOAuthQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCompleteInstagramOAuthUrl = () => {
+
+
+
+
+  return `/api/auth/instagram/callback`
+}
+
+/**
+ * @summary Complete the Instagram OAuth callback
+ */
+export const completeInstagramOAuth = async ( options?: Parameters<typeof customFetch>[1]): Promise<unknown> => {
+
+  return customFetch<unknown>(getCompleteInstagramOAuthUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getCompleteInstagramOAuthQueryKey = () => {
+    return [
+    `/api/auth/instagram/callback`
+    ] as const;
+    }
+
+
+export const getCompleteInstagramOAuthQueryOptions = <TData = Awaited<ReturnType<typeof completeInstagramOAuth>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof completeInstagramOAuth>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getCompleteInstagramOAuthQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof completeInstagramOAuth>>> = ({ signal }) => completeInstagramOAuth({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof completeInstagramOAuth>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type CompleteInstagramOAuthQueryResult = NonNullable<Awaited<ReturnType<typeof completeInstagramOAuth>>>
+export type CompleteInstagramOAuthQueryError = ErrorType<void>
+
+
+/**
+ * @summary Complete the Instagram OAuth callback
+ */
+
+export function useCompleteInstagramOAuth<TData = Awaited<ReturnType<typeof completeInstagramOAuth>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof completeInstagramOAuth>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getCompleteInstagramOAuthQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getListInstagramAccountsUrl = () => {
+
+
+
+
+  return `/api/accounts`
+}
+
+/**
+ * @summary List the current user's Instagram usernames and connection statuses
+ */
+export const listInstagramAccounts = async ( options?: Parameters<typeof customFetch>[1]): Promise<InstagramAccountList> => {
+
+  return customFetch<InstagramAccountList>(getListInstagramAccountsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListInstagramAccountsQueryKey = () => {
+    return [
+    `/api/accounts`
+    ] as const;
+    }
+
+
+export const getListInstagramAccountsQueryOptions = <TData = Awaited<ReturnType<typeof listInstagramAccounts>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listInstagramAccounts>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListInstagramAccountsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listInstagramAccounts>>> = ({ signal }) => listInstagramAccounts({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listInstagramAccounts>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListInstagramAccountsQueryResult = NonNullable<Awaited<ReturnType<typeof listInstagramAccounts>>>
+export type ListInstagramAccountsQueryError = ErrorType<void>
+
+
+/**
+ * @summary List the current user's Instagram usernames and connection statuses
+ */
+
+export function useListInstagramAccounts<TData = Awaited<ReturnType<typeof listInstagramAccounts>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listInstagramAccounts>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListInstagramAccountsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getTestInstagramConnectionUrl = () => {
+
+
+
+
+  return `/api/instagram/test`
+}
+
+/**
+ * @summary Test the current user's Instagram token without returning it
+ */
+export const testInstagramConnection = async ( options?: Parameters<typeof customFetch>[1]): Promise<InstagramConnectionTest> => {
+
+  return customFetch<InstagramConnectionTest>(getTestInstagramConnectionUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getTestInstagramConnectionQueryKey = () => {
+    return [
+    `/api/instagram/test`
+    ] as const;
+    }
+
+
+export const getTestInstagramConnectionQueryOptions = <TData = Awaited<ReturnType<typeof testInstagramConnection>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof testInstagramConnection>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getTestInstagramConnectionQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof testInstagramConnection>>> = ({ signal }) => testInstagramConnection({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof testInstagramConnection>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type TestInstagramConnectionQueryResult = NonNullable<Awaited<ReturnType<typeof testInstagramConnection>>>
+export type TestInstagramConnectionQueryError = ErrorType<void>
+
+
+/**
+ * @summary Test the current user's Instagram token without returning it
+ */
+
+export function useTestInstagramConnection<TData = Awaited<ReturnType<typeof testInstagramConnection>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof testInstagramConnection>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getTestInstagramConnectionQueryOptions(options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 
