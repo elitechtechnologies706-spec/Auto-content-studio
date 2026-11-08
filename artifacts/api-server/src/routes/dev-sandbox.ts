@@ -4,6 +4,11 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, extname, resolve } from "node:path";
 import { Router, type IRouter, type RequestHandler } from "express";
 import type { DatabaseSync } from "node:sqlite";
+import { getDevFoundationKeyStatus, logDevFoundationKeyPresence } from "../lib/dev-foundation/config";
+import { generateContent } from "../lib/dev-foundation/ai";
+import { ensureDevFoundationSchema, recordSchedule, saveGeneration } from "../lib/dev-foundation/database";
+import { generateThumbnail } from "../lib/dev-foundation/images";
+import { allowRateLimitedRequest, logDevEvent, sanitizeTopic, withTimeout } from "../lib/dev-foundation/utils";
 
 const router: IRouter = Router();
 const DEV_USER_ID = "dev-user-1";
@@ -27,6 +32,7 @@ const databasePath = resolve(
   process.env.ACS_DEV_SANDBOX_PATH?.trim() ||
     resolve(process.cwd(), ".dev-sandbox", "dev-mode.sqlite"),
 );
+const historyPath = resolve(dirname(databasePath), "history.json");
 let databasePromise: Promise<DatabaseSync> | undefined;
 const devSessionRecorded = new Set<string>();
 const uploadsPath = resolve(dirname(databasePath), "uploads");
@@ -42,6 +48,10 @@ function isDevSandboxEnabled() {
   return process.env.NODE_ENV === "development" &&
     process.env.ACS_DEV_SANDBOX_ENABLED === "true" &&
     process.env.NETLIFY !== "true";
+}
+
+if (isDevSandboxEnabled()) {
+  logDevFoundationKeyPresence();
 }
 
 function getDatabase(): Promise<DatabaseSync> {
@@ -205,6 +215,7 @@ function getDatabase(): Promise<DatabaseSync> {
     INSERT OR IGNORE INTO dev_workspaces (id, user_id, name)
       VALUES ('dev-workspace-print-garage', 'dev-user-1', 'Print Garage');
   `);
+    ensureDevFoundationSchema(database);
     database.prepare(`
       INSERT OR IGNORE INTO dev_sandbox_secrets (name, value) VALUES ('media_signing_secret', ?)
     `).run(randomBytes(32).toString("hex"));
@@ -390,6 +401,79 @@ const requireDevSandbox: RequestHandler = (req, res, next) => {
 };
 
 router.use("/dev-sandbox", requireDevSandbox);
+
+router.get("/health", async (_req, res) => {
+  if (!isDevSandboxEnabled()) {
+    res.sendStatus(404);
+    return;
+  }
+  try {
+    await getDatabase();
+    res.json({
+      status: "ok",
+      keys_present: getDevFoundationKeyStatus(),
+      db_status: "ok",
+    });
+  } catch {
+    res.status(503).json({
+      status: "degraded",
+      keys_present: getDevFoundationKeyStatus(),
+      db_status: "unavailable",
+    });
+  }
+});
+
+router.post("/generate", async (req, res, next) => {
+  if (!isDevSandboxEnabled()) {
+    res.sendStatus(404);
+    return;
+  }
+  const rateLimitKey = req.ip || "local";
+  if (!allowRateLimitedRequest(rateLimitKey)) {
+    res.status(429).json({ error: "Too many generation requests. Try again shortly." });
+    return;
+  }
+  logDevEvent("generation_requested");
+  const topic = sanitizeTopic(req.body?.topic);
+  if (!topic) {
+    res.status(400).json({ error: "Enter a short topic to generate content." });
+    return;
+  }
+  try {
+    const generated = await withTimeout(Promise.resolve(generateContent(topic)), 5_000);
+    const thumbnailUrl = generateThumbnail(topic);
+    const generation = {
+      id: randomUUID(),
+      workspaceId: DEV_WORKSPACE_ID,
+      topic,
+      caption: generated.caption,
+      thumbnailUrl,
+      mode: generated.mode,
+      createdAt: new Date().toISOString(),
+    };
+    const database = await getDatabase();
+    saveGeneration(database, historyPath, generation);
+    logDevEvent("generation_saved");
+    res.status(201).json({ generation });
+  } catch (error) {
+    logDevEvent("generation_failed");
+    next(error);
+  }
+});
+
+router.get("/dev-sandbox/history", async (_req, res, next) => {
+  try {
+    const database = await getDatabase();
+    const generations = database.prepare(`
+      SELECT id, topic, caption, thumbnail_url AS thumbnailUrl, mode, created_at AS createdAt
+      FROM dev_generations WHERE workspace_id = ?
+      ORDER BY created_at DESC LIMIT 100
+    `).all(activeWorkspaceId());
+    res.json({ generations });
+  } catch (error) {
+    next(error);
+  }
+});
 
 function readSubscription(database: DatabaseSync) {
   return database.prepare(`
@@ -2283,6 +2367,14 @@ router.post("/dev-sandbox/posts", async (req, res, next) => {
       post.status, post.scheduledAt, post.createdAt, JSON.stringify(platforms),
       JSON.stringify(formats), mediaFileId,
     );
+    recordSchedule(db, {
+      id: randomUUID(),
+      workspaceId: activeWorkspaceId(),
+      postId: post.id,
+      scheduledAt: post.scheduledAt,
+      status: post.status,
+      createdAt: post.createdAt,
+    });
     res.status(201).json({ post, usage: { used: used + 1, limit: packageLimits.posts } });
   } catch (error) {
     next(error);

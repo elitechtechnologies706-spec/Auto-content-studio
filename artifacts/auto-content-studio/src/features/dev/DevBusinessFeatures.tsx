@@ -379,7 +379,7 @@ export function DevPaymentsAdminPage() {
       methodTotals: { mtn: number; airtel: number; card: number; pesapal: number };
       totalRevenue: number;
       pendingCount: number;
-    }>('/api/dev-sandbox/admin/payments', {}, true),
+    }>('/api/dev-sandbox/admin/payments'),
     retry: false,
     refetchOnWindowFocus: false,
   });
@@ -392,7 +392,7 @@ export function DevPaymentsAdminPage() {
       method: 'POST',
       headers: { 'x-acs-dev-workspace': workspaceId },
       body: JSON.stringify({ action, ...(action === 'reject' && reasons[id]?.trim() ? { reason: reasons[id].trim() } : {}) }),
-    }, true),
+    }),
     onSuccess: async (_data, variables) => {
       setNotice(`Payment ${variables.action === 'approve' ? 'approved' : 'rejected'} in the development sandbox.`);
       setError('');
@@ -405,7 +405,6 @@ export function DevPaymentsAdminPage() {
     mutationFn: ({ id, workspaceId }: { id: string; workspaceId: string }) => devRequest<{ message: string }>(
       `/api/dev-sandbox/admin/payments/${encodeURIComponent(id)}/refund`,
       { method: 'POST', headers: { 'x-acs-dev-workspace': workspaceId }, body: JSON.stringify({}) },
-      true,
     ),
     onSuccess: async (result) => {
       setNotice(result.message);
@@ -518,6 +517,78 @@ const platformNames: Record<string, string> = {
   facebook: 'Facebook', instagram: 'Instagram', tiktok: 'TikTok', whatsapp: 'WhatsApp',
   x: 'X', youtube: 'YouTube', linkedin: 'LinkedIn', google_business: 'Google Business',
 };
+
+type DevGeneration = {
+  id: string;
+  topic: string;
+  caption: string;
+  thumbnailUrl: string;
+  mode: 'placeholder';
+  createdAt: string;
+};
+
+function DevFoundationGenerator() {
+  const queryClient = useQueryClient();
+  const [topic, setTopic] = useState('');
+  const [result, setResult] = useState<DevGeneration | null>(null);
+  const [error, setError] = useState('');
+  const history = useQuery({
+    queryKey: ['dev-sandbox-generation-history'],
+    queryFn: () => devRequest<{ generations: DevGeneration[] }>('/api/dev-sandbox/history'),
+    retry: false,
+  });
+  const generate = useMutation({
+    mutationFn: async () => {
+      const response = await fetch('/api/generate', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ topic }),
+      });
+      const payload = await response.json().catch(() => ({})) as { generation?: DevGeneration; error?: string };
+      if (!response.ok || !payload.generation) {
+        throw new Error(payload.error || `Generation failed (${response.status}).`);
+      }
+      return payload.generation;
+    },
+    onSuccess: async (generation) => {
+      setResult(generation);
+      setError('');
+      setTopic('');
+      await queryClient.invalidateQueries({ queryKey: ['dev-sandbox-generation-history'] });
+    },
+    onError: (cause: Error) => setError(cause.message),
+  });
+  return <section className="dev-panel" aria-labelledby="dev-foundation-title">
+    <style>{`
+      .dev-generated-result{display:grid;grid-template-columns:minmax(100px,180px) 1fr;gap:14px;align-items:center;margin-top:15px;padding:12px;border:1px solid #dce4dc;border-radius:11px;background:#f7f9f4}
+      .dev-generated-result img{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:8px}
+      .dev-generated-result p{margin:6px 0;color:#53645b;font-size:12px;line-height:1.55}
+      .dev-generated-result small,.dev-generation-history small{color:#77837c;font-size:10px}
+      .dev-generation-history{display:grid;gap:8px;margin-top:16px;padding-top:13px;border-top:1px solid #e3e9e1}
+      .dev-generation-history article{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid #edf0eb;font-size:11px}
+      @media(max-width:600px){.dev-generated-result{grid-template-columns:1fr}}
+      .dark .dev-generated-result{background:#17231e;border-color:#33443b}.dark .dev-generated-result p{color:#ccd8ce}.dark .dev-generation-history{border-color:#33443b}.dark .dev-generation-history article{border-color:#293a31}
+    `}</style>
+    <div className="dev-panel-head"><div><h2 id="dev-foundation-title">Quick content generator</h2><p>Local DEV preview. Missing provider keys never block the sandbox.</p></div><Sparkles size={18} color="#587766" /></div>
+    <form onSubmit={(event) => { event.preventDefault(); setError(''); generate.mutate(); }}>
+      <label className="dev-field"><span>What is this video about?</span><textarea className="dev-input" value={topic} onChange={(event) => setTopic(event.target.value)} maxLength={200} required placeholder="Describe a product, service, or video idea" data-testid="input-foundation-topic" /></label>
+      {error && <DevError error={error} retry={() => generate.mutate()} />}
+      <button className="dev-btn" type="submit" style={{ background: '#286b58', color: '#fff', marginTop: 10 }} disabled={generate.isPending || !topic.trim()} data-testid="button-foundation-generate">
+        {generate.isPending ? 'Generating…' : 'Generate'}
+      </button>
+    </form>
+    {result && <div className="dev-generated-result" role="status" data-testid="foundation-generation-result">
+      <img src={result.thumbnailUrl} alt={`Preview for ${result.topic}`} loading="lazy" />
+      <div><strong>{result.topic}</strong><p>{result.caption}</p><small>Placeholder result · saved to local generation history</small></div>
+    </div>}
+    <div className="dev-generation-history">
+      <strong>Recent generation history</strong>
+      {history.isLoading ? <span>Loading history…</span> : history.isError ? <span>History is unavailable.</span> : history.data?.generations.length
+        ? history.data.generations.slice(0, 5).map((entry) => <article key={entry.id}><span>{entry.topic}</span><small>{new Date(entry.createdAt).toLocaleString()}</small></article>)
+        : <span>No generations yet.</span>}
+    </div>
+  </section>;
+}
 
 export function DevDashboardHome() {
   const queryClient = useQueryClient();
@@ -643,6 +714,7 @@ export function DevDashboardHome() {
       <div><span className="dev-kicker"><Building2 size={13} /> Local development workspace</span><h1>{dashboard.data?.workspaceName || 'My Business'}</h1><p>One brand, one content brain, one place to manage publishing.</p></div>
       <div style={{ display: 'flex', alignItems: 'end', gap: 10, flexWrap: 'wrap' }}><DevWorkspaceSwitcher /><Link href="/settings" className="dev-btn secondary"><Palette size={14} /> Edit Brand Profile</Link></div>
     </header>
+    <DevFoundationGenerator />
     {dashboard.isError && <DevError error={dashboard.error.message} retry={() => void dashboard.refetch()} />}
     <section className="dev-inline-summary">
       <div className="dev-inline-plan">
@@ -655,8 +727,7 @@ export function DevDashboardHome() {
         <Link href="/settings" className="dev-btn secondary">Manage accounts</Link>
       </div>
       <div className="dev-note" style={{ marginTop: 12 }}>
-        <Instagram size={15} /> Real Instagram OAuth requires a signed-in account; sandbox platform statuses are simulated.
-        <Link href="/login" className="dev-btn secondary" style={{ marginLeft: 'auto' }}>Sign in to connect Instagram</Link>
+        <Instagram size={15} /> Social account statuses here are simulated local data; live OAuth remains protected outside the DEV sandbox.
       </div>
       {subscription?.status === 'pending' && <p className="dev-inline-pending">Payment Pending — Waiting Approval. <Link href="/billing/payment">View payment details</Link></p>}
     </section>

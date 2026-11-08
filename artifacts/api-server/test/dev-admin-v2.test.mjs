@@ -49,7 +49,7 @@ async function request(path, { method = "GET", body, headers: extraHeaders = {} 
     headers,
     ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
   });
-  return { response, data: await response.json() };
+  return { response, data: await response.json().catch(() => ({})) };
 }
 
 function seedRenewalAndPostedDate(postedDaysAgo = 3) {

@@ -41,8 +41,8 @@ function getDatabase() {
   return new DatabaseSync(databasePath);
 }
 
-async function request(path, { method = "GET", body, headers = {}, redirect, session = true } = {}) {
-  const requestHeaders = { ...(session ? { "x-acs-dev-session": "dev-user-1" } : {}), ...headers };
+async function request(path, { method = "GET", body, headers = {}, redirect } = {}) {
+  const requestHeaders = { ...headers };
   if (body !== undefined && !Buffer.isBuffer(body)) requestHeaders["content-type"] = "application/json";
   const response = await fetch(`${baseUrl}${path}`, {
     method,
@@ -135,6 +135,13 @@ test("template and price library is workspace-scoped and saves the selected serv
   assert.equal(saved.response.status, 201);
   assert.match(saved.data.post.formats.Feed, /UGX 17,700\/m/);
   assert.match(saved.data.post.formats.WhatsApp, /Payment is required before work begins/);
+  const persisted = await request("/dev-sandbox/dashboard", { headers: printHeaders });
+  assert.ok(persisted.data.posts.some((post) => post.id === saved.data.post.id));
+  const scheduleDb = getDatabase();
+  const schedule = scheduleDb.prepare("SELECT post_id AS postId, status FROM dev_schedules WHERE post_id = ?").get(saved.data.post.id);
+  scheduleDb.close();
+  assert.equal(schedule.postId, saved.data.post.id);
+  assert.equal(schedule.status, "scheduled");
 
   const myBusiness = await request("/dev-sandbox/templates");
   assert.equal(myBusiness.response.status, 200);
@@ -144,8 +151,8 @@ test("template and price library is workspace-scoped and saves the selected serv
 });
 
 test("product order links prefill WhatsApp and track source, product, catalogue, and follow-up state locally", async () => {
-  const denied = await fetch(`${baseUrl}/dev-sandbox/whatsapp/stats`);
-  assert.equal(denied.status, 401);
+  const openSandbox = await fetch(`${baseUrl}/dev-sandbox/whatsapp/stats`);
+  assert.equal(openSandbox.status, 200);
 
   const brand = await request("/dev-sandbox/brand", {
     method: "PUT",
@@ -192,7 +199,7 @@ test("product order links prefill WhatsApp and track source, product, catalogue,
 
   const order = await request(
     `/dev-sandbox/whatsapp/order/${products[0].id}?source=instagram&postId=post-123&mediaFileId=${image.data.fileId}&session=dev-user-1`,
-    { redirect: "manual", session: false },
+    { redirect: "manual" },
   );
   assert.equal(order.response.status, 302);
   const waUrl = new URL(order.response.headers.get("location"));
@@ -221,7 +228,6 @@ test("product order links prefill WhatsApp and track source, product, catalogue,
 
   const catalogue = await request("/dev-sandbox/whatsapp/catalogue?source=facebook&session=dev-user-1", {
     redirect: "manual",
-    session: false,
   });
   assert.equal(catalogue.response.status, 302);
   const catalogueText = new URL(catalogue.response.headers.get("location")).searchParams.get("text");
