@@ -7,7 +7,6 @@ import type { DatabaseSync } from "node:sqlite";
 
 const router: IRouter = Router();
 const DEV_USER_ID = "dev-user-1";
-const DEV_ADMIN_ID = "dev-admin-1";
 const DEV_WORKSPACE_ID = "dev-workspace-1";
 const PRINT_GARAGE_WORKSPACE_ID = "dev-workspace-print-garage";
 const activeWorkspaceContext = new AsyncLocalStorage<string>();
@@ -362,17 +361,11 @@ const requireDevSandbox: RequestHandler = (req, res, next) => {
     res.sendStatus(404);
     return;
   }
+  // This router is backed only by the isolated local SQLite sandbox. It is
+  // intentionally open for local feature testing; production never mounts it.
   const path = req.path;
-  const isAdminPath = path.startsWith("/dev-sandbox/admin/") || path.startsWith("/admin/");
-  const isFilePath = path.startsWith("/dev-sandbox/files/") || path.startsWith("/files/");
-  const originalPath = req.originalUrl.split("?")[0];
-  const isSignedMediaPath = originalPath.includes("/dev-sandbox/public-media/");
-  const isWhatsAppRedirect = originalPath.includes("/dev-sandbox/whatsapp/order/") ||
-    originalPath.endsWith("/dev-sandbox/whatsapp/catalogue");
-  const headerSession = req.get("x-acs-dev-session");
-  const headerAdmin = req.get("x-acs-dev-admin");
-  const querySession = typeof req.query.session === "string" ? req.query.session : "";
-  const adminBusinessMatch = path.match(/\/admin\/businesses\/([^/]+)/);
+  const adminBusinessMatch = path.match(/\/dev-sandbox\/admin\/businesses\/([^/]+)/) ||
+    path.match(/\/admin\/businesses\/([^/]+)/);
   const pathWorkspaceId = adminBusinessMatch?.[1] && adminBusinessMatch[1] !== "bulk"
     ? decodeURIComponent(adminBusinessMatch[1])
     : "";
@@ -380,20 +373,6 @@ const requireDevSandbox: RequestHandler = (req, res, next) => {
     req.get("x-acs-dev-workspace") ||
     (typeof req.query.workspace === "string" ? req.query.workspace : "") ||
     DEV_WORKSPACE_ID;
-  const authorized = isAdminPath
-    ? headerAdmin === DEV_ADMIN_ID
-    : isFilePath
-      ? headerSession === DEV_USER_ID || headerAdmin === DEV_ADMIN_ID ||
-        querySession === DEV_USER_ID || querySession === DEV_ADMIN_ID
-      : isSignedMediaPath
-        ? true
-      : isWhatsAppRedirect
-        ? headerSession === DEV_USER_ID || querySession === DEV_USER_ID
-      : headerSession === DEV_USER_ID;
-  if (!authorized) {
-    res.status(401).json({ error: "Development session required." });
-    return;
-  }
   if (!/^[a-z0-9-]{1,80}$/i.test(requestedWorkspaceId)) {
     res.status(400).json({ error: "Choose a valid development workspace." });
     return;
@@ -475,7 +454,7 @@ function readBrandProfile(database: DatabaseSync) {
     ...brand,
     whatsappNumber: normalizeDevWhatsAppNumber(brand.whatsappNumber) || "",
     logoUrl: brand.logoFileId
-      ? `/api/dev-sandbox/files/${encodeURIComponent(brand.logoFileId)}?session=${DEV_USER_ID}&workspace=${encodeURIComponent(activeWorkspaceId())}`
+      ? `/api/dev-sandbox/files/${encodeURIComponent(brand.logoFileId)}?workspace=${encodeURIComponent(activeWorkspaceId())}`
       : "",
   };
 }
@@ -510,7 +489,7 @@ function readWhatsAppProducts(database: DatabaseSync): DevWhatsAppProduct[] {
     hidePrice: Boolean(product.hidePrice),
     orderEnabled: Boolean(product.orderEnabled),
     imageUrl: product.imageFileId
-      ? `/api/dev-sandbox/files/${encodeURIComponent(product.imageFileId)}?session=${DEV_USER_ID}&workspace=${encodeURIComponent(activeWorkspaceId())}`
+      ? `/api/dev-sandbox/files/${encodeURIComponent(product.imageFileId)}?workspace=${encodeURIComponent(activeWorkspaceId())}`
       : "",
   }));
 }
@@ -1443,12 +1422,11 @@ router.post("/dev-sandbox/files", async (req, res, next) => {
       basename(decodeURIComponent(req.get("x-file-name") || "image")),
       new Date().toISOString(),
     );
-    const session = kind === "payment-proof" ? DEV_ADMIN_ID : DEV_USER_ID;
     res.status(201).json({
       fileId: id,
       kind,
       mimeType,
-      path: `/api/dev-sandbox/files/${encodeURIComponent(id)}?session=${session}&workspace=${encodeURIComponent(activeWorkspaceId())}`,
+      path: `/api/dev-sandbox/files/${encodeURIComponent(id)}?workspace=${encodeURIComponent(activeWorkspaceId())}`,
     });
   } catch (error) {
     next(error);
@@ -2068,7 +2046,7 @@ router.get("/dev-sandbox/admin/payments", async (_req, res, next) => {
     res.json({
       payments: payments.map((payment) => ({
         ...payment,
-        proofUrl: `/api/dev-sandbox/files/${encodeURIComponent(payment.proofFileId)}?session=${DEV_ADMIN_ID}&workspace=${encodeURIComponent(payment.workspaceId)}`,
+        proofUrl: `/api/dev-sandbox/files/${encodeURIComponent(payment.proofFileId)}?workspace=${encodeURIComponent(payment.workspaceId)}`,
       })),
       methodTotals,
       totalRevenue: Object.values(methodTotals).reduce((total, amount) => total + amount, 0),

@@ -66,8 +66,6 @@ type DevTemplatePreview = {
   formats: Record<string, string>;
 };
 
-const DEV_HEADERS = { 'x-acs-dev-session': 'dev-user-1' };
-const ADMIN_HEADERS = { 'x-acs-dev-admin': 'dev-admin-1' };
 const DEV_WORKSPACE_KEY = 'acs-dev-workspace-id';
 const DEV_WORKSPACE_NAME_KEY = 'acs-dev-workspace-name';
 const DEFAULT_DEV_WORKSPACE_ID = 'dev-workspace-1';
@@ -79,9 +77,8 @@ function selectedDevWorkspaceId() {
   return window.localStorage.getItem(DEV_WORKSPACE_KEY) || DEFAULT_DEV_WORKSPACE_ID;
 }
 
-async function devRequest<T>(url: string, init: RequestInit = {}, admin = false): Promise<T> {
+async function devRequest<T>(url: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
-  new Headers(admin ? ADMIN_HEADERS : DEV_HEADERS).forEach((value, key) => headers.set(key, value));
   if (!headers.has('x-acs-dev-workspace')) headers.set('x-acs-dev-workspace', selectedDevWorkspaceId());
   if (init.body && !(init.body instanceof Blob) && !(init.body instanceof FormData) && !headers.has('content-type')) {
     headers.set('content-type', 'application/json');
@@ -133,7 +130,7 @@ export function DevWorkspaceSwitcher() {
 }
 
 export function devSandboxAdminRequest<T>(url: string, init: RequestInit = {}): Promise<T> {
-  return devRequest<T>(url, init, true);
+  return devRequest<T>(url, init);
 }
 
 function useDevDashboard() {
@@ -746,12 +743,12 @@ export function DevDashboardHome() {
           <span className="dev-status">{new Date(post.scheduledAt).toLocaleString()}</span>
           <details><summary>Formats</summary>{Object.entries(post.formats || {}).map(([format, copy]) => <p key={format}><strong>{format}</strong><br />{copy}</p>)}</details>
           {product ? <div className="dev-wa-post-actions" data-testid={`whatsapp-order-links-${post.id}`}>
-            <img src={post.mediaFileId ? `/api/dev-sandbox/files/${encodeURIComponent(post.mediaFileId)}?session=dev-user-1&workspace=${encodeURIComponent(dashboard.data?.workspaceId || DEFAULT_DEV_WORKSPACE_ID)}` : product.imageUrl} alt="" loading="lazy" />
+            <img src={post.mediaFileId ? `/api/dev-sandbox/files/${encodeURIComponent(post.mediaFileId)}?workspace=${encodeURIComponent(dashboard.data?.workspaceId || DEFAULT_DEV_WORKSPACE_ID)}` : product.imageUrl} alt="" loading="lazy" />
             <div><strong>{product.name}</strong><small>Open WhatsApp with this post’s product and image prefilled.</small></div>
             <div className="dev-wa-link-row">{trackedSources.map((source) => <a
               key={source}
               className="dev-btn dev-wa-order"
-              href={`/api/dev-sandbox/whatsapp/order/${encodeURIComponent(product.id)}?source=${source}&postId=${encodeURIComponent(post.id)}${post.mediaFileId ? `&mediaFileId=${encodeURIComponent(post.mediaFileId)}` : ''}&session=dev-user-1&workspace=${encodeURIComponent(dashboard.data?.workspaceId || DEFAULT_DEV_WORKSPACE_ID)}`}
+              href={`/api/dev-sandbox/whatsapp/order/${encodeURIComponent(product.id)}?source=${source}&postId=${encodeURIComponent(post.id)}${post.mediaFileId ? `&mediaFileId=${encodeURIComponent(post.mediaFileId)}` : ''}&workspace=${encodeURIComponent(dashboard.data?.workspaceId || DEFAULT_DEV_WORKSPACE_ID)}`}
               target="_blank"
               rel="noopener noreferrer"
               onClick={() => window.setTimeout(() => void whatsappStats.refetch(), 900)}
@@ -772,7 +769,7 @@ export function DevDashboardHome() {
       </div>
       {whatsappProducts.data?.catalogueAvailable && <div className="dev-wa-catalogue">
         <div><strong>Catalogue mode is ready</strong><small>Five or more products have WhatsApp ordering enabled.</small></div>
-        {(['facebook', 'instagram', 'tiktok'] as const).map((source) => <a key={source} className="dev-btn secondary" href={`/api/dev-sandbox/whatsapp/catalogue?source=${source}&session=dev-user-1&workspace=${encodeURIComponent(dashboard.data?.workspaceId || DEFAULT_DEV_WORKSPACE_ID)}`} target="_blank" rel="noopener noreferrer" onClick={() => window.setTimeout(() => void whatsappStats.refetch(), 900)} data-testid={`whatsapp-catalogue-${source}`}><Package size={13} />View Catalogue · {platformNames[source]}</a>)}
+        {(['facebook', 'instagram', 'tiktok'] as const).map((source) => <a key={source} className="dev-btn secondary" href={`/api/dev-sandbox/whatsapp/catalogue?source=${source}&workspace=${encodeURIComponent(dashboard.data?.workspaceId || DEFAULT_DEV_WORKSPACE_ID)}`} target="_blank" rel="noopener noreferrer" onClick={() => window.setTimeout(() => void whatsappStats.refetch(), 900)} data-testid={`whatsapp-catalogue-${source}`}><Package size={13} />View Catalogue · {platformNames[source]}</a>)}
       </div>}
       <div className="dev-wa-quick-replies">
         <button type="button" className="dev-btn secondary" onClick={() => void copyQuickReply('available', 'Yes available! Price is X, delivery is Y. Want to order?')} data-testid="button-copy-whatsapp-reply-available"><Copy size={13} />{copiedReply === 'available' ? 'Copied' : 'Copy reply: availability'}</button>

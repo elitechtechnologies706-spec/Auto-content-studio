@@ -41,10 +41,8 @@ function getDatabase() {
   return new DatabaseSync(databasePath);
 }
 
-async function request(path, { method = "GET", body, admin = true, headers: extraHeaders = {} } = {}) {
+async function request(path, { method = "GET", body, headers: extraHeaders = {} } = {}) {
   const headers = { ...extraHeaders };
-  if (admin) headers["x-acs-dev-admin"] = "dev-admin-1";
-  else headers["x-acs-dev-session"] = "dev-user-1";
   if (body !== undefined) headers["content-type"] = "application/json";
   const response = await fetch(`${baseUrl}${path}`, {
     method,
@@ -139,7 +137,7 @@ test("bulk pause changes the business state and blocks creation limits in the sa
   });
   assert.equal(response.status, 200);
   assert.equal(data.updated, 1);
-  const dashboard = await request("/dev-sandbox/dashboard", { admin: false });
+  const dashboard = await request("/dev-sandbox/dashboard");
   assert.equal(dashboard.response.status, 200);
   assert.equal(dashboard.data.businessStatus, "paused");
   assert.equal(dashboard.data.usage.limit, 0);
@@ -175,11 +173,25 @@ test("enabled expiry automation pauses locally and queues an unsent preview", as
   assert.equal(result.response.status, 200);
   assert.equal(result.data.queued, 1);
   assert.match(result.data.message, /1 workspace\(s\) paused/);
-  const dashboard = await request("/dev-sandbox/dashboard", { admin: false });
+  const dashboard = await request("/dev-sandbox/dashboard");
   assert.equal(dashboard.data.businessStatus, "paused");
 });
 
-test("admin endpoints reject a client-only development session", async () => {
-  const { response } = await request("/dev-sandbox/admin/overview", { admin: false });
-  assert.equal(response.status, 401);
+test("local sandbox user and admin endpoints work without login or session headers", async () => {
+  const user = await request("/dev-sandbox/dashboard");
+  const admin = await request("/dev-sandbox/admin/overview");
+  assert.equal(user.response.status, 200);
+  assert.equal(user.data.workspaceName, "My Business");
+  assert.equal(admin.response.status, 200);
+  assert.equal(admin.data.summary.totalBusinesses, 2);
+});
+
+test("isolated sandbox endpoints remain unavailable outside local DEV mode", async () => {
+  process.env.NETLIFY = "true";
+  try {
+    const { response } = await request("/dev-sandbox/dashboard");
+    assert.equal(response.status, 404);
+  } finally {
+    delete process.env.NETLIFY;
+  }
 });
