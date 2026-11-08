@@ -5,7 +5,7 @@ import { basename, dirname, extname, resolve } from "node:path";
 import { Router, type IRouter, type RequestHandler } from "express";
 import type { DatabaseSync } from "node:sqlite";
 import { getDevFoundationKeyStatus, logDevFoundationKeyPresence } from "../lib/dev-foundation/config";
-import { generateContent } from "../lib/dev-foundation/ai";
+import { checkProviderStatus, generateContent } from "../lib/dev-foundation/ai";
 import { ensureDevFoundationSchema, listGenerations, recordSchedule, saveGeneration } from "../lib/dev-foundation/database";
 import { generateThumbnail } from "../lib/dev-foundation/images";
 import { allowRateLimitedRequest, logDevEvent, sanitizeTopic } from "../lib/dev-foundation/utils";
@@ -421,6 +421,24 @@ router.get("/health", async (_req, res) => {
       status: "degraded",
       keys_present: getDevFoundationKeyStatus(),
       db_status: "unavailable",
+    });
+  }
+});
+
+router.get("/dev/provider-status", async (_req, res) => {
+  if (!isDevSandboxEnabled()) {
+    res.sendStatus(404);
+    return;
+  }
+  try {
+    res.json(await checkProviderStatus());
+  } catch {
+    const keys = getDevFoundationKeyStatus();
+    res.json({
+      gemini: { status: "fail", status_code: 0 },
+      groq: { status: "fail", status_code: 0 },
+      pollinations: { configured: keys.POLLINATIONS_KEY },
+      hf: { configured: keys.HF_TOKEN },
     });
   }
 });

@@ -1,6 +1,8 @@
 import { retry } from "./utils";
 
-const GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent";
+const GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models";
+const GEMINI_PRIMARY_MODEL = "gemini-2.0-flash";
+const GEMINI_FALLBACK_MODEL = "gemini-1.5-flash";
 const GROQ_URL = "https://api.groq.com/openai/v1/chat/completions";
 const GROQ_MODEL = "llama-3.3-70b-versatile";
 const PLATFORMS = ["facebook", "instagram", "tiktok", "youtube", "x", "linkedin", "whatsapp"] as const;
@@ -16,6 +18,7 @@ export type GeneratedContent = {
   platforms: ContentPlatforms;
   provider_used: "gemini" | "groq" | "local";
   status: "success" | "fallback";
+  warning?: "Groq key invalid - check Secrets";
 };
 
 type GenerateOptions = {
@@ -72,11 +75,8 @@ function safeFailureStatus(error: unknown): string {
   return "unavailable";
 }
 
-function logProviderFailure(provider: "gemini" | "groq", error: unknown): void {
-  console.info("[dev-foundation] AI provider failed", {
-    provider,
-    status: safeFailureStatus(error),
-  });
+function logProviderFailure(provider: "gemini-2.0-flash" | "gemini-1.5-flash" | "groq", error: unknown): void {
+  console.info("[dev-foundation] AI provider failed", { provider, status_code: safeFailureStatus(error) });
 }
 
 function stringValue(value: unknown): string {
@@ -134,8 +134,9 @@ async function requestGemini(
   topic: string,
   apiKey: string,
   fetcher: typeof fetch,
+  model: string,
 ): Promise<Record<string, unknown>> {
-  const response = await fetcher(GEMINI_URL, {
+  const response = await fetcher(`${GEMINI_URL}/${model}:generateContent`, {
     method: "POST",
     headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
     signal: AbortSignal.timeout(20_000),
@@ -197,19 +198,39 @@ export async function generateContent(topic: string, options: GenerateOptions = 
   const retryDelayMs = options.retryDelayMs ?? 150;
 
   if (geminiKey) {
+    let primaryError: unknown;
     try {
-      const generated = await retry(() => requestGemini(topic, geminiKey, fetcher), 2, retryDelayMs);
+      const generated = await retry(
+        () => requestGemini(topic, geminiKey, fetcher, GEMINI_PRIMARY_MODEL),
+        2,
+        retryDelayMs,
+      );
       return normalizeContent(generated, topic, "gemini");
     } catch (error) {
-      logProviderFailure("gemini", error);
+      primaryError = error;
+      logProviderFailure(GEMINI_PRIMARY_MODEL, error);
+    }
+    if (safeFailureStatus(primaryError) === "404") {
+      try {
+        const generated = await retry(
+          () => requestGemini(topic, geminiKey, fetcher, GEMINI_FALLBACK_MODEL),
+          2,
+          retryDelayMs,
+        );
+        return normalizeContent(generated, topic, "gemini");
+      } catch (error) {
+        logProviderFailure(GEMINI_FALLBACK_MODEL, error);
+      }
     }
   }
+  let groqInvalid = false;
   if (groqKey) {
     try {
       const generated = await retry(() => requestGroq(topic, groqKey, fetcher), 2, retryDelayMs);
       return normalizeContent(generated, topic, "groq");
     } catch (error) {
       logProviderFailure("groq", error);
+      groqInvalid = safeFailureStatus(error) === "401";
     }
   }
 
@@ -217,5 +238,56 @@ export async function generateContent(topic: string, options: GenerateOptions = 
     ...fallback,
     provider_used: "local",
     status: "fallback",
+    ...(groqInvalid ? { warning: "Groq key invalid - check Secrets" as const } : {}),
+  };
+}
+
+export type ProviderCheck = { status: "ok" | "fail"; status_code: number };
+export type ProviderStatus = {
+  gemini: ProviderCheck;
+  groq: ProviderCheck;
+  pollinations: { configured: boolean };
+  hf: { configured: boolean };
+};
+
+async function probe(
+  url: string,
+  headers: Record<string, string>,
+  fetcher: typeof fetch,
+): Promise<ProviderCheck> {
+  try {
+    const response = await fetcher(url, {
+      method: "GET",
+      headers,
+      signal: AbortSignal.timeout(5_000),
+    });
+    return { status: response.ok ? "ok" : "fail", status_code: response.status };
+  } catch {
+    return { status: "fail", status_code: 0 };
+  }
+}
+
+export async function checkProviderStatus(
+  options: Pick<GenerateOptions, "env" | "fetcher"> = {},
+): Promise<ProviderStatus> {
+  const env = options.env || process.env;
+  const fetcher = options.fetcher || fetch;
+  const geminiKey = env.GEMINI_API_KEY?.trim();
+  const groqKey = env.GROQ_API_KEY?.trim();
+  let gemini: ProviderCheck = { status: "fail", status_code: 0 };
+  if (geminiKey) {
+    gemini = await probe(`${GEMINI_URL}/${GEMINI_PRIMARY_MODEL}`, { "x-goog-api-key": geminiKey }, fetcher);
+    if (gemini.status_code === 404) {
+      gemini = await probe(`${GEMINI_URL}/${GEMINI_FALLBACK_MODEL}`, { "x-goog-api-key": geminiKey }, fetcher);
+    }
+  }
+  const groq = groqKey
+    ? await probe(GROQ_URL.replace("/chat/completions", "/models"), { authorization: `Bearer ${groqKey}` }, fetcher)
+    : { status: "fail" as const, status_code: 0 };
+  return {
+    gemini,
+    groq,
+    pollinations: { configured: Boolean(env.POLLINATIONS_KEY?.trim()) },
+    hf: { configured: Boolean(env.HF_TOKEN?.trim()) },
   };
 }

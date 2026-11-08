@@ -542,6 +542,7 @@ type DevGeneration = {
     platforms: Record<string, string>;
     provider_used: string;
     status: string;
+    warning?: string;
   };
   images: { images: DevGeneratedImage[]; provider_used: string; status: string };
   createdAt: string;
@@ -615,6 +616,7 @@ function DevFoundationGenerator() {
         <span>Copy: {result.ai.provider_used} · {result.ai.status}</span>
         <span>Images: {result.images.provider_used} · {result.images.status}</span>
       </div>
+      {result.ai.warning && <p role="status" style={{ color: '#a23b32', fontSize: 11 }}>{result.ai.warning}</p>}
       <div className="dev-generated-images" aria-label="Generated image variations">
         {result.images.images.map((image) => <article className="dev-generated-image" key={image.id}>
           <img src={image.url} alt={`${result.topic}, ${image.aspect_ratio}, ${image.style} style`} loading="lazy" />

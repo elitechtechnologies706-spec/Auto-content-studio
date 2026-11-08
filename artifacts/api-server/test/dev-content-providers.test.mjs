@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
-const [{ generateContent }, { generateThumbnail }] = await Promise.all([
+const [{ checkProviderStatus, generateContent }, { generateThumbnail }] = await Promise.all([
   import("../src/lib/dev-foundation/ai.ts"),
   import("../src/lib/dev-foundation/images.ts"),
 ]);
@@ -73,6 +73,81 @@ test("AI returns a useful local fallback without exposing provider errors", asyn
   assert.equal(result.captions.length, 3);
   assert.equal(result.hashtags.length, 15);
   assert.doesNotMatch(JSON.stringify(result), /should not call a provider/i);
+});
+
+test("Gemini 1.5 is tried when Gemini 2.0 returns 404", async () => {
+  let primaryAttempts = 0;
+  let fallbackAttempts = 0;
+  const content = JSON.stringify({
+    captions: ["A", "B", "C"],
+    hashtags: Array.from({ length: 15 }, (_, index) => `#tag${index}`),
+    keywords: ["one", "two", "three", "four", "five"],
+    titles: ["A", "B", "C"],
+  });
+  const result = await generateContent("test video", {
+    env: { GEMINI_API_KEY: "test-gemini-key" },
+    retryDelayMs: 0,
+    fetcher: async (input) => {
+      if (String(input).includes("gemini-2.0-flash")) {
+        primaryAttempts += 1;
+        return new Response("not exposed", { status: 404 });
+      }
+      fallbackAttempts += 1;
+      return new Response(JSON.stringify({
+        candidates: [{ content: { parts: [{ text: content }] } }],
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    },
+  });
+  assert.equal(primaryAttempts, 2);
+  assert.equal(fallbackAttempts, 1);
+  assert.equal(result.provider_used, "gemini");
+  assert.equal(result.status, "success");
+});
+
+test("Groq HTTP 401 returns the safe action message and keeps local fallback available", async () => {
+  let attempts = 0;
+  const result = await generateContent("test video", {
+    env: { GROQ_API_KEY: "test-groq-key" },
+    retryDelayMs: 0,
+    fetcher: async () => {
+      attempts += 1;
+      return new Response("not exposed", { status: 401 });
+    },
+  });
+  assert.equal(attempts, 2);
+  assert.equal(result.provider_used, "local");
+  assert.equal(result.status, "fallback");
+  assert.equal(result.warning, "Groq key invalid - check Secrets");
+  assert.doesNotMatch(JSON.stringify(result), /not exposed/i);
+});
+
+test("provider status reports model fallback, HTTP codes, and key presence only", async () => {
+  const requests = [];
+  const result = await checkProviderStatus({
+    env: {
+      GEMINI_API_KEY: "test-gemini-key",
+      GROQ_API_KEY: "test-groq-key",
+      POLLINATIONS_KEY: "test-pollinations-key",
+    },
+    fetcher: async (input) => {
+      requests.push(String(input));
+      if (String(input).endsWith("/models/gemini-2.0-flash")) {
+        return new Response("not exposed", { status: 404 });
+      }
+      if (String(input).endsWith("/models/gemini-1.5-flash")) {
+        return new Response("{}", { status: 200 });
+      }
+      return new Response("not exposed", { status: 401 });
+    },
+  });
+  assert.deepEqual(result, {
+    gemini: { status: "ok", status_code: 200 },
+    groq: { status: "fail", status_code: 401 },
+    pollinations: { configured: true },
+    hf: { configured: false },
+  });
+  assert.equal(requests.length, 3);
+  assert.ok(requests.every((url) => !url.includes("test-")));
 });
 
 test("six image variants retry Pollinations and use Hugging Face as the fallback", async () => {
