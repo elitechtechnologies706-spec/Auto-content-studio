@@ -1,5 +1,10 @@
 const requestWindows = new Map<string, number[]>();
-type DevEvent = "generation_requested" | "generation_saved" | "generation_failed";
+type DevEvent =
+  | "generation_requested"
+  | "generation_saved"
+  | "generation_failed"
+  | "images_pollinations_failed"
+  | "images_huggingface_failed";
 
 export function sanitizeTopic(value: unknown): string {
   if (typeof value !== "string") return "";

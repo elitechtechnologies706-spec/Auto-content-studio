@@ -6,9 +6,9 @@ import { Router, type IRouter, type RequestHandler } from "express";
 import type { DatabaseSync } from "node:sqlite";
 import { getDevFoundationKeyStatus, logDevFoundationKeyPresence } from "../lib/dev-foundation/config";
 import { generateContent } from "../lib/dev-foundation/ai";
-import { ensureDevFoundationSchema, recordSchedule, saveGeneration } from "../lib/dev-foundation/database";
+import { ensureDevFoundationSchema, listGenerations, recordSchedule, saveGeneration } from "../lib/dev-foundation/database";
 import { generateThumbnail } from "../lib/dev-foundation/images";
-import { allowRateLimitedRequest, logDevEvent, sanitizeTopic, withTimeout } from "../lib/dev-foundation/utils";
+import { allowRateLimitedRequest, logDevEvent, sanitizeTopic } from "../lib/dev-foundation/utils";
 
 const router: IRouter = Router();
 const DEV_USER_ID = "dev-user-1";
@@ -33,6 +33,7 @@ const databasePath = resolve(
     resolve(process.cwd(), ".dev-sandbox", "dev-mode.sqlite"),
 );
 const historyPath = resolve(dirname(databasePath), "history.json");
+const generatedImagesPath = resolve(dirname(databasePath), "generated-images");
 let databasePromise: Promise<DatabaseSync> | undefined;
 const devSessionRecorded = new Set<string>();
 const uploadsPath = resolve(dirname(databasePath), "uploads");
@@ -220,6 +221,7 @@ function getDatabase(): Promise<DatabaseSync> {
       INSERT OR IGNORE INTO dev_sandbox_secrets (name, value) VALUES ('media_signing_secret', ?)
     `).run(randomBytes(32).toString("hex"));
     mkdirSync(uploadsPath, { recursive: true });
+    mkdirSync(generatedImagesPath, { recursive: true });
     const existingPostColumns = new Set(
       (database.prepare("PRAGMA table_info(dev_posts)").all() as Array<{ name: string }>).map((column) => column.name),
     );
@@ -439,20 +441,43 @@ router.post("/generate", async (req, res, next) => {
     res.status(400).json({ error: "Enter a short topic to generate content." });
     return;
   }
+  const workspaceId = req.get("x-acs-dev-workspace") || DEV_WORKSPACE_ID;
+  if (!/^[a-z0-9-]{1,80}$/i.test(workspaceId)) {
+    res.status(400).json({ error: "Choose a valid development workspace." });
+    return;
+  }
   try {
-    const generated = await withTimeout(Promise.resolve(generateContent(topic)), 5_000);
-    const thumbnailUrl = generateThumbnail(topic);
+    const database = await getDatabase();
+    const owner = database.prepare(
+      "SELECT id FROM dev_workspaces WHERE id = ? AND user_id = ?",
+    ).get(workspaceId, DEV_USER_ID);
+    if (!owner) {
+      res.status(404).json({ error: "This local development workspace was not found." });
+      return;
+    }
+    const id = randomUUID();
+    const [ai, images] = await Promise.all([
+      generateContent(topic),
+      generateThumbnail(topic, id, workspaceId, generatedImagesPath),
+    ]);
     const generation = {
-      id: randomUUID(),
-      workspaceId: DEV_WORKSPACE_ID,
+      id,
+      workspaceId,
       topic,
-      caption: generated.caption,
-      thumbnailUrl,
-      mode: generated.mode,
+      ai,
+      images,
       createdAt: new Date().toISOString(),
     };
-    const database = await getDatabase();
-    saveGeneration(database, historyPath, generation);
+    saveGeneration(database, historyPath, {
+      id,
+      workspaceId,
+      topic,
+      caption: ai.captions[0] || topic,
+      thumbnailUrl: images.images[0]?.url || "",
+      providerUsed: ai.provider_used,
+      createdAt: generation.createdAt,
+      result: generation,
+    });
     logDevEvent("generation_saved");
     res.status(201).json({ generation });
   } catch (error) {
@@ -464,12 +489,45 @@ router.post("/generate", async (req, res, next) => {
 router.get("/dev-sandbox/history", async (_req, res, next) => {
   try {
     const database = await getDatabase();
-    const generations = database.prepare(`
-      SELECT id, topic, caption, thumbnail_url AS thumbnailUrl, mode, created_at AS createdAt
-      FROM dev_generations WHERE workspace_id = ?
-      ORDER BY created_at DESC LIMIT 100
-    `).all(activeWorkspaceId());
+    const generations = listGenerations(database, activeWorkspaceId(), 100);
     res.json({ generations });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.get("/dev-sandbox/generation-images/:generationId/:filename", async (req, res, next) => {
+  if (!/^[0-9a-f-]{36}$/i.test(req.params.generationId) ||
+    req.params.filename !== basename(req.params.filename)) {
+    res.sendStatus(404);
+    return;
+  }
+  try {
+    const database = await getDatabase();
+    const row = database.prepare(`
+      SELECT result_json AS resultJson FROM dev_generations WHERE id = ? AND workspace_id = ?
+    `).get(req.params.generationId, activeWorkspaceId()) as { resultJson: string } | undefined;
+    if (!row) {
+      res.sendStatus(404);
+      return;
+    }
+    const result = JSON.parse(row.resultJson) as {
+      images?: { images?: Array<{ fileName?: string; mimeType?: string }> };
+    };
+    const image = result.images?.images?.find((entry) => entry.fileName === req.params.filename);
+    if (!image?.fileName || !image.mimeType) {
+      res.sendStatus(404);
+      return;
+    }
+    const filePath = resolve(generatedImagesPath, basename(image.fileName));
+    if (!filePath.startsWith(`${generatedImagesPath}/`)) {
+      res.sendStatus(404);
+      return;
+    }
+    res.setHeader("Content-Type", image.mimeType);
+    res.setHeader("Cache-Control", "private, no-store");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.send(readFileSync(filePath));
   } catch (error) {
     next(error);
   }

@@ -71,7 +71,7 @@ test("foundation helpers sanitize input, retry failures, and rate-limit generati
   assert.equal(devUtils.allowRateLimitedRequest(limiterKey, { limit: 2, now: 102 }), false);
 });
 
-test("unauthenticated local generation returns a safe placeholder and persists history, posts, schedules, analytics tables", async () => {
+test("unauthenticated local generation returns captions and six safe thumbnails, then persists full history", async () => {
   const response = await fetch(`${baseUrl}/generate`, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -80,18 +80,32 @@ test("unauthenticated local generation returns a safe placeholder and persists h
   const data = await response.json();
   assert.equal(response.status, 201);
   assert.equal(data.generation.topic, "New shoes");
-  assert.match(data.generation.caption, /New shoes/);
-  assert.equal(data.generation.mode, "placeholder");
-  assert.match(data.generation.thumbnailUrl, /^data:image\/svg\+xml;base64,/);
+  assert.equal(data.generation.ai.captions.length, 3);
+  assert.match(data.generation.ai.captions[0], /New shoes/);
+  assert.equal(data.generation.ai.hashtags.length, 15);
+  assert.equal(data.generation.ai.keywords.length, 5);
+  assert.equal(data.generation.ai.titles.length, 3);
+  assert.equal(data.generation.ai.provider_used, "local");
+  assert.equal(data.generation.ai.status, "fallback");
+  assert.equal(Object.keys(data.generation.ai.platforms).length, 7);
+  assert.equal(data.generation.images.images.length, 6);
+  assert.equal(data.generation.images.status, "fallback");
+  assert.ok(data.generation.images.images.every((image) => image.status === "placeholder"));
+
+  const generatedImageResponse = await fetch(new URL(data.generation.images.images[0].url, baseUrl));
+  assert.equal(generatedImageResponse.status, 200);
+  assert.match(generatedImageResponse.headers.get("content-type"), /image\/svg\+xml/);
 
   const historyResponse = await fetch(`${baseUrl}/dev-sandbox/history`);
   const history = await historyResponse.json();
   assert.equal(historyResponse.status, 200);
   assert.equal(history.generations.length, 1);
   assert.equal(history.generations[0].id, data.generation.id);
+  assert.equal(history.generations[0].images.images.length, 6);
   const historyPath = join(sandboxDir, "history.json");
   assert.equal(existsSync(historyPath), true);
   assert.equal(JSON.parse(readFileSync(historyPath, "utf8"))[0].id, data.generation.id);
+  assert.equal(JSON.parse(readFileSync(historyPath, "utf8"))[0].result.ai.captions.length, 3);
 
   const db = new DatabaseSync(databasePath);
   const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((row) => row.name);

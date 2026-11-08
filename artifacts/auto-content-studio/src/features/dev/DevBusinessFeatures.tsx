@@ -518,12 +518,32 @@ const platformNames: Record<string, string> = {
   x: 'X', youtube: 'YouTube', linkedin: 'LinkedIn', google_business: 'Google Business',
 };
 
+type DevGeneratedImage = {
+  id: string;
+  aspect_ratio: string;
+  style: string;
+  url: string;
+  provider: string;
+  status: string;
+  width: number;
+  height: number;
+};
 type DevGeneration = {
   id: string;
   topic: string;
-  caption: string;
-  thumbnailUrl: string;
-  mode: 'placeholder';
+  workspaceId: string;
+  ai: {
+    captions: string[];
+    hashtags: string[];
+    keywords: string[];
+    hook: string;
+    titles: string[];
+    script_outline: string;
+    platforms: Record<string, string>;
+    provider_used: string;
+    status: string;
+  };
+  images: { images: DevGeneratedImage[]; provider_used: string; status: string };
   createdAt: string;
 };
 
@@ -541,7 +561,10 @@ function DevFoundationGenerator() {
     mutationFn: async () => {
       const response = await fetch('/api/generate', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: {
+          'content-type': 'application/json',
+          'x-acs-dev-workspace': selectedDevWorkspaceId(),
+        },
         body: JSON.stringify({ topic }),
       });
       const payload = await response.json().catch(() => ({})) as { generation?: DevGeneration; error?: string };
@@ -560,31 +583,61 @@ function DevFoundationGenerator() {
   });
   return <section className="dev-panel" aria-labelledby="dev-foundation-title">
     <style>{`
-      .dev-generated-result{display:grid;grid-template-columns:minmax(100px,180px) 1fr;gap:14px;align-items:center;margin-top:15px;padding:12px;border:1px solid #dce4dc;border-radius:11px;background:#f7f9f4}
-      .dev-generated-result img{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:8px}
-      .dev-generated-result p{margin:6px 0;color:#53645b;font-size:12px;line-height:1.55}
-      .dev-generated-result small,.dev-generation-history small{color:#77837c;font-size:10px}
+      .dev-generated-result{display:grid;gap:16px;margin-top:15px;padding:14px;border:1px solid #dce4dc;border-radius:11px;background:#f7f9f4}
+      .dev-generated-images{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+      .dev-generated-image{display:grid;gap:6px;padding:8px;border:1px solid #dce4dc;border-radius:9px;background:#fff}
+      .dev-generated-image img{display:block;width:100%;aspect-ratio:3/2;object-fit:cover;border-radius:6px}
+      .dev-generated-image strong{font-size:10px}.dev-generated-image small,.dev-generation-history small{color:#77837c;font-size:10px}
+      .dev-generated-copy{display:grid;gap:10px}.dev-generated-copy h3,.dev-generated-copy h4{margin:0;font-size:11px}
+      .dev-caption-list,.dev-platform-copy{display:grid;gap:7px}
+      .dev-caption-list article,.dev-platform-copy article{padding:9px;border:1px solid #e3e9e1;border-radius:8px;background:#fff;font-size:11px;line-height:1.5}
+      .dev-platform-copy{grid-template-columns:repeat(2,minmax(0,1fr))}
+      .dev-generated-copy p{margin:0;color:#53645b;font-size:11px;line-height:1.5;white-space:pre-wrap}
+      .dev-generated-meta{display:flex;gap:12px;flex-wrap:wrap;color:#617368;font-size:10px}
+      .dev-generation-history small{color:#77837c;font-size:10px}
       .dev-generation-history{display:grid;gap:8px;margin-top:16px;padding-top:13px;border-top:1px solid #e3e9e1}
       .dev-generation-history article{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid #edf0eb;font-size:11px}
-      @media(max-width:600px){.dev-generated-result{grid-template-columns:1fr}}
-      .dark .dev-generated-result{background:#17231e;border-color:#33443b}.dark .dev-generated-result p{color:#ccd8ce}.dark .dev-generation-history{border-color:#33443b}.dark .dev-generation-history article{border-color:#293a31}
+      @media(max-width:700px){.dev-generated-images{grid-template-columns:repeat(2,minmax(0,1fr))}.dev-platform-copy{grid-template-columns:1fr}}
+      .dark .dev-generated-result,.dark .dev-generated-image,.dark .dev-caption-list article,.dark .dev-platform-copy article{background:#17231e;border-color:#33443b}.dark .dev-generated-copy p{color:#ccd8ce}.dark .dev-generation-history{border-color:#33443b}.dark .dev-generation-history article{border-color:#293a31}
     `}</style>
-    <div className="dev-panel-head"><div><h2 id="dev-foundation-title">Quick content generator</h2><p>Local DEV preview. Missing provider keys never block the sandbox.</p></div><Sparkles size={18} color="#587766" /></div>
+    <div className="dev-panel-head"><div><h2 id="dev-foundation-title">AI captions + image concepts</h2><p>Generate platform copy and six image variations together. Provider keys remain server-side.</p></div><Sparkles size={18} color="#587766" /></div>
     <form onSubmit={(event) => { event.preventDefault(); setError(''); generate.mutate(); }}>
       <label className="dev-field"><span>What is this video about?</span><textarea className="dev-input" value={topic} onChange={(event) => setTopic(event.target.value)} maxLength={200} required placeholder="Describe a product, service, or video idea" data-testid="input-foundation-topic" /></label>
       {error && <DevError error={error} retry={() => generate.mutate()} />}
       <button className="dev-btn" type="submit" style={{ background: '#286b58', color: '#fff', marginTop: 10 }} disabled={generate.isPending || !topic.trim()} data-testid="button-foundation-generate">
-        {generate.isPending ? 'Generating…' : 'Generate'}
+        {generate.isPending ? 'Generating captions and images…' : 'Generate captions + thumbnails'}
       </button>
     </form>
-    {result && <div className="dev-generated-result" role="status" data-testid="foundation-generation-result">
-      <img src={result.thumbnailUrl} alt={`Preview for ${result.topic}`} loading="lazy" />
-      <div><strong>{result.topic}</strong><p>{result.caption}</p><small>Placeholder result · saved to local generation history</small></div>
+    <small style={{ display: 'block', marginTop: 8, color: '#77837c' }}>Pollinations image generation may use your account’s Pollen allowance. Requests run only after you click Generate.</small>
+    {result && <div className="dev-generated-result" data-testid="foundation-generation-result">
+      <div className="dev-generated-meta">
+        <strong>{result.topic}</strong>
+        <span>Copy: {result.ai.provider_used} · {result.ai.status}</span>
+        <span>Images: {result.images.provider_used} · {result.images.status}</span>
+      </div>
+      <div className="dev-generated-images" aria-label="Generated image variations">
+        {result.images.images.map((image) => <article className="dev-generated-image" key={image.id}>
+          <img src={image.url} alt={`${result.topic}, ${image.aspect_ratio}, ${image.style} style`} loading="lazy" />
+          <strong>{image.aspect_ratio} · {image.style}</strong>
+          <small>{image.status === 'generated' ? image.provider : 'Local placeholder'}</small>
+        </article>)}
+      </div>
+      <div className="dev-generated-copy">
+        <h3>Three captions</h3>
+        <div className="dev-caption-list">{result.ai.captions.map((caption, index) => <article key={`${index}-${caption}`}>{caption}</article>)}</div>
+        <h4>Hook</h4><p>{result.ai.hook}</p>
+        <h4>Titles</h4><p>{result.ai.titles.join(' · ')}</p>
+        <h4>Hashtags</h4><p>{result.ai.hashtags.join(' ')}</p>
+        <h4>Keywords</h4><p>{result.ai.keywords.join(' · ')}</p>
+        <h4>Script outline</h4><p>{result.ai.script_outline}</p>
+        <h4>Platform versions</h4>
+        <div className="dev-platform-copy">{Object.entries(result.ai.platforms).map(([platform, copy]) => <article key={platform}><strong>{platform}</strong><br />{copy}</article>)}</div>
+      </div>
     </div>}
     <div className="dev-generation-history">
       <strong>Recent generation history</strong>
       {history.isLoading ? <span>Loading history…</span> : history.isError ? <span>History is unavailable.</span> : history.data?.generations.length
-        ? history.data.generations.slice(0, 5).map((entry) => <article key={entry.id}><span>{entry.topic}</span><small>{new Date(entry.createdAt).toLocaleString()}</small></article>)
+        ? history.data.generations.slice(0, 5).map((entry) => <article key={entry.id}><span>{entry.topic}{entry.ai?.captions?.[0] ? ` — ${entry.ai.captions[0]}` : ''}</span><small>{new Date(entry.createdAt).toLocaleString()}</small></article>)
         : <span>No generations yet.</span>}
     </div>
   </section>;

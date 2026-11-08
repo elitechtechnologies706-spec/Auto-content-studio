@@ -7,7 +7,9 @@ export type SavedGeneration = {
   topic: string;
   caption: string;
   thumbnailUrl: string;
+  providerUsed: string;
   createdAt: string;
+  result: Record<string, unknown>;
 };
 
 export function ensureDevFoundationSchema(database: DatabaseSync): void {
@@ -37,6 +39,12 @@ export function ensureDevFoundationSchema(database: DatabaseSync): void {
       created_at TEXT NOT NULL
     );
   `);
+  const generationColumns = new Set(
+    (database.prepare("PRAGMA table_info(dev_generations)").all() as Array<{ name: string }>).map((column) => column.name),
+  );
+  if (!generationColumns.has("result_json")) {
+    database.exec("ALTER TABLE dev_generations ADD COLUMN result_json TEXT NOT NULL DEFAULT '{}'");
+  }
 }
 
 export function saveGeneration(
@@ -46,15 +54,17 @@ export function saveGeneration(
 ): void {
   database.prepare(`
     INSERT INTO dev_generations (
-      id, workspace_id, topic, caption, thumbnail_url, mode, created_at
-    ) VALUES (?, ?, ?, ?, ?, 'placeholder', ?)
+      id, workspace_id, topic, caption, thumbnail_url, mode, created_at, result_json
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     generation.id,
     generation.workspaceId,
     generation.topic,
     generation.caption,
     generation.thumbnailUrl,
+    generation.providerUsed,
     generation.createdAt,
+    JSON.stringify(generation.result),
   );
   database.prepare(`
     INSERT INTO dev_analytics (id, workspace_id, event_type, reference_id, created_at)
@@ -63,10 +73,38 @@ export function saveGeneration(
 
   const history = database.prepare(`
     SELECT id, workspace_id AS workspaceId, topic, caption, thumbnail_url AS thumbnailUrl,
-      created_at AS createdAt
+      mode AS providerUsed, created_at AS createdAt, result_json AS resultJson
     FROM dev_generations ORDER BY created_at DESC LIMIT 500
-  `).all() as SavedGeneration[];
-  writeFileSync(historyPath, `${JSON.stringify(history, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
+  `).all() as Array<Omit<SavedGeneration, "result"> & { resultJson: string }>;
+  const safeHistory = history.map(({ resultJson, ...generation }) => ({
+    ...generation,
+    result: parseGenerationResult(resultJson),
+  }));
+  writeFileSync(historyPath, `${JSON.stringify(safeHistory, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
+}
+
+function parseGenerationResult(resultJson: string): Record<string, unknown> {
+  try {
+    const result: unknown = JSON.parse(resultJson);
+    return result && typeof result === "object" && !Array.isArray(result)
+      ? result as Record<string, unknown>
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+export function listGenerations(database: DatabaseSync, workspaceId: string, limit = 100): Record<string, unknown>[] {
+  const rows = database.prepare(`
+    SELECT id, workspace_id AS workspaceId, topic, caption, thumbnail_url AS thumbnailUrl,
+      mode AS providerUsed, created_at AS createdAt, result_json AS resultJson
+    FROM dev_generations WHERE workspace_id = ?
+    ORDER BY created_at DESC LIMIT ?
+  `).all(workspaceId, Math.min(500, Math.max(1, limit))) as Array<Omit<SavedGeneration, "result"> & { resultJson: string }>;
+  return rows.map(({ resultJson, ...row }) => {
+    const result = parseGenerationResult(resultJson);
+    return Object.keys(result).length ? result : { ...row, status: "fallback" };
+  });
 }
 
 export function recordSchedule(
