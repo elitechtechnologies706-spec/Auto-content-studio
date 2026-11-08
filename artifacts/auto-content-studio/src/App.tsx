@@ -4,7 +4,7 @@ import {
   Activity, ArrowDownRight, ArrowRight, ArrowUpRight, BarChart3, CalendarDays,
   AlertTriangle, Bell, Check, CheckCircle2, ChevronDown, ChevronRight, CircleHelp, CreditCard, FileText,
   ImagePlus, LayoutDashboard, LogOut, MapPin, Megaphone, MessageCircle, Moon, Palette, Plus, Search, Settings2, Sun, Video, X,
-  Send, ShieldCheck, Sparkles, Store, Unlink, Users, WandSparkles, type LucideIcon,
+  Send, ShieldCheck, Sparkles, Store, Unlink, Users, WandSparkles, MoreHorizontal, type LucideIcon,
 } from 'lucide-react';
 import {
   getGetDashboardActivityQueryKey, getGetDashboardContentQueryKey, getGetDashboardSummaryQueryKey,
@@ -31,6 +31,8 @@ import { PrivateMediaImage, PrivateVideoPreview } from '@/components/private-med
 import { optimizeImageForUpload } from '@/lib/media-optimization';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { FlowPromptsPage, IdeasPage, RepurposePage } from '@/features/content-tools/ContentTools';
+import { HomeVoiceCommandCard } from '@/features/editor/VoiceCommandTools';
+import { LocalFlowPromptTool } from '@/features/editor/LocalFlowPromptTool';
 const AdminHub = lazy(() => import('@/features/admin/AdminHub').then((module) => ({ default: module.AdminHub })));
 const BillingPage = lazy(() => import('@/features/billing/BillingPage').then((module) => ({ default: module.BillingPage })));
 const DevBillingPage = lazy(() => import('@/features/dev/DevBusinessFeatures').then((module) => ({ default: module.DevBillingPage })));
@@ -49,6 +51,7 @@ const MediaLibraryPanel = lazy(() => import('@/features/media/MediaLibraryPanel'
 const VideoStudioFlow = lazy(() => import('@/features/video/VideoStudioFlow').then((module) => ({ default: module.VideoStudioFlow })));
 const VideoStudioTools = lazy(() => import('@/features/video/VideoStudioTools').then((module) => ({ default: module.VideoStudioTools })));
 const MediaEditor = lazy(() => import('@/components/media-editor').then((module) => ({ default: module.MediaEditor })));
+const BrowserEditor = lazy(() => import('@/features/editor/BrowserEditor').then((module) => ({ default: module.BrowserEditor })));
 const SupportWidget = lazy(() => import('@/features/support/SupportWidget').then((module) => ({ default: module.SupportWidget })));
 const AgentDashboard = lazy(() => import('@/features/owner/OwnerFeatures').then((module) => ({ default: module.AgentDashboard })));
 const BusinessPhotosPanel = lazy(() => import('@/features/owner/OwnerFeatures').then((module) => ({ default: module.BusinessPhotosPanel })));
@@ -59,7 +62,7 @@ import fullLogo from '@/assets/logo-full-transparent.webp';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import NotFound from '@/pages/not-found';
-import { ClientSwitcher, Phase2NavigationLinks, useClientScope, useWorkspaceNavigation } from '@/features/phase2/Phase2Shell';
+import { ClientSwitcher, Phase2NavigationLinks, useClientScope } from '@/features/phase2/Phase2Shell';
 import type { ActivityItem, AudienceTestResult, DashboardContent as DashboardContentData, MediaAssetItem, PlatformPublishResult, PostItem, SocialAccountSummary, UserProfileUpdate, ViralScore } from '@workspace/api-client-react';
 
 const Phase2Dashboard = lazy(() => import('@/features/phase2/Phase2Surfaces').then((module) => ({ default: module.Phase2Dashboard })));
@@ -449,7 +452,18 @@ function RootRedirect() {
 }
 
 function DashboardRoute() {
-  return <Workspace><DashboardWelcome /><Phase2Dashboard /></Workspace>;
+  return <Workspace><DashboardWelcome /><HomeVoiceCommandCard /><Phase2Dashboard /></Workspace>;
+}
+
+function FlowWorkspacePage() {
+  const session = useAuthSession();
+  const sandboxWithoutAccount = DEV_AUTH_BYPASS && !session.data?.user;
+  return <Workspace>
+    <LocalFlowPromptTool />
+    {sandboxWithoutAccount
+      ? <p className="setting-help">Saved prompt history is available to signed-in accounts. The local prompt builder above works without an API or account.</p>
+      : <FlowPromptsPage />}
+  </Workspace>;
 }
 
 function AppNavigation({ profile }: { profile?: { businessName?: string | null; phone?: string | null; email?: string | null; isAdmin?: boolean; isLifetimeMember?: boolean } }) {
@@ -620,8 +634,6 @@ function MobileWorkspaceBar({ initial, profile, planLabel, onSignOut, logoutPend
   setProfileOpen: (open: boolean) => void;
 }) {
   const [location] = useLocation();
-  const navigation = useWorkspaceNavigation(Boolean(profile?.isAdmin));
-  const serviceItems = navigation.filter(({ path }) => !['/dashboard', '/calendar', '/posts', '/create'].includes(path));
   const [installEvent, setInstallEvent] = useState<(Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> }) | null>(null);
   const { theme, setTheme } = useWorkspaceTheme();
   useEffect(() => {
@@ -660,21 +672,34 @@ function MobileWorkspaceBar({ initial, profile, planLabel, onSignOut, logoutPend
     ['Notifications', '/settings', Bell],
     ...(profile?.isAdmin ? [['Clients', '/admin', Users], ['Add Client', '/dashboard', Plus]] : []),
   ] as [string, string, LucideIcon][];
+  const moreLinks = [
+    ['Calendar', '/calendar', CalendarDays],
+    ['Posts', '/posts', FileText],
+    ['Campaigns', '/campaigns', Megaphone],
+    ['Shop', '/shop', Store],
+    ['Analytics', '/analytics', BarChart3],
+    ['Settings', '/settings', Settings2],
+    ['Profile', '/settings', Users],
+    ['Help', '/agent', CircleHelp],
+  ] as [string, string, LucideIcon][];
   return <>
     <nav className="mobile-bottom-bar" aria-label="Primary mobile navigation" data-testid="mobile-bottom-bar">
       <Link href="/dashboard" className={`mobile-bar-link${location === '/dashboard' ? ' active' : ''}`} aria-current={location === '/dashboard' ? 'page' : undefined} data-testid="mobile-nav-home"><LayoutDashboard size={18} /><span>Home</span></Link>
-      <Link href="/posts" className={`mobile-bar-link${['/posts', '/queue', '/approvals'].includes(location) ? ' active' : ''}`} aria-current={['/posts', '/queue', '/approvals'].includes(location) ? 'page' : undefined} data-testid="mobile-nav-content"><FileText size={18} /><span>Content</span></Link>
-      <Link href="/create" className={`mobile-bar-link mobile-generate${['/create', '/video-studio'].includes(location) ? ' active' : ''}`} aria-current={location === '/create' ? 'page' : undefined} data-testid="mobile-nav-generate"><Plus size={21} /><span>Generate</span></Link>
-      <Link href="/calendar" className={`mobile-bar-link${location === '/calendar' ? ' active' : ''}`} aria-current={location === '/calendar' ? 'page' : undefined} data-testid="mobile-nav-schedule"><CalendarDays size={18} /><span>Schedule</span></Link>
-      <button type="button" className={`mobile-bar-link${profileOpen ? ' active' : ''}`} onClick={() => setProfileOpen(true)} aria-expanded={profileOpen} aria-label="Open profile and tools" data-testid="mobile-nav-profile"><span className="mobile-profile-avatar">{initial}</span><span>Profile</span></button>
+      <Link href="/editor" className={`mobile-bar-link${location === '/editor' ? ' active' : ''}`} aria-current={location === '/editor' ? 'page' : undefined} data-testid="mobile-nav-editor"><Video size={22} /><span>Editor</span></Link>
+      <Link href="/create" className={`mobile-bar-link mobile-generate${['/create', '/video-studio'].includes(location) ? ' active' : ''}`} aria-current={location === '/create' ? 'page' : undefined} data-testid="mobile-nav-create"><Plus size={22} /><span>Create +</span></Link>
+      <Link href="/queue" className={`mobile-bar-link${location === '/queue' ? ' active' : ''}`} aria-current={location === '/queue' ? 'page' : undefined} data-testid="mobile-nav-orders"><FileText size={22} /><span>Orders</span></Link>
+      <button type="button" className={`mobile-bar-link${profileOpen ? ' active' : ''}`} onClick={() => setProfileOpen(true)} aria-expanded={profileOpen} aria-label="Open more menu" data-testid="mobile-nav-more"><MoreHorizontal size={22} /><span>More</span></button>
     </nav>
     {profileOpen && <div className="mobile-sheet-backdrop" onClick={() => setProfileOpen(false)}>
       <section className="mobile-profile-sheet" role="dialog" aria-modal="true" aria-labelledby="mobile-profile-title" onClick={(event) => event.stopPropagation()} data-testid="mobile-profile-sheet">
-        <div className="sheet-handle" /><div className="sheet-title-row"><div><span className="sheet-kicker">YOUR WORKSPACE</span><h2 id="mobile-profile-title">Profile & tools</h2></div><button type="button" autoFocus aria-label="Close profile panel" onClick={() => setProfileOpen(false)} data-testid="close-profile-sheet"><X size={18} /></button></div>
+        <div className="sheet-handle" /><div className="sheet-title-row"><div><span className="sheet-kicker">YOUR WORKSPACE</span><h2 id="mobile-profile-title">More</h2></div><button type="button" autoFocus aria-label="Close more panel" onClick={() => setProfileOpen(false)} data-testid="close-profile-sheet"><X size={18} /></button></div>
         <div className="profile-menu-identity"><span className="profile-avatar">{initial}</span><div><strong>{profile?.businessName || 'Your business'}</strong><small>{profile?.email || profile?.phone || 'Account details unavailable'}</small><em>{profile?.isAdmin ? 'Admin' : planLabel}</em></div></div>
         <div className="profile-menu-grid">{profileLinks.map(([label, path, Icon]) => <Link key={label} href={path} onClick={(event) => { if (label === 'Support') { event.preventDefault(); document.querySelector<HTMLButtonElement>('.support-launcher')?.click(); } if (label === 'Notifications') { event.preventDefault(); document.querySelector<HTMLButtonElement>('.icon-topbar-button')?.click(); } if (label === 'Add Client') { event.preventDefault(); window.dispatchEvent(new Event('acs:add-client-requested')); } setProfileOpen(false); }} data-testid={`mobile-profile-${label.toLowerCase().replaceAll(' ', '-')}`}><Icon size={17} /><span>{label}</span><ChevronRight size={14} /></Link>)}{profile?.isAdmin && <Link href="/admin" onClick={() => setProfileOpen(false)} data-testid="mobile-profile-admin"><ShieldCheck size={17} /><span>Admin hub</span><ChevronRight size={14} /></Link>}</div>
         <nav className="mobile-secondary-links" aria-label="All workspace services">
-          {serviceItems.map(({ label, path, icon: Icon }) => <Link key={path} href={path} onClick={() => setProfileOpen(false)} data-testid={`mobile-service-${label.toLowerCase().replaceAll(' ', '-')}`}><Icon size={14} />{path === '/integrations' ? 'Social accounts' : label}</Link>)}
+          {moreLinks.map(([label, path, Icon]) => <Link key={`${label}-${path}`} href={path} onClick={(event) => {
+            if (label === 'Help') { event.preventDefault(); document.querySelector<HTMLButtonElement>('.support-launcher')?.click(); }
+            setProfileOpen(false);
+          }} data-testid={`mobile-more-${label.toLowerCase()}`}><Icon size={14} />{label}</Link>)}
           {profile?.isAdmin && <Link href="/dashboard#workspace-activity" onClick={() => setProfileOpen(false)} data-testid="mobile-service-workspace-activity"><Activity size={14} />Workspace activity</Link>}
         </nav>
         <button type="button" className="sheet-theme-button" onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')} data-testid="mobile-theme-toggle">{theme === 'light' ? <Moon size={16} /> : <Sun size={16} />} Theme · {theme}</button>
@@ -1937,8 +1962,10 @@ function AppRouter() {
     <Route path="/billing">{DEV_AUTH_BYPASS ? <Workspace><DevBillingPage /></Workspace> : <Workspace><BillingPage /></Workspace>}</Route>
     <Route path="/billing/payment">{DEV_AUTH_BYPASS ? <Workspace><DevPaymentPage /></Workspace> : <NotFound />}</Route>
     <Route path="/ideas"><Workspace><IdeasPage /></Workspace></Route>
-    <Route path="/flow"><Workspace><FlowPromptsPage /></Workspace></Route>
+    <Route path="/flow" component={FlowWorkspacePage} />
     <Route path="/repurpose/:postId"><Workspace><RepurposePage /></Workspace></Route>
+    <Route path="/editor"><Workspace><BrowserEditor /></Workspace></Route>
+    <Route path="/shop"><Workspace><ProductCatalog /></Workspace></Route>
     <Route path="/create" component={CreatePostContent} />
     <Route path="/video-studio" component={CreatePostContent} />
     <Route path="/settings">{DEV_AUTH_BYPASS ? <Workspace><DevWorkspaceSettingsPage /></Workspace> : <SettingsContent />}</Route>

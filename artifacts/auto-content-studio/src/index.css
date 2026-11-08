@@ -2356,3 +2356,63 @@ html.dark .admin-support-error { border-color: #754b4a; color: #f5b7af; backgrou
   .p2-social-grid { grid-template-columns: minmax(0, 1fr); }
   .p2-social-actions .p2-button { flex: 1 1 auto; justify-content: center; }
 }
+
+/* Mobile navigation fit requested by the user; desktop navigation is unchanged. */
+@media (max-width: 900px) {
+  .app-layout { padding-bottom: calc(80px + env(safe-area-inset-bottom)); }
+  .mobile-bottom-bar {
+    grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+    height: calc(64px + env(safe-area-inset-bottom));
+    min-height: 0;
+    padding: 2px 5px env(safe-area-inset-bottom);
+    align-items: center;
+    overflow: hidden;
+  }
+  .mobile-bar-link {
+    width: 100%;
+    min-width: 0;
+    min-height: 58px;
+    gap: 2px;
+    padding: 2px 0;
+    font-size: 10px;
+    line-height: 1.1;
+  }
+  .mobile-bar-link > span:last-child { white-space: nowrap; font-size: 10px; }
+  .mobile-bar-link svg { width: 22px; height: 22px; flex: 0 0 22px; }
+  .mobile-bar-link.mobile-generate {
+    align-self: center;
+    justify-self: stretch;
+    width: 100%;
+    height: 58px;
+    margin: 0;
+    transform: none;
+    border: 0;
+    border-radius: 10px;
+    color: #147f79;
+    background: transparent;
+    box-shadow: none;
+  }
+  .mobile-bar-link.mobile-generate span { color: inherit; font-size: 10px; }
+  .mobile-bar-link.mobile-generate svg {
+    box-sizing: content-box;
+    padding: 4px;
+    border-radius: 50%;
+    color: #fff;
+    background: #147f79;
+  }
+  .mobile-secondary-links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mobile-secondary-links a { min-height: 38px; justify-content: flex-start; font-size: 10px; }
+}
+
+@media (max-width: 560px) {
+  .mobile-bottom-bar { grid-template-columns: repeat(5, minmax(0, 1fr)) !important; height: calc(64px + env(safe-area-inset-bottom)); min-height: 0; padding: 2px 4px env(safe-area-inset-bottom); }
+  .mobile-bar-link { min-height: 58px; padding: 2px 0; font-size: 10px; }
+  .mobile-bar-link > span:last-child { font-size: 10px; }
+  .mobile-bar-link svg { width: 22px; height: 22px; }
+  .mobile-bar-link.mobile-generate { transform: none; }
+}
+
+.local-voice-card-heading small { display: block; margin-top: 3px; line-height: 1.45; }
+.local-voice-language { min-width: 125px; flex: 1 1 125px; }
+.local-voice-language .field { width: 100%; }
+.local-voice-actions > .btn { flex: 1 1 140px; justify-content: center; }

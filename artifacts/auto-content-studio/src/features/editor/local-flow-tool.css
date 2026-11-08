@@ -1,0 +1,16 @@
+.local-flow-tool { margin-bottom: 22px; }
+.local-flow-tool .local-flow-prompt { width: 100%; min-height: 105px; resize: vertical; }
+.local-flow-tool .local-flow-options { display: grid; grid-template-columns: minmax(0,1fr) 110px 110px; gap: 10px; }
+.local-flow-tool .local-flow-prompts { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; margin-top: 14px; }
+.local-flow-tool .local-flow-card { min-width: 0; padding: 13px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg-card); }
+.local-flow-tool .local-flow-card h3 { margin: 0 0 8px; color: var(--text-primary); font-size: 13px; }
+.local-flow-tool .local-flow-card p { color: var(--text-secondary); font-size: 11px; line-height: 1.55; overflow-wrap: anywhere; }
+.local-flow-tool .local-flow-actions { display: flex; flex-wrap: wrap; gap: 7px; }
+.local-flow-tool .local-flow-instructions { display: grid; gap: 4px; margin-top: 12px; padding: 12px; border-radius: 10px; color: var(--text-secondary); background: var(--bg-page); font-size: 11px; }
+.local-flow-tool .local-flow-instructions strong { color: var(--text-primary); }
+.local-flow-tool .local-flow-upload { display: inline-flex; align-items: center; gap: 8px; }
+@media (max-width: 680px) {
+  .local-flow-tool .local-flow-options { grid-template-columns: 1fr 1fr; }
+  .local-flow-tool .local-flow-options > :first-child { grid-column: 1 / -1; }
+  .local-flow-tool .local-flow-prompts { grid-template-columns: 1fr; }
+}
