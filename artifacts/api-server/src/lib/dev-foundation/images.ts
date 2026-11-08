@@ -23,6 +23,7 @@ export type GeneratedImage = {
   aspect_ratio: string;
   style: string;
   url: string;
+  alt_text: string;
   provider: "pollinations" | "huggingface" | "placeholder";
   status: "generated" | "placeholder";
   width: number;
@@ -220,6 +221,7 @@ export async function generateThumbnail(
       aspect_ratio: variant.aspect_ratio,
       style: variant.style,
       url: `/api/dev-sandbox/generation-images/${encodeURIComponent(generationId)}/${encodeURIComponent(fileName)}?workspace=${encodeURIComponent(workspaceId)}`,
+      alt_text: `${variant.style} ${variant.aspect_ratio} visual concept for ${prompt.slice(0, 120)}`,
       provider,
       status: generated ? "generated" : "placeholder",
       width: variant.width,

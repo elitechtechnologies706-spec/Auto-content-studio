@@ -523,27 +523,35 @@ type DevGeneratedImage = {
   aspect_ratio: string;
   style: string;
   url: string;
+  alt_text?: string;
   provider: string;
   status: string;
   width: number;
   height: number;
 };
+type DevGeneratedContent = {
+  captions: string[];
+  hashtags: string[];
+  keywords: string[];
+  hook: string;
+  titles: string[];
+  script_outline: string;
+  platforms: Record<string, string>;
+  provider_used: string;
+  status: string;
+  warning?: string;
+  aeo?: Record<string, unknown>;
+  seo?: Record<string, unknown>;
+  geo?: Record<string, unknown>;
+  viral?: { score?: number; [key: string]: unknown };
+  sales?: Record<string, unknown>;
+  competitor?: Record<string, unknown>;
+};
 type DevGeneration = {
   id: string;
   topic: string;
   workspaceId: string;
-  ai: {
-    captions: string[];
-    hashtags: string[];
-    keywords: string[];
-    hook: string;
-    titles: string[];
-    script_outline: string;
-    platforms: Record<string, string>;
-    provider_used: string;
-    status: string;
-    warning?: string;
-  };
+  ai: DevGeneratedContent;
   images: { images: DevGeneratedImage[]; provider_used: string; status: string };
   createdAt: string;
 };
@@ -552,39 +560,114 @@ function DevFoundationGenerator() {
   const queryClient = useQueryClient();
   const [topic, setTopic] = useState('');
   const [result, setResult] = useState<DevGeneration | null>(null);
+  const [bulkTopics, setBulkTopics] = useState('');
+  const [historySearch, setHistorySearch] = useState('');
+  const [historyProvider, setHistoryProvider] = useState('');
+  const [language, setLanguage] = useState('English');
+  const [includeEmoji, setIncludeEmoji] = useState(false);
+  const [activeTab, setActiveTab] = useState('facebook');
+  const [scheduleAt, setScheduleAt] = useState(() => {
+    const date = new Date(Date.now() + 60 * 60 * 1000);
+    date.setMinutes(date.getMinutes() - date.getTimezoneOffset());
+    return date.toISOString().slice(0, 16);
+  });
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
   const history = useQuery({
-    queryKey: ['dev-sandbox-generation-history'],
-    queryFn: () => devRequest<{ generations: DevGeneration[] }>('/api/dev-sandbox/history'),
+    queryKey: ['dev-sandbox-generation-history', historySearch, historyProvider],
+    queryFn: () => devRequest<{ generations: DevGeneration[] }>(
+      `/api/history?q=${encodeURIComponent(historySearch)}&provider=${encodeURIComponent(historyProvider)}`,
+    ),
     retry: false,
   });
-  const generate = useMutation({
-    mutationFn: async () => {
-      const response = await fetch('/api/generate', {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          'x-acs-dev-workspace': selectedDevWorkspaceId(),
-        },
-        body: JSON.stringify({ topic }),
-      });
-      const payload = await response.json().catch(() => ({})) as { generation?: DevGeneration; error?: string };
-      if (!response.ok || !payload.generation) {
-        throw new Error(payload.error || `Generation failed (${response.status}).`);
-      }
-      return payload.generation;
-    },
-    onSuccess: async (generation) => {
-      setResult(generation);
-      setError('');
-      setTopic('');
-      await queryClient.invalidateQueries({ queryKey: ['dev-sandbox-generation-history'] });
-    },
-    onError: (cause: Error) => setError(cause.message),
+  const schedules = useQuery({
+    queryKey: ['dev-content-schedules'],
+    queryFn: () => devRequest<{ schedules: Array<{ id: string; topic: string; scheduledAt: string; status: string }> }>('/api/schedules'),
+    retry: false,
+    refetchInterval: 30_000,
   });
+  const stats = useQuery({
+    queryKey: ['dev-generation-stats'],
+    queryFn: () => devRequest<{ total_generated: number; total_posted: number; total_preview_only: number; success_rate: number; average_viral_score: number }>('/api/stats'),
+    retry: false,
+  });
+  const templates = useQuery({
+    queryKey: ['dev-generation-templates'],
+    queryFn: () => devRequest<{ templates: Array<{ id: string; name: string; prompt: string }> }>('/api/templates'),
+    retry: false,
+  });
+  const perform = async (path: string, body: Record<string, unknown>) => {
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const payload = await devRequest<Record<string, unknown>>(path, {
+        method: 'POST',
+        body: JSON.stringify(body),
+      });
+      const generated = payload.generation as DevGeneration | undefined;
+      const batch = payload.generations as DevGeneration[] | undefined;
+      if (generated) setResult(generated);
+      else if (batch?.length) setResult(batch[0]);
+      if (typeof payload.note === 'string') setNotice(payload.note);
+      else if (payload.publish && typeof payload.publish === 'object') {
+        setNotice((payload.publish as { message?: string }).message || 'Saved in the local preview.');
+      } else setNotice('Saved in the isolated development workspace.');
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['dev-sandbox-generation-history'] }),
+        queryClient.invalidateQueries({ queryKey: ['dev-content-schedules'] }),
+        queryClient.invalidateQueries({ queryKey: ['dev-generation-stats'] }),
+      ]);
+      return payload;
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'The request could not complete.');
+      return null;
+    } finally {
+      setBusy(false);
+    }
+  };
+  const generateNow = () => {
+    if (!topic.trim()) return;
+    void perform('/api/generate', { topic, language, includeEmoji });
+  };
+  const copyText = async (text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setNotice('Copied to clipboard.');
+    } catch {
+      setError('Clipboard access is unavailable in this browser.');
+    }
+  };
+  const download = (fileName: string, content: string, type: string) => {
+    const anchor = document.createElement('a');
+    anchor.href = URL.createObjectURL(new Blob([content], { type }));
+    anchor.download = fileName;
+    anchor.click();
+    URL.revokeObjectURL(anchor.href);
+  };
+  const contentForTab = () => {
+    if (!result) return '';
+    if (['facebook', 'instagram', 'tiktok', 'youtube', 'x'].includes(activeTab)) {
+      return result.ai.platforms[activeTab] || '';
+    }
+    if (activeTab === 'aeo-seo') return JSON.stringify({ aeo: result.ai.aeo, seo: result.ai.seo, geo: result.ai.geo }, null, 2);
+    if (activeTab === 'viral') return JSON.stringify(result.ai.viral, null, 2);
+    if (activeTab === 'sales') return JSON.stringify(result.ai.sales, null, 2);
+    return JSON.stringify(result.ai.competitor, null, 2);
+  };
+  const scheduleCurrent = () => {
+    if (!result) return;
+    void perform('/api/schedule', { generationId: result.id, scheduledAt: new Date(scheduleAt).toISOString() });
+  };
+  const useHistoryItem = (entry: DevGeneration) => {
+    setResult(entry);
+    setTopic(entry.topic);
+    setNotice('Loaded this saved generation for reuse.');
+  };
   return <section className="dev-panel" aria-labelledby="dev-foundation-title">
     <style>{`
-      .dev-generated-result{display:grid;gap:16px;margin-top:15px;padding:14px;border:1px solid #dce4dc;border-radius:11px;background:#f7f9f4}
+      .dev-generated-result{display:grid;gap:16px;margin-top:15px;padding:14px;border:1px solid #dce4dc;border-radius:11px;background:#f7f9f4;min-width:0}
       .dev-generated-images{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
       .dev-generated-image{display:grid;gap:6px;padding:8px;border:1px solid #dce4dc;border-radius:9px;background:#fff}
       .dev-generated-image img{display:block;width:100%;aspect-ratio:3/2;object-fit:cover;border-radius:6px}
@@ -592,55 +675,117 @@ function DevFoundationGenerator() {
       .dev-generated-copy{display:grid;gap:10px}.dev-generated-copy h3,.dev-generated-copy h4{margin:0;font-size:11px}
       .dev-caption-list,.dev-platform-copy{display:grid;gap:7px}
       .dev-caption-list article,.dev-platform-copy article{padding:9px;border:1px solid #e3e9e1;border-radius:8px;background:#fff;font-size:11px;line-height:1.5}
-      .dev-platform-copy{grid-template-columns:repeat(2,minmax(0,1fr))}
-      .dev-generated-copy p{margin:0;color:#53645b;font-size:11px;line-height:1.5;white-space:pre-wrap}
+      .dev-platform-copy{grid-template-columns:repeat(2,minmax(0,1fr))}.dev-generated-copy p{margin:0;color:#53645b;font-size:11px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
       .dev-generated-meta{display:flex;gap:12px;flex-wrap:wrap;color:#617368;font-size:10px}
-      .dev-generation-history small{color:#77837c;font-size:10px}
-      .dev-generation-history{display:grid;gap:8px;margin-top:16px;padding-top:13px;border-top:1px solid #e3e9e1}
-      .dev-generation-history article{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid #edf0eb;font-size:11px}
-      @media(max-width:700px){.dev-generated-images{grid-template-columns:repeat(2,minmax(0,1fr))}.dev-platform-copy{grid-template-columns:1fr}}
+      .dev-generation-history small{color:#77837c;font-size:10px}.dev-generation-history{display:grid;gap:8px;margin-top:16px;padding-top:13px;border-top:1px solid #e3e9e1}
+      .dev-generation-history article{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:8px;padding:8px 0;border-top:1px solid #edf0eb;font-size:11px}
+      .dev-tool-row{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.dev-tool-row button,.dev-tool-row select,.dev-tool-row input{max-width:100%;min-height:36px}
+      .dev-output-tabs{display:flex;gap:6px;overflow-x:auto;padding:5px 1px}.dev-output-tabs button{white-space:nowrap}
+      .dev-calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}.dev-calendar-cell{min-height:58px;padding:5px;border:1px solid #dce4dc;border-radius:7px;font-size:9px;overflow-wrap:anywhere}
+      .dev-stat-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:12px 0}.dev-stat-grid article{padding:10px;border:1px solid #dce4dc;border-radius:8px;background:#fff}.dev-stat-grid strong{display:block;font-size:18px}
+      @media(max-width:700px){.dev-generated-images{grid-template-columns:repeat(2,minmax(0,1fr))}.dev-platform-copy{grid-template-columns:1fr}.dev-calendar-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.dev-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.dev-generation-history article{grid-template-columns:1fr}}
       .dark .dev-generated-result,.dark .dev-generated-image,.dark .dev-caption-list article,.dark .dev-platform-copy article{background:#17231e;border-color:#33443b}.dark .dev-generated-copy p{color:#ccd8ce}.dark .dev-generation-history{border-color:#33443b}.dark .dev-generation-history article{border-color:#293a31}
+      .dark .dev-stat-grid article,.dark .dev-calendar-cell{background:#17231e;border-color:#33443b}
     `}</style>
-    <div className="dev-panel-head"><div><h2 id="dev-foundation-title">AI captions + image concepts</h2><p>Generate platform copy and six image variations together. Provider keys remain server-side.</p></div><Sparkles size={18} color="#587766" /></div>
-    <form onSubmit={(event) => { event.preventDefault(); setError(''); generate.mutate(); }}>
-      <label className="dev-field"><span>What is this video about?</span><textarea className="dev-input" value={topic} onChange={(event) => setTopic(event.target.value)} maxLength={200} required placeholder="Describe a product, service, or video idea" data-testid="input-foundation-topic" /></label>
-      {error && <DevError error={error} retry={() => generate.mutate()} />}
-      <button className="dev-btn" type="submit" style={{ background: '#286b58', color: '#fff', marginTop: 10 }} disabled={generate.isPending || !topic.trim()} data-testid="button-foundation-generate">
-        {generate.isPending ? 'Generating captions and images…' : 'Generate captions + thumbnails'}
-      </button>
+    <div className="dev-panel-head"><div><h2 id="dev-foundation-title">Content Studio</h2><p>Generate platform copy, AEO/SEO, viral ideas, sales copy and safe competitor research prompts.</p></div><Sparkles size={18} color="#587766" /></div>
+    <div className="dev-stat-grid" aria-label="Content statistics">
+      <article><small>Total Generated</small><strong>{stats.data?.total_generated ?? 0}</strong></article>
+      <article><small>Total Posted</small><strong>{stats.data?.total_posted ?? 0}</strong></article>
+      <article><small>Success Rate</small><strong>{stats.data?.success_rate ?? 0}%</strong></article>
+      <article><small>Avg Viral Score</small><strong>{stats.data?.average_viral_score ?? 0}</strong></article>
+      <article><small>Local Previews</small><strong>{stats.data?.total_preview_only ?? 0}</strong></article>
+    </div>
+    <form onSubmit={(event) => { event.preventDefault(); generateNow(); }}>
+      <label className="dev-field"><span>What is this video about?</span><textarea className="dev-input" value={topic} onChange={(event) => setTopic(event.target.value.slice(0, 500))} maxLength={500} required placeholder="Describe a product, service, or video idea" data-testid="input-foundation-topic" /></label>
+      <div className="dev-tool-row">
+        <label>Language <select value={language} onChange={(event) => setLanguage(event.target.value)}><option>English</option><option>Luganda</option><option>Swahili</option><option>French</option><option>Spanish</option></select></label>
+        <label><input type="checkbox" checked={includeEmoji} onChange={(event) => setIncludeEmoji(event.target.checked)} /> Include emojis</label>
+        <label>Template <select defaultValue="" onChange={(event) => { const selected = templates.data?.templates.find((item) => item.id === event.target.value); if (selected) setTopic((current) => current ? `${current}. ${selected.prompt}`.slice(0, 500) : selected.prompt); }}>
+          <option value="">Choose a content template</option>{templates.data?.templates.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+        </select></label>
+      </div>
+      {error && <DevError error={error} retry={generateNow} />}
+      {notice && <p role="status" style={{ color: '#286b58', fontSize: 11 }}>{notice}</p>}
+      <div className="dev-tool-row">
+        <button className="dev-btn" type="submit" style={{ background: '#286b58', color: '#fff' }} disabled={busy || !topic.trim()} data-testid="button-foundation-generate">
+          {busy ? 'Working…' : 'Generate'}
+        </button>
+        <button type="button" className="dev-btn" disabled={busy || !bulkTopics.trim()} onClick={() => {
+          const topics = bulkTopics.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).slice(0, 3);
+          void perform('/api/generate-bulk', { topics, language, includeEmoji });
+        }}>Generate Bulk (up to 3)</button>
+        <button type="button" className="dev-btn" disabled={busy || !topic.trim()} onClick={() => void perform('/api/generate-calendar', { niche: topic, days: 30, language })}>Generate 30-Day Calendar</button>
+        <button type="button" className="dev-btn" disabled={busy || !topic.trim()} onClick={() => void perform('/api/generate-series', { topic, days: 7, language })}>Generate 7-Day Series</button>
+      </div>
+      <label className="dev-field"><span>Bulk topics — one per line, up to 3</span><textarea className="dev-input" value={bulkTopics} onChange={(event) => setBulkTopics(event.target.value)} maxLength={1500} rows={3} placeholder={'New product launch\nCustomer FAQ\nBehind the scenes'} /></label>
+      <small style={{ display: 'block', marginTop: 8, color: '#77837c' }}>Image generation may use your account’s Pollen allowance. Requests run only after you click Generate. Local scheduler and Post Now are preview-only; no external platform post is sent.</small>
     </form>
-    <small style={{ display: 'block', marginTop: 8, color: '#77837c' }}>Pollinations image generation may use your account’s Pollen allowance. Requests run only after you click Generate.</small>
     {result && <div className="dev-generated-result" data-testid="foundation-generation-result">
       <div className="dev-generated-meta">
-        <strong>{result.topic}</strong>
-        <span>Copy: {result.ai.provider_used} · {result.ai.status}</span>
-        <span>Images: {result.images.provider_used} · {result.images.status}</span>
+        <strong>{result.topic}</strong><span>Copy: {result.ai.provider_used} · {result.ai.status}</span><span>Images: {result.images.provider_used} · {result.images.status}</span>
+        <span>Viral score: {result.ai.viral?.score ?? 0}/100</span>
       </div>
       {result.ai.warning && <p role="status" style={{ color: '#a23b32', fontSize: 11 }}>{result.ai.warning}</p>}
       <div className="dev-generated-images" aria-label="Generated image variations">
         {result.images.images.map((image) => <article className="dev-generated-image" key={image.id}>
-          <img src={image.url} alt={`${result.topic}, ${image.aspect_ratio}, ${image.style} style`} loading="lazy" />
-          <strong>{image.aspect_ratio} · {image.style}</strong>
-          <small>{image.status === 'generated' ? image.provider : 'Local placeholder'}</small>
+          <img src={image.url} alt={image.alt_text || `${result.topic}, ${image.aspect_ratio}, ${image.style} style`} loading="lazy" />
+          <strong>{image.aspect_ratio} · {image.style}</strong><small>{image.status === 'generated' ? image.provider : 'Local placeholder'}</small>
         </article>)}
       </div>
+      <div className="dev-tool-row">
+        <button type="button" onClick={() => void copyText(JSON.stringify(result.ai, null, 2))}>Copy All Pack</button>
+        <label>Schedule at <input type="datetime-local" value={scheduleAt} onChange={(event) => setScheduleAt(event.target.value)} /></label>
+        <button type="button" disabled={busy} onClick={scheduleCurrent}>Schedule</button>
+        <button type="button" disabled={busy} onClick={() => void perform('/api/post-now', { generationId: result.id })}>Post Now</button>
+        <button type="button" disabled={busy} onClick={() => void perform('/api/regenerate', { id: result.id, language, includeEmoji })}>Regenerate</button>
+        <button type="button" onClick={() => download('content-pack.json', JSON.stringify(result, null, 2), 'application/json')}>Export JSON</button>
+        <button type="button" onClick={() => download('content-pack.txt', JSON.stringify(result.ai, null, 2), 'text/plain')}>Export TXT</button>
+        <button type="button" onClick={() => window.print()}>Export PDF</button>
+      </div>
+      <div className="dev-output-tabs" role="tablist" aria-label="Content output sections">
+        {['facebook', 'instagram', 'tiktok', 'youtube', 'x', 'aeo-seo', 'viral', 'sales', 'competitor'].map((tab) =>
+          <button type="button" key={tab} role="tab" aria-selected={activeTab === tab} onClick={() => setActiveTab(tab)}>{tab === 'aeo-seo' ? 'AEO / SEO' : tab[0].toUpperCase() + tab.slice(1)}</button>)}
+      </div>
       <div className="dev-generated-copy">
-        <h3>Three captions</h3>
-        <div className="dev-caption-list">{result.ai.captions.map((caption, index) => <article key={`${index}-${caption}`}>{caption}</article>)}</div>
-        <h4>Hook</h4><p>{result.ai.hook}</p>
-        <h4>Titles</h4><p>{result.ai.titles.join(' · ')}</p>
-        <h4>Hashtags</h4><p>{result.ai.hashtags.join(' ')}</p>
-        <h4>Keywords</h4><p>{result.ai.keywords.join(' · ')}</p>
-        <h4>Script outline</h4><p>{result.ai.script_outline}</p>
-        <h4>Platform versions</h4>
-        <div className="dev-platform-copy">{Object.entries(result.ai.platforms).map(([platform, copy]) => <article key={platform}><strong>{platform}</strong><br />{copy}</article>)}</div>
+        <h3>{activeTab === 'aeo-seo' ? 'AEO / SEO / GEO' : `${activeTab[0].toUpperCase()}${activeTab.slice(1)} output`}</h3>
+        <p>{contentForTab()}</p>
+        <button type="button" onClick={() => void copyText(contentForTab())}>Copy this section</button>
       </div>
     </div>}
     <div className="dev-generation-history">
-      <strong>Recent generation history</strong>
+      <strong>History</strong>
+      <div className="dev-tool-row">
+        <input aria-label="Search history" placeholder="Search saved topics" value={historySearch} onChange={(event) => setHistorySearch(event.target.value)} />
+        <select aria-label="Filter history by provider" value={historyProvider} onChange={(event) => setHistoryProvider(event.target.value)}><option value="">All providers</option><option value="gemini">Gemini</option><option value="groq">Groq</option><option value="local">Local fallback</option></select>
+        <button type="button" onClick={() => download('history.json', JSON.stringify(history.data?.generations || [], null, 2), 'application/json')}>Export History</button>
+      </div>
       {history.isLoading ? <span>Loading history…</span> : history.isError ? <span>History is unavailable.</span> : history.data?.generations.length
-        ? history.data.generations.slice(0, 5).map((entry) => <article key={entry.id}><span>{entry.topic}{entry.ai?.captions?.[0] ? ` — ${entry.ai.captions[0]}` : ''}</span><small>{new Date(entry.createdAt).toLocaleString()}</small></article>)
+        ? history.data.generations.slice(0, 20).map((entry) => <article key={entry.id}>
+          <span><strong>{entry.topic}</strong><small>{entry.ai?.captions?.[0] || ''}</small><small>{new Date(entry.createdAt).toLocaleString()}</small></span>
+          <span className="dev-tool-row">
+            <button type="button" onClick={() => useHistoryItem(entry)}>View / Reuse</button>
+            <button type="button" onClick={() => void copyText(JSON.stringify(entry, null, 2))}>Copy</button>
+            <button type="button" onClick={async () => { if (window.confirm('Delete this local history item?')) { await devRequest(`/api/history/${encodeURIComponent(entry.id)}`, { method: 'DELETE' }); await queryClient.invalidateQueries({ queryKey: ['dev-sandbox-generation-history'] }); if (result?.id === entry.id) setResult(null); } }}>Delete</button>
+          </span>
+        </article>)
         : <span>No generations yet.</span>}
+    </div>
+    <div className="dev-generation-history">
+      <strong>30-day calendar</strong>
+      <div className="dev-calendar-grid">
+        {Array.from({ length: 30 }, (_, index) => {
+          const date = new Date(); date.setDate(date.getDate() + index);
+          const matches = schedules.data?.schedules.filter((item) => new Date(item.scheduledAt).toDateString() === date.toDateString()) || [];
+          return <article className="dev-calendar-cell" key={date.toISOString()}><strong>{date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</strong>
+            {matches.map((item) => <small key={item.id} style={{ display: 'block' }}>{item.topic} · {item.status}</small>)}
+          </article>;
+        })}
+      </div>
+      <div className="dev-tool-row">
+        <button type="button" disabled={busy} onClick={() => void perform('/api/schedule-all', { generationIds: history.data?.generations.slice(0, 30).map((entry) => entry.id) || [] })}>Schedule All Saved</button>
+        <button type="button" onClick={() => void queryClient.invalidateQueries({ queryKey: ['dev-content-schedules'] })}>Refresh Calendar</button>
+      </div>
+      <small>Scheduler runs every 5 minutes in the isolated DEV sandbox and marks due items as local previews only.</small>
     </div>
   </section>;
 }

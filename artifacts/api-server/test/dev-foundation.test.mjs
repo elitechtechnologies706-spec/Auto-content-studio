@@ -55,8 +55,22 @@ test("public local health reports only key presence and SQLite readiness", async
   assert.doesNotMatch(JSON.stringify(data), /secret|token-value/i);
 });
 
+test("DEV provider status exposes only status codes and provider configuration", async () => {
+  const response = await fetch(`${baseUrl}/dev/provider-status`);
+  const data = await response.json();
+  assert.equal(response.status, 200);
+  assert.deepEqual(data, {
+    gemini: { status: "fail", status_code: 0 },
+    groq: { status: "fail", status_code: 0 },
+    pollinations: { configured: false },
+    hf: { configured: false },
+  });
+  assert.doesNotMatch(JSON.stringify(data), /key|secret|token-value/i);
+});
+
 test("foundation helpers sanitize input, retry failures, and rate-limit generation", async () => {
   assert.equal(devUtils.sanitizeTopic("  New\nshoes\u0000 today  "), "New shoes today");
+  assert.equal(devUtils.sanitizeTopic("x".repeat(510)).length, 500);
   let attempts = 0;
   const retried = await devUtils.retry(async () => {
     attempts += 1;
@@ -122,8 +136,87 @@ test("health and generation routes disappear outside the local isolated DEV sand
   process.env.NETLIFY = "true";
   try {
     assert.equal((await fetch(`${baseUrl}/health`)).status, 404);
+    assert.equal((await fetch(`${baseUrl}/dev/provider-status`)).status, 404);
     assert.equal((await fetch(`${baseUrl}/generate`, { method: "POST" })).status, 404);
+    assert.equal((await fetch(`${baseUrl}/history`)).status, 404);
+    assert.equal((await fetch(`${baseUrl}/templates`)).status, 404);
   } finally {
     delete process.env.NETLIFY;
   }
+});
+
+test("content tools support bulk, calendar, series, history, scheduling and local-only Post Now", async () => {
+  const post = (path, body) => fetch(`${baseUrl}${path}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const generatedResponse = await post("/generate", { topic: "Test video", language: "English", includeEmoji: false });
+  assert.equal(generatedResponse.status, 201);
+  const generated = (await generatedResponse.json()).generation;
+  const answerWords = generated.ai.aeo.direct_answer.split(/\s+/).length;
+  assert.ok(answerWords >= 40 && answerWords <= 60);
+  assert.equal(generated.ai.aeo.faqs.length, 3);
+  assert.equal(generated.ai.aeo.people_also_ask.length, 5);
+  assert.ok(generated.ai.seo.title.length < 60);
+  assert.ok(generated.ai.seo.meta_description.length < 155);
+  assert.equal(generated.ai.seo.primary_keywords.length, 5);
+  assert.equal(generated.ai.seo.long_tail_keywords.length, 5);
+  assert.equal(generated.ai.seo.blog_paragraph.split(/\s+/).length, 150);
+  assert.equal(generated.ai.viral.hooks.controversial_safe.length > 0, true);
+  assert.equal(generated.ai.sales.objections.length, 3);
+  assert.equal(generated.ai.competitor.repurposed_posts.length, 7);
+
+  const bulkResponse = await post("/generate-bulk", { topics: ["Bulk one", "Bulk two", "Bulk three"] });
+  const bulk = await bulkResponse.json();
+  assert.equal(bulkResponse.status, 201);
+  assert.equal(bulk.generations.length, 3);
+
+  const calendarResponse = await post("/generate-calendar", { niche: "Education", days: 3 });
+  const calendar = await calendarResponse.json();
+  assert.equal(calendarResponse.status, 201);
+  assert.equal(calendar.entries.length, 3);
+  const seriesResponse = await post("/generate-series", { topic: "Test video", days: 7 });
+  const series = await seriesResponse.json();
+  assert.equal(seriesResponse.status, 201);
+  assert.equal(series.entries.length, 7);
+
+  const templateResponse = await fetch(`${baseUrl}/templates`);
+  assert.equal(templateResponse.status, 200);
+  assert.ok((await templateResponse.json()).templates.length >= 7);
+  const historyResponse = await fetch(`${baseUrl}/history?q=Test`);
+  const history = await historyResponse.json();
+  assert.equal(historyResponse.status, 200);
+  assert.ok(history.generations.some((entry) => entry.id === generated.id));
+  assert.equal((await fetch(`${baseUrl}/history/${generated.id}`)).status, 200);
+
+  const regeneratedResponse = await post("/regenerate", { id: generated.id });
+  assert.equal(regeneratedResponse.status, 201);
+  const regenerated = (await regeneratedResponse.json()).generation;
+
+  const scheduleResponse = await post("/schedule", {
+    generationId: generated.id,
+    scheduledAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+  });
+  assert.equal(scheduleResponse.status, 201);
+  const scheduleAllResponse = await post("/schedule-all", {
+    generationIds: [regenerated.id],
+    startAt: new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString(),
+  });
+  assert.equal(scheduleAllResponse.status, 201);
+  const schedules = await (await fetch(`${baseUrl}/schedules`)).json();
+  assert.ok(schedules.schedules.length >= 2);
+
+  const previewResponse = await post("/post-now", { generationId: generated.id });
+  const preview = await previewResponse.json();
+  assert.equal(previewResponse.status, 201);
+  assert.equal(preview.publish.status, "preview_only");
+  assert.match(preview.publish.message, /no external post was sent/i);
+  assert.equal((await fetch(`${baseUrl}/stats`)).status, 200);
+  const trends = await (await fetch(`${baseUrl}/trends?niche=Education`)).json();
+  assert.equal(trends.live_data, false);
+
+  const deleted = await fetch(`${baseUrl}/history/${regenerated.id}`, { method: "DELETE" });
+  assert.equal(deleted.status, 200);
+  assert.equal((await fetch(`${baseUrl}/history/${regenerated.id}`)).status, 404);
 });

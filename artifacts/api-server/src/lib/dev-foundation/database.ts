@@ -38,6 +38,17 @@ export function ensureDevFoundationSchema(database: DatabaseSync): void {
       reference_id TEXT NOT NULL,
       created_at TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS dev_content_schedules (
+      id TEXT PRIMARY KEY,
+      workspace_id TEXT NOT NULL REFERENCES dev_workspaces(id),
+      generation_id TEXT,
+      topic TEXT NOT NULL,
+      scheduled_at TEXT NOT NULL,
+      status TEXT NOT NULL CHECK (status IN ('scheduled', 'preview_only', 'cancelled')),
+      content_json TEXT NOT NULL,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL
+    );
   `);
   const generationColumns = new Set(
     (database.prepare("PRAGMA table_info(dev_generations)").all() as Array<{ name: string }>).map((column) => column.name),
@@ -71,6 +82,10 @@ export function saveGeneration(
     VALUES (?, ?, 'generation', ?, ?)
   `).run(`generation:${generation.id}`, generation.workspaceId, generation.id, generation.createdAt);
 
+  writeHistoryBackup(database, historyPath);
+}
+
+export function writeHistoryBackup(database: DatabaseSync, historyPath: string): void {
   const history = database.prepare(`
     SELECT id, workspace_id AS workspaceId, topic, caption, thumbnail_url AS thumbnailUrl,
       mode AS providerUsed, created_at AS createdAt, result_json AS resultJson

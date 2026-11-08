@@ -1,12 +1,22 @@
 import { createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { AsyncLocalStorage } from "node:async_hooks";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, extname, resolve } from "node:path";
 import { Router, type IRouter, type RequestHandler } from "express";
 import type { DatabaseSync } from "node:sqlite";
 import { getDevFoundationKeyStatus, logDevFoundationKeyPresence } from "../lib/dev-foundation/config";
 import { checkProviderStatus, generateContent } from "../lib/dev-foundation/ai";
-import { ensureDevFoundationSchema, listGenerations, recordSchedule, saveGeneration } from "../lib/dev-foundation/database";
+import { readGenerationStats } from "../lib/dev-foundation/analytics";
+import { createTrendsPack } from "../lib/dev-foundation/trends";
+import { publishToFacebookPreview } from "../lib/dev-foundation/publisher";
+import { processDueSchedules, startDevScheduler } from "../lib/dev-foundation/scheduler";
+import {
+  ensureDevFoundationSchema,
+  listGenerations,
+  recordSchedule,
+  saveGeneration,
+  writeHistoryBackup,
+} from "../lib/dev-foundation/database";
 import { generateThumbnail } from "../lib/dev-foundation/images";
 import { allowRateLimitedRequest, logDevEvent, sanitizeTopic } from "../lib/dev-foundation/utils";
 
@@ -369,6 +379,42 @@ function getDatabase(): Promise<DatabaseSync> {
   return databasePromise;
 }
 
+type OutputLanguage = "English" | "Luganda" | "Swahili" | "French" | "Spanish";
+const OUTPUT_LANGUAGES: OutputLanguage[] = ["English", "Luganda", "Swahili", "French", "Spanish"];
+
+function parseOutputLanguage(value: unknown): OutputLanguage {
+  return OUTPUT_LANGUAGES.includes(value as OutputLanguage) ? value as OutputLanguage : "English";
+}
+
+async function createGeneratedPack(
+  topic: string,
+  workspaceId: string,
+  language: OutputLanguage = "English",
+  includeEmoji = false,
+) {
+  const database = await getDatabase();
+  const id = randomUUID();
+  const createdAt = new Date().toISOString();
+  const [ai, images] = await Promise.all([
+    generateContent(topic, { language, includeEmoji }),
+    generateThumbnail(topic, id, workspaceId, generatedImagesPath),
+  ]);
+  const result = { id, workspaceId, topic, ai, images, createdAt };
+  saveGeneration(database, historyPath, {
+    id,
+    workspaceId,
+    topic,
+    caption: ai.captions[0] || ai.hook,
+    thumbnailUrl: images.images[0]?.url || "",
+    providerUsed: `ai:${ai.provider_used};images:${images.provider_used}`,
+    createdAt,
+    result,
+  });
+  return result;
+}
+
+if (isDevSandboxEnabled()) startDevScheduler(getDatabase);
+
 const requireDevSandbox: RequestHandler = (req, res, next) => {
   if (!isDevSandboxEnabled()) {
     res.sendStatus(404);
@@ -403,6 +449,10 @@ const requireDevSandbox: RequestHandler = (req, res, next) => {
 };
 
 router.use("/dev-sandbox", requireDevSandbox);
+router.use([
+  "/generate", "/generate-bulk", "/generate-calendar", "/generate-series", "/regenerate",
+  "/history", "/templates", "/schedule", "/schedules", "/schedule-all", "/post-now", "/stats", "/trends",
+], requireDevSandbox);
 
 router.get("/health", async (_req, res) => {
   if (!isDevSandboxEnabled()) {
@@ -459,43 +509,13 @@ router.post("/generate", async (req, res, next) => {
     res.status(400).json({ error: "Enter a short topic to generate content." });
     return;
   }
-  const workspaceId = req.get("x-acs-dev-workspace") || DEV_WORKSPACE_ID;
-  if (!/^[a-z0-9-]{1,80}$/i.test(workspaceId)) {
-    res.status(400).json({ error: "Choose a valid development workspace." });
-    return;
-  }
   try {
-    const database = await getDatabase();
-    const owner = database.prepare(
-      "SELECT id FROM dev_workspaces WHERE id = ? AND user_id = ?",
-    ).get(workspaceId, DEV_USER_ID);
-    if (!owner) {
-      res.status(404).json({ error: "This local development workspace was not found." });
-      return;
-    }
-    const id = randomUUID();
-    const [ai, images] = await Promise.all([
-      generateContent(topic),
-      generateThumbnail(topic, id, workspaceId, generatedImagesPath),
-    ]);
-    const generation = {
-      id,
-      workspaceId,
+    const generation = await createGeneratedPack(
       topic,
-      ai,
-      images,
-      createdAt: new Date().toISOString(),
-    };
-    saveGeneration(database, historyPath, {
-      id,
-      workspaceId,
-      topic,
-      caption: ai.captions[0] || topic,
-      thumbnailUrl: images.images[0]?.url || "",
-      providerUsed: ai.provider_used,
-      createdAt: generation.createdAt,
-      result: generation,
-    });
+      activeWorkspaceId(),
+      parseOutputLanguage(req.body?.language),
+      req.body?.includeEmoji === true,
+    );
     logDevEvent("generation_saved");
     res.status(201).json({ generation });
   } catch (error) {
@@ -512,6 +532,381 @@ router.get("/dev-sandbox/history", async (_req, res, next) => {
   } catch (error) {
     next(error);
   }
+});
+
+function calendarDate(offset: number): string {
+  const date = new Date();
+  date.setUTCDate(date.getUTCDate() + offset);
+  date.setUTCHours(6, 0, 0, 0);
+  return date.toISOString();
+}
+
+function insertContentSchedule(
+  database: DatabaseSync,
+  input: {
+    workspaceId: string;
+    generationId?: string | null;
+    topic: string;
+    scheduledAt: string;
+    status?: "scheduled" | "preview_only";
+    content: unknown;
+  },
+) {
+  const id = randomUUID();
+  database.prepare(`
+    INSERT INTO dev_content_schedules (
+      id, workspace_id, generation_id, topic, scheduled_at, status, content_json, created_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    id,
+    input.workspaceId,
+    input.generationId || null,
+    input.topic,
+    input.scheduledAt,
+    input.status || "scheduled",
+    JSON.stringify(input.content),
+    new Date().toISOString(),
+  );
+  return { id, ...input, status: input.status || "scheduled" };
+}
+
+router.post("/generate-bulk", async (req, res, next) => {
+  const key = `bulk:${req.ip || "local"}`;
+  if (!allowRateLimitedRequest(key, { limit: 2 })) {
+    res.status(429).json({ error: "Bulk generation is temporarily rate-limited." });
+    return;
+  }
+  const topics = Array.isArray(req.body?.topics)
+    ? [...new Set((req.body.topics as unknown[]).map(sanitizeTopic).filter(Boolean))].slice(0, 3)
+    : [];
+  if (!topics.length) {
+    res.status(400).json({ error: "Provide 1-3 topics to generate." });
+    return;
+  }
+  try {
+    const workspaceId = activeWorkspaceId();
+    const language = parseOutputLanguage(req.body?.language);
+    const includeEmoji = req.body?.includeEmoji === true;
+    const generations = await Promise.all(
+      topics.map((topic) => createGeneratedPack(topic, workspaceId, language, includeEmoji)),
+    );
+    res.status(201).json({ generations, max_topics: 3 });
+  } catch {
+    res.status(503).json({ error: "Bulk generation could not complete. Try fewer topics or retry shortly." });
+  }
+});
+
+router.post("/generate-calendar", async (req, res) => {
+  const niche = sanitizeTopic(req.body?.niche);
+  const requestedDays = Number(req.body?.days ?? 30);
+  const days = Number.isFinite(requestedDays) ? Math.max(1, Math.min(30, Math.floor(requestedDays))) : 30;
+  if (!niche) {
+    res.status(400).json({ error: "Enter a niche for the calendar." });
+    return;
+  }
+  try {
+    const database = await getDatabase();
+    const angles = [
+      "beginner overview", "frequently asked question", "step-by-step tip", "common misconception to verify",
+      "behind-the-scenes idea", "short story or example", "checklist", "myth versus fact to verify",
+      "quick demonstration", "audience question",
+    ];
+    const entries = Array.from({ length: days }, (_, index) => {
+      const topic = `${niche}: ${angles[index % angles.length]} ${Math.floor(index / angles.length) ? `(${Math.floor(index / angles.length) + 1})` : ""}`.trim();
+      const scheduledAt = calendarDate(index + 1);
+      return insertContentSchedule(database, {
+        workspaceId: activeWorkspaceId(),
+        topic,
+        scheduledAt,
+        content: { kind: "calendar_idea", topic, language: parseOutputLanguage(req.body?.language) },
+      });
+    });
+    res.status(201).json({
+      entries,
+      days,
+      note: "Calendar entries are local draft ideas; generate a full content pack before publishing.",
+    });
+  } catch {
+    res.status(503).json({ error: "The calendar could not be created in the local sandbox." });
+  }
+});
+
+router.post("/generate-series", async (req, res) => {
+  const topic = sanitizeTopic(req.body?.topic);
+  const requestedDays = Number(req.body?.days ?? 7);
+  const days = Number.isFinite(requestedDays) ? Math.max(1, Math.min(14, Math.floor(requestedDays))) : 7;
+  if (!topic) {
+    res.status(400).json({ error: "Enter a topic for the series." });
+    return;
+  }
+  try {
+    const database = await getDatabase();
+    const angles = [
+      "the starting point", "one useful detail", "a common question", "a practical example",
+      "a misconception to check", "a short story", "recap and next steps",
+    ];
+    const entries = Array.from({ length: days }, (_, index) => {
+      const seriesTopic = `${topic}: ${angles[index % angles.length]}`;
+      return insertContentSchedule(database, {
+        workspaceId: activeWorkspaceId(),
+        topic: seriesTopic,
+        scheduledAt: calendarDate(index + 1),
+        content: { kind: "series_idea", topic: seriesTopic, day: index + 1, language: parseOutputLanguage(req.body?.language) },
+      });
+    });
+    res.status(201).json({ entries, days, note: "Series entries are local draft ideas." });
+  } catch {
+    res.status(503).json({ error: "The series could not be created in the local sandbox." });
+  }
+});
+
+router.post("/regenerate", async (req, res) => {
+  const generationId = typeof req.body?.id === "string"
+    ? req.body.id
+    : typeof req.body?.generationId === "string" ? req.body.generationId : "";
+  try {
+    const database = await getDatabase();
+    const row = generationId
+      ? database.prepare("SELECT topic FROM dev_generations WHERE id = ? AND workspace_id = ?")
+        .get(generationId, activeWorkspaceId()) as { topic: string } | undefined
+      : undefined;
+    const topic = sanitizeTopic(req.body?.topic) || row?.topic || "";
+    if (!topic) {
+      res.status(404).json({ error: "Choose a saved generation or enter a topic to regenerate." });
+      return;
+    }
+    const generation = await createGeneratedPack(
+      topic,
+      activeWorkspaceId(),
+      parseOutputLanguage(req.body?.language),
+      req.body?.includeEmoji === true,
+    );
+    res.status(201).json({ generation });
+  } catch {
+    res.status(503).json({ error: "Regeneration could not complete. Try again shortly." });
+  }
+});
+
+router.get("/history", async (req, res) => {
+  try {
+    const database = await getDatabase();
+    const query = sanitizeTopic(req.query.q).toLowerCase();
+    const provider = typeof req.query.provider === "string" ? req.query.provider.toLowerCase() : "";
+    const generations = listGenerations(database, activeWorkspaceId(), 500)
+      .filter((entry) => {
+        const value = entry as Record<string, unknown>;
+        const topic = String(value.topic || "").toLowerCase();
+        const ai = value.ai && typeof value.ai === "object" ? value.ai as Record<string, unknown> : {};
+        const used = String(ai.provider_used || value.provider_used || value.providerUsed || "").toLowerCase();
+        return (!query || topic.includes(query)) && (!provider || used.includes(provider));
+      });
+    res.json({ generations });
+  } catch {
+    res.status(503).json({ error: "Generation history is temporarily unavailable." });
+  }
+});
+
+router.get("/history/:id", async (req, res) => {
+  try {
+    const database = await getDatabase();
+    const row = database.prepare(`
+      SELECT result_json AS resultJson FROM dev_generations WHERE id = ? AND workspace_id = ?
+    `).get(req.params.id, activeWorkspaceId()) as { resultJson: string } | undefined;
+    if (!row) {
+      res.sendStatus(404);
+      return;
+    }
+    res.json(JSON.parse(row.resultJson));
+  } catch {
+    res.status(503).json({ error: "That history item could not be loaded." });
+  }
+});
+
+router.delete("/history/:id", async (req, res) => {
+  try {
+    const database = await getDatabase();
+    const row = database.prepare(`
+      SELECT result_json AS resultJson FROM dev_generations WHERE id = ? AND workspace_id = ?
+    `).get(req.params.id, activeWorkspaceId()) as { resultJson: string } | undefined;
+    if (!row) {
+      res.sendStatus(404);
+      return;
+    }
+    let result: { images?: { images?: Array<{ fileName?: string }> } } = {};
+    try { result = JSON.parse(row.resultJson) as typeof result; } catch { /* malformed sandbox entry */ }
+    for (const image of result.images?.images || []) {
+      const fileName = image.fileName ? basename(image.fileName) : "";
+      if (fileName) {
+        try { unlinkSync(resolve(generatedImagesPath, fileName)); } catch { /* already removed */ }
+      }
+    }
+    database.prepare("DELETE FROM dev_content_schedules WHERE generation_id = ? AND workspace_id = ?")
+      .run(req.params.id, activeWorkspaceId());
+    database.prepare("DELETE FROM dev_generations WHERE id = ? AND workspace_id = ?")
+      .run(req.params.id, activeWorkspaceId());
+    writeHistoryBackup(database, historyPath);
+    res.json({ deleted: true });
+  } catch {
+    res.status(503).json({ error: "The history item could not be deleted." });
+  }
+});
+
+router.get("/templates", (_req, res) => {
+  res.json({
+    templates: [
+      { id: "product-spotlight", name: "Product spotlight", prompt: "Introduce one product with verified details and a clear question for viewers." },
+      { id: "how-to", name: "How-to tutorial", prompt: "Create a practical step-by-step tutorial about the selected topic." },
+      { id: "quick-tip", name: "Quick tip", prompt: "Share one concise, useful tip about the selected topic." },
+      { id: "faq", name: "Audience FAQ", prompt: "Answer a common audience question about the selected topic without inventing facts." },
+      { id: "behind-scenes", name: "Behind the scenes", prompt: "Plan a behind-the-scenes video about the selected topic." },
+      { id: "myth-check", name: "Myth check", prompt: "Explore one claim about the selected topic and clearly mark what needs verification." },
+      { id: "story", name: "Short story", prompt: "Tell a short, relatable story about the selected topic without inventing customer testimonials." },
+    ],
+  });
+});
+
+router.post("/schedule", async (req, res) => {
+  const generationId = typeof req.body?.generationId === "string" ? req.body.generationId : "";
+  const topic = sanitizeTopic(req.body?.topic);
+  const scheduledAt = typeof req.body?.scheduledAt === "string" ? new Date(req.body.scheduledAt) : null;
+  if (!scheduledAt || !Number.isFinite(scheduledAt.getTime()) || scheduledAt.getTime() <= Date.now()) {
+    res.status(400).json({ error: "Choose a future date and time." });
+    return;
+  }
+  try {
+    const database = await getDatabase();
+    let content: unknown = { topic, kind: "manual_idea" };
+    let actualTopic = topic;
+    if (generationId) {
+      const generation = database.prepare(`
+        SELECT topic, result_json AS resultJson FROM dev_generations
+        WHERE id = ? AND workspace_id = ?
+      `).get(generationId, activeWorkspaceId()) as { topic: string; resultJson: string } | undefined;
+      if (!generation) {
+        res.status(404).json({ error: "The selected generation was not found in this workspace." });
+        return;
+      }
+      actualTopic = generation.topic;
+      content = JSON.parse(generation.resultJson);
+    }
+    if (!actualTopic) {
+      res.status(400).json({ error: "Choose a generated item or enter a topic." });
+      return;
+    }
+    const schedule = insertContentSchedule(database, {
+      workspaceId: activeWorkspaceId(),
+      generationId: generationId || null,
+      topic: actualTopic,
+      scheduledAt: scheduledAt.toISOString(),
+      content,
+    });
+    res.status(201).json({ schedule });
+  } catch {
+    res.status(503).json({ error: "The local schedule could not be saved." });
+  }
+});
+
+router.get("/schedules", async (_req, res) => {
+  try {
+    const database = await getDatabase();
+    await processDueSchedules(database);
+    const schedules = database.prepare(`
+      SELECT id, generation_id AS generationId, topic, scheduled_at AS scheduledAt,
+        status, attempts, created_at AS createdAt
+      FROM dev_content_schedules WHERE workspace_id = ? ORDER BY scheduled_at ASC LIMIT 500
+    `).all(activeWorkspaceId());
+    res.json({ schedules, publish_mode: "local_preview_only" });
+  } catch {
+    res.status(503).json({ error: "Schedules are temporarily unavailable." });
+  }
+});
+
+router.post("/schedule-all", async (req, res) => {
+  const ids = Array.isArray(req.body?.generationIds)
+    ? [...new Set((req.body.generationIds as unknown[]).filter((id): id is string => typeof id === "string"))].slice(0, 30)
+    : [];
+  const startAt = typeof req.body?.startAt === "string" ? new Date(req.body.startAt) : new Date(Date.now() + 60_000);
+  if (!Number.isFinite(startAt.getTime()) || startAt.getTime() <= Date.now()) {
+    res.status(400).json({ error: "Choose a future start time." });
+    return;
+  }
+  try {
+    const database = await getDatabase();
+    const candidates = ids.length
+      ? ids
+      : (database.prepare(`
+        SELECT g.id FROM dev_generations g
+        WHERE g.workspace_id = ? AND NOT EXISTS (
+          SELECT 1 FROM dev_content_schedules s WHERE s.generation_id = g.id AND s.status IN ('scheduled','preview_only')
+        ) ORDER BY g.created_at DESC LIMIT 30
+      `).all(activeWorkspaceId()) as Array<{ id: string }>).map((item) => item.id);
+    const schedules = [];
+    for (const [index, id] of candidates.entries()) {
+      const generation = database.prepare(`
+        SELECT topic, result_json AS resultJson FROM dev_generations WHERE id = ? AND workspace_id = ?
+      `).get(id, activeWorkspaceId()) as { topic: string; resultJson: string } | undefined;
+      if (!generation) continue;
+      const date = new Date(startAt.getTime() + index * 24 * 60 * 60 * 1000);
+      schedules.push(insertContentSchedule(database, {
+        workspaceId: activeWorkspaceId(),
+        generationId: id,
+        topic: generation.topic,
+        scheduledAt: date.toISOString(),
+        content: JSON.parse(generation.resultJson),
+      }));
+    }
+    res.status(201).json({ schedules });
+  } catch {
+    res.status(503).json({ error: "The selected content could not be scheduled." });
+  }
+});
+
+router.post("/post-now", async (req, res) => {
+  const generationId = typeof req.body?.generationId === "string" ? req.body.generationId : "";
+  if (!generationId) {
+    res.status(400).json({ error: "Choose a generated item first." });
+    return;
+  }
+  try {
+    const database = await getDatabase();
+    const generation = database.prepare(`
+      SELECT topic, result_json AS resultJson FROM dev_generations WHERE id = ? AND workspace_id = ?
+    `).get(generationId, activeWorkspaceId()) as { topic: string; resultJson: string } | undefined;
+    if (!generation) {
+      res.status(404).json({ error: "The selected generation was not found." });
+      return;
+    }
+    const publish = publishToFacebookPreview({ topic: generation.topic, generationId });
+    const schedule = insertContentSchedule(database, {
+      workspaceId: activeWorkspaceId(),
+      generationId,
+      topic: generation.topic,
+      scheduledAt: new Date().toISOString(),
+      status: "preview_only",
+      content: JSON.parse(generation.resultJson),
+    });
+    res.status(201).json({ publish, schedule });
+  } catch {
+    res.status(503).json({ error: "The local preview could not be recorded." });
+  }
+});
+
+router.get("/stats", async (_req, res) => {
+  try {
+    const database = await getDatabase();
+    res.json(readGenerationStats(database, activeWorkspaceId()));
+  } catch {
+    res.status(503).json({ error: "Local statistics are temporarily unavailable." });
+  }
+});
+
+router.get("/trends", (req, res) => {
+  const niche = sanitizeTopic(req.query.niche) || "general";
+  res.json({
+    ...createTrendsPack(niche),
+    source: "suggested_ideas",
+    live_data: false,
+  });
 });
 
 router.get("/dev-sandbox/generation-images/:generationId/:filename", async (req, res, next) => {
