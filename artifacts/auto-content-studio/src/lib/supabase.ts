@@ -1,17 +1,8 @@
 import { createClient } from "@supabase/supabase-js";
 
-const clientEnv = import.meta.env as ImportMetaEnv & {
-  SUPABASE_URL?: string;
-  SUPABASE_ANON_KEY?: string;
-};
-const url =
-  clientEnv.VITE_SUPABASE_URL?.trim() ||
-  clientEnv.SUPABASE_URL?.trim() ||
-  "";
-const key =
-  clientEnv.VITE_SUPABASE_ANON_KEY?.trim() ||
-  clientEnv.SUPABASE_ANON_KEY?.trim() ||
-  "";
+const clientEnv = import.meta.env;
+const url = clientEnv.VITE_SUPABASE_URL?.trim() || "";
+const key = clientEnv.VITE_SUPABASE_ANON_KEY?.trim() || "";
 const hasValidClientConfig = url.startsWith("https://") && key.length >= 100;
 
 if (!hasValidClientConfig) {

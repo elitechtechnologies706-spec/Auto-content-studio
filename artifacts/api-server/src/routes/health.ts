@@ -11,7 +11,8 @@ export function getPublicDebugEnvironment(env: Record<string, string | undefined
     env.VITE_SUPABASE_ANON_KEY?.trim() ||
     "";
   const serviceRoleKey = env.SUPABASE_SERVICE_ROLE_KEY?.trim() ?? "";
-  const databaseUrl = env.DATABASE_URL?.trim() ?? "";
+  // Supabase must win over Replit's runtime DATABASE_URL in preview.
+  const databaseUrl = env.SUPABASE_DB_URL?.trim() || env.DATABASE_URL?.trim() || "";
   let databaseHost = "MISSING";
   if (databaseUrl) {
     try {
@@ -25,6 +26,7 @@ export function getPublicDebugEnvironment(env: Record<string, string | undefined
     SUPABASE_ANON_KEY: supabaseAnonKey ? "FOUND" : "MISSING",
     SUPABASE_SERVICE_ROLE_KEY: serviceRoleKey ? "FOUND" : "MISSING",
     DATABASE_URL: databaseUrl ? "FOUND" : "MISSING",
+    SUPABASE_DB_URL: env.SUPABASE_DB_URL?.trim() ? "FOUND" : "MISSING",
     DATABASE_URL_HOST: databaseHost,
   } as const;
 }

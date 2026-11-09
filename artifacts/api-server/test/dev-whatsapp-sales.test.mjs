@@ -7,7 +7,7 @@ import express from "express";
 
 const sandboxDir = mkdtempSync(join(tmpdir(), "acs-whatsapp-sales-"));
 const databasePath = join(sandboxDir, "whatsapp.sqlite");
-process.env.NODE_ENV = "development";
+process.env.NODE_ENV = "test";
 process.env.ACS_DEV_SANDBOX_ENABLED = "true";
 process.env.ACS_DEV_SANDBOX_PATH = databasePath;
 delete process.env.NETLIFY;

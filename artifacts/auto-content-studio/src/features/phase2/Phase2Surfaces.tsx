@@ -5,7 +5,7 @@ import { Link, useLocation } from 'wouter';
 import {
   Activity, ArrowRight, BarChart3, CalendarDays, Check, CheckCircle2, Clock3,
   BadgeDollarSign, CreditCard, FileText, Instagram, LayoutDashboard, Megaphone, Plus, RefreshCw, Send,
-  Search, Settings2, Shield, Sparkles, Users, Video, X,
+  Search, Settings2, Shield, Sparkles, Users, Video, X, Copy, Download, Share2,
 } from 'lucide-react';
 import {
   getGetDashboardActivityQueryKey, getGetDashboardContentQueryKey,
@@ -372,10 +372,12 @@ function SchedulePostControl({ post, onScheduled }: { post: PostItem; onSchedule
   </div>;
 }
 
-function PublishNowControl({ post, onPublished }: { post: PostItem; onPublished: () => void }) {
+function PublishNowControl({ post, onPublished, alreadyPublished = false }: { post: PostItem; onPublished: () => void; alreadyPublished?: boolean }) {
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const [manualPending, setManualPending] = useState(false);
+  const captionText = [post.caption || post.title, ...post.hashtags].filter(Boolean).join('\n\n');
   const publishNow = async () => {
     setPending(true);
     setMessage('');
@@ -387,7 +389,8 @@ function PublishNowControl({ post, onPublished }: { post: PostItem; onPublished:
       });
       const result = await response.json() as PostItem & { error?: string };
       if (!response.ok) throw new Error(result.error || 'The post could not be published.');
-      setMessage(result.status === 'PUBLISHED' ? 'Post published.' : result.status === 'FAILED' ? 'Publishing failed. Check the post status.' : 'Publishing has started.');
+      setMessage(result.status === 'PUBLISHED' ? 'Platform confirmed the post was published.' : result.status === 'FAILED' ? 'Automatic publishing failed. Use the manual share options below.' : 'Publishing was queued. Check status before retrying.');
+      if (result.status === 'FAILED') setError('Automatic publishing failed. You can share manually and confirm after posting.');
       onPublished();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'The post could not be published.');
@@ -395,8 +398,134 @@ function PublishNowControl({ post, onPublished }: { post: PostItem; onPublished:
       setPending(false);
     }
   };
+  const copyCaption = async () => {
+    try {
+      await navigator.clipboard.writeText(captionText);
+      setMessage('Caption copied.');
+    } catch {
+      setError('Clipboard access is unavailable. Select and copy the caption from the post card.');
+    }
+  };
+  const downloadMedia = async () => {
+    if (!post.mediaUrl) {
+      setError('This post has no media to download.');
+      return;
+    }
+    try {
+      const response = await fetch(post.mediaUrl, { credentials: 'include' });
+      if (!response.ok) throw new Error();
+      const blob = await response.blob();
+      const objectUrl = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = objectUrl;
+      anchor.download = `${post.title.replace(/[^a-z0-9-_]+/gi, '-').slice(0, 60) || 'auto-content-post'}`;
+      document.body.append(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(objectUrl);
+      setMessage('Media downloaded. Copy the caption before sharing.');
+    } catch {
+      setError('Media download failed. Open the post and try downloading again.');
+    }
+  };
+  const shareOnDevice = async () => {
+    try {
+      const shareData: ShareData = { title: post.title, text: captionText };
+      if (post.mediaUrl && navigator.canShare) {
+        const response = await fetch(post.mediaUrl, { credentials: 'include' });
+        if (response.ok) {
+          const file = new File([await response.blob()], 'auto-content-media', {
+            type: post.mediaType || 'application/octet-stream',
+          });
+          if (navigator.canShare({ files: [file] })) shareData.files = [file];
+        }
+      }
+      if (navigator.share) {
+        await navigator.share(shareData);
+        setMessage('Share sheet opened. Confirm below after you finish posting.');
+      } else {
+        await copyCaption();
+        setError('This browser has no share sheet. Use the platform buttons below.');
+      }
+    } catch {
+      setError('Sharing was cancelled or unavailable. You can still copy and download manually.');
+    }
+  };
+  const confirmManualPost = async () => {
+    setManualPending(true);
+    setError('');
+    try {
+      const response = await fetch(`/api/posts/${encodeURIComponent(post.id)}/confirm-manual-posted`, {
+        method: 'POST',
+        credentials: 'include',
+      });
+      const data = await response.json().catch(() => ({})) as { error?: string };
+      if (!response.ok) throw new Error(data.error || 'Post status could not be saved.');
+      setMessage('Marked as posted and saved to your account analytics.');
+      onPublished();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Post status could not be saved.');
+    } finally {
+      setManualPending(false);
+    }
+  };
   return <div className="p2-publish-now">
-    <button type="button" className="p2-button primary" onClick={() => void publishNow()} disabled={pending}>{pending ? 'Publishing…' : 'Publish now'}</button>
+    {!alreadyPublished && <button type="button" className="p2-button primary" onClick={() => void publishNow()} disabled={pending}>{pending ? 'Publishing…' : 'Publish via connected account'}</button>}
+    <div className="p2-post-actions">
+      <button type="button" className="p2-button secondary" onClick={() => void copyCaption()}><Copy size={13} /> Copy caption</button>
+      {post.mediaUrl && <button type="button" className="p2-button secondary" onClick={() => void downloadMedia()}><Download size={13} /> Download media</button>}
+      <button type="button" className="p2-button secondary" onClick={() => void shareOnDevice()}><Share2 size={13} /> Share from this device</button>
+      <a className="p2-button secondary" href="https://www.tiktok.com/upload" target="_blank" rel="noreferrer">Open TikTok</a>
+      <a className="p2-button secondary" href="https://www.instagram.com/" target="_blank" rel="noreferrer">Open Instagram</a>
+      <a className="p2-button secondary" href={`https://wa.me/?text=${encodeURIComponent(captionText)}`} target="_blank" rel="noreferrer">Open WhatsApp</a>
+      {!alreadyPublished && <button type="button" className="p2-button secondary" onClick={() => void confirmManualPost()} disabled={manualPending}>{manualPending ? 'Saving…' : 'I posted it · Save status'}</button>}
+    </div>
+    {message && <small className="p2-success" role="status">{message}</small>}
+    {error && <small className="p2-field-error" role="alert">{error}</small>}
+  </div>;
+}
+
+function ManualResultsControl({ post, onSaved }: { post: PostItem; onSaved: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+  const [values, setValues] = useState({ views: '', likes: '', comments: '', orders: '', revenueUgx: '' });
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setPending(true);
+    setMessage('');
+    setError('');
+    try {
+      const response = await fetch(`/api/posts/${encodeURIComponent(post.id)}/results`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(Object.fromEntries(Object.entries(values).map(([key, value]) => [key, Number(value || 0)]))),
+      });
+      const data = await response.json().catch(() => ({})) as { error?: string };
+      if (!response.ok) throw new Error(data.error || 'Results could not be saved.');
+      setMessage('Real results saved to Supabase.');
+      setOpen(false);
+      onSaved();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Results could not be saved.');
+    } finally {
+      setPending(false);
+    }
+  };
+  return <div className="p2-manual-results">
+    <button type="button" className="p2-button secondary" onClick={() => setOpen((current) => !current)}>{open ? 'Cancel results' : 'Add real result'}</button>
+    {open && <form className="p2-schedule-form" onSubmit={(event) => void submit(event)}>
+      <strong>Enter results from your platform</strong>
+      <div className="p2-results-inputs">
+        {([
+          ['views', 'Views'], ['likes', 'Likes'], ['comments', 'Comments'],
+          ['orders', 'Orders'], ['revenueUgx', 'Revenue UGX'],
+        ] as const).map(([key, label]) => <label key={key}>{label}<input type="number" min="0" step="1" inputMode="numeric" value={values[key]} onChange={(event) => setValues((current) => ({ ...current, [key]: event.target.value }))} /></label>)}
+      </div>
+      <button type="submit" className="p2-button primary" disabled={pending}>{pending ? 'Saving…' : 'Save real results'}</button>
+    </form>}
     {message && <small className="p2-success" role="status">{message}</small>}
     {error && <small className="p2-field-error" role="alert">{error}</small>}
   </div>;
@@ -450,6 +579,7 @@ export function Phase2Dashboard() {
         ] satisfies { label: string; number: number | undefined; detail: string; icon: LucideIcon }[]).map(({ label, number, detail, icon: Icon }) =>
           <article className="p2-kpi" key={label}><span className="p2-kpi-icon"><Icon size={16} /></span><span className="p2-kpi-label">{label}</span><strong>{number ?? '—'}</strong><small>{detail}</small></article>)}
       </section>}
+    <ManualResultsSummary clientId={clientId} />
     <div className="p2-dashboard-grid">
       <section className="p2-panel"><div className="p2-section-head"><div><span className="p2-overline">WORK IN MOTION</span><h2>Recent posts</h2></div><Link href="/posts">All posts <ArrowRight size={13} /></Link></div>
         {content.isLoading ? <LoadingBlock /> : content.isError ? <ErrorBlock text="Recent client content could not be loaded." retry={() => void content.refetch()} />
@@ -617,6 +747,46 @@ function Results({ data, loading, error, retry }: { data: PlatformPublishResult[
   </div>;
 }
 
+type ManualResultsSummaryData = {
+  views: number;
+  likes: number;
+  comments: number;
+  orders: number;
+  revenueUgx: number;
+  todayRevenueUgx: number;
+  postCount: number;
+  revenuePerPostUgx: number;
+  whatWorked: { title: string; views: number; orders: number; revenueUgx: number } | null;
+};
+
+function ManualResultsSummary({ clientId }: { clientId?: string }) {
+  const summary = useQuery({
+    queryKey: ['manual-results-summary', clientId],
+    enabled: Boolean(clientId),
+    queryFn: async () => {
+      const url = new URL('/api/analytics/manual-summary', window.location.origin);
+      if (clientId) url.searchParams.set('clientId', clientId);
+      const response = await fetch(url, cookieRequest);
+      if (!response.ok) throw new Error('Manual results are not available right now.');
+      return await response.json() as ManualResultsSummaryData;
+    },
+  });
+  if (summary.isLoading) return null;
+  if (summary.isError) return <div className="p2-inline-empty" role="status">Results are not synced right now. Your saved posts are unchanged.</div>;
+  const data = summary.data;
+  if (!data || !data.postCount) return <div className="p2-inline-empty">No results yet — mark a post as posted, then add real results from its platform.</div>;
+  return <section className="p2-panel p2-manual-summary">
+    <div className="p2-section-head"><div><span className="p2-overline">OWNER-REPORTED RESULTS</span><h2>Sales from your posts</h2></div><Link href="/analytics">Analytics <ArrowRight size={13} /></Link></div>
+    <div className="p2-kpi-grid">
+      <article className="p2-kpi"><span className="p2-kpi-label">Money today</span><strong>{new Intl.NumberFormat('en-UG').format(data.todayRevenueUgx)} UGX</strong></article>
+      <article className="p2-kpi"><span className="p2-kpi-label">Money per post</span><strong>{new Intl.NumberFormat('en-UG').format(data.revenuePerPostUgx)} UGX</strong></article>
+      <article className="p2-kpi"><span className="p2-kpi-label">Real views recorded</span><strong>{new Intl.NumberFormat('en-UG').format(data.views)}</strong></article>
+    </div>
+    {data.whatWorked && <p className="p2-inline-empty"><strong>What worked:</strong> “{data.whatWorked.title}” · {data.whatWorked.views.toLocaleString()} views · {data.whatWorked.orders} orders · {new Intl.NumberFormat('en-UG').format(data.whatWorked.revenueUgx)} UGX</p>}
+    <small className="p2-caption">Values are entered by you from platform insights; nothing is estimated.</small>
+  </section>;
+}
+
 export function Phase2Posts({ mode = 'all' }: { mode?: 'all' | 'queue' | 'approvals' }) {
   const scope = useClientScope();
   const clientId = scope.selectedClientId;
@@ -632,7 +802,7 @@ export function Phase2Posts({ mode = 'all' }: { mode?: 'all' | 'queue' | 'approv
   return <PageFrame title={modeConfig.title} intro={modeConfig.intro} action={<ClientBadge name={scope.selectedClient?.name || ''} />}>
     {mode === 'all' && <label className="p2-post-search" htmlFor="posts-search"><Search size={17} /><input id="posts-search" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search posts, captions, or hashtags" aria-label="Search posts" data-testid="input-post-search" />{search && <button type="button" onClick={() => setSearch('')} aria-label="Clear post search" data-testid="clear-post-search">Clear</button>}</label>}
     {posts.isLoading ? <LoadingBlock /> : posts.isError ? <ErrorBlock text="Posts could not be loaded for this client." retry={() => void posts.refetch()} />
-      : filtered.length ? <div className="p2-post-grid">{filtered.map((post) => <PostTile key={post.id} post={post} client={scope.selectedClient} actions={<>{mode === 'approvals' && <Link className="p2-button secondary" href="/approvals">Review actions <ArrowRight size={13} /></Link>}{['DRAFT', 'REVIEW', 'APPROVED', 'SCHEDULED'].includes(post.status) && <SchedulePostControl post={post} onScheduled={() => void posts.refetch()} />}{['APPROVED', 'SCHEDULED'].includes(post.status) && <PublishNowControl post={post} onPublished={() => void posts.refetch()} />}</>} />)}</div>
+      : filtered.length ? <div className="p2-post-grid">{filtered.map((post) => <PostTile key={post.id} post={post} client={scope.selectedClient} actions={<>{mode === 'approvals' && <Link className="p2-button secondary" href="/approvals">Review actions <ArrowRight size={13} /></Link>}{['DRAFT', 'REVIEW', 'APPROVED', 'SCHEDULED'].includes(post.status) && <SchedulePostControl post={post} onScheduled={() => void posts.refetch()} />}{['APPROVED', 'SCHEDULED'].includes(post.status) && <PublishNowControl post={post} onPublished={() => void posts.refetch()} />}{post.status === 'PUBLISHED' && <PublishNowControl post={post} onPublished={() => void posts.refetch()} alreadyPublished />}<ManualResultsControl post={post} onSaved={() => void posts.refetch()} /></>} />)}</div>
         : <EmptyBlock title={mode === 'approvals' ? 'Nothing waiting for your review' : mode === 'queue' ? 'Queue is clear' : 'No posts for this client'} detail={mode === 'all' ? 'Create a post for this client to begin.' : 'When client posts enter this stage, they will appear here.'} link="/create" />}
   </PageFrame>;
 }
@@ -835,8 +1005,8 @@ export function SocialConnectionsPanel({ compact = false }: { compact?: boolean 
     refetchInterval: 30_000,
     retry: false,
   });
-  const [checking, setChecking] = useState<string | null>(null);
-  const [saving, setSaving] = useState<string | null>(null);
+  const [checking, setChecking] = useState<Record<string, boolean>>({});
+  const [saving, setSaving] = useState<Record<string, boolean>>({});
   const [checkResults, setCheckResults] = useState<Record<string, string>>({});
   const [message, setMessage] = useState('');
   useEffect(() => {
@@ -856,7 +1026,7 @@ export function SocialConnectionsPanel({ compact = false }: { compact?: boolean 
   }, [queryClient]);
 
   async function checkAccount(platform: string) {
-    setChecking(platform);
+    setChecking((current) => ({ ...current, [platform]: true }));
     setMessage('');
     try {
       const response = await fetch(`/api/${encodeURIComponent(platform)}/test`, cookieRequest);
@@ -868,7 +1038,7 @@ export function SocialConnectionsPanel({ compact = false }: { compact?: boolean 
     } catch {
       setCheckResults((previous) => ({ ...previous, [platform]: 'FAIL' }));
     } finally {
-      setChecking(null);
+      setChecking((current) => ({ ...current, [platform]: false }));
     }
   }
 
@@ -903,7 +1073,7 @@ export function SocialConnectionsPanel({ compact = false }: { compact?: boolean 
           chatId: String(values.get('chatId') || ''),
           businessName: String(values.get('businessName') || ''),
         };
-    setSaving(platform);
+    setSaving((current) => ({ ...current, [platform]: true }));
     setMessage('');
     try {
       const response = await fetch(`/api/accounts/${platform}`, {
@@ -921,7 +1091,7 @@ export function SocialConnectionsPanel({ compact = false }: { compact?: boolean 
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Connection could not be verified.');
     } finally {
-      setSaving(null);
+      setSaving((current) => ({ ...current, [platform]: false }));
     }
   }
 
@@ -959,20 +1129,20 @@ export function SocialConnectionsPanel({ compact = false }: { compact?: boolean 
                     <label>Business name<input name="businessName" required maxLength={120} autoComplete="organization" /></label>
                     <label>Phone Number ID<input name="phoneNumberId" required inputMode="numeric" /></label>
                     <label>WhatsApp access token<input name="accessToken" type="password" required minLength={20} autoComplete="new-password" /></label>
-                    <button className="p2-button primary" type="submit" disabled={saving === 'whatsapp'}>{saving === 'whatsapp' ? 'Verifying…' : 'Save and verify'}</button>
+                    <button className="p2-button primary" type="submit" disabled={saving.whatsapp}>{saving.whatsapp ? 'Verifying…' : 'Save and verify'}</button>
                   </form>
                   : <form onSubmit={(event) => void saveManual('telegram', event)}>
                     <label>Business name<input name="businessName" required maxLength={120} autoComplete="organization" /></label>
                     <label>Telegram bot token<input name="botToken" type="password" required minLength={20} autoComplete="new-password" /></label>
                     <label>Chat ID<input name="chatId" required placeholder="Group/user ID or @channel" /></label>
-                    <button className="p2-button primary" type="submit" disabled={saving === 'telegram'}>{saving === 'telegram' ? 'Verifying…' : 'Save and verify'}</button>
+                    <button className="p2-button primary" type="submit" disabled={saving.telegram}>{saving.telegram ? 'Verifying…' : 'Save and verify'}</button>
                   </form>}
               </details> : setupNeeded
                 ? <button className="p2-button secondary" type="button" disabled>Setup needed</button>
                 : <a className="p2-button primary" href={`/api/auth/${platform}`} data-testid={`button-connect-${platform}`}>
                   {needsReconnect ? 'Reconnect' : isConnected ? 'Connect another' : 'Connect'}
                 </a>}
-              {item?.id && <button className="p2-button secondary" type="button" disabled={checking === platform} onClick={() => void checkAccount(platform)}>{checking === platform ? 'Testing…' : 'Test'}</button>}
+              {item?.id && <button className="p2-button secondary" type="button" disabled={checking[platform]} onClick={() => void checkAccount(platform)}>{checking[platform] ? 'Testing…' : 'Test'}</button>}
               {item?.id && <button className="p2-button secondary" type="button" onClick={() => void disconnectAccount(item.id!)}>Disconnect</button>}
             </div>
           </article>;

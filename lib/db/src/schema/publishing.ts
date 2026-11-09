@@ -79,6 +79,8 @@ export const analyticsTable = pgTable("analytics", {
   views: integer("views").notNull().default(0),
   likes: integer("likes").notNull().default(0),
   comments: integer("comments").notNull().default(0),
+  orders: integer("orders").notNull().default(0),
+  revenueUgx: integer("revenue_ugx").notNull().default(0),
   whatsappClicks: integer("whatsapp_clicks").notNull().default(0),
   insightsStatus: text("insights_status").notNull().default("pending"),
   insightsNote: text("insights_note"),

@@ -56,7 +56,7 @@ const defaultPackagePrices = {
 };
 
 function isDevSandboxEnabled() {
-  return process.env.NODE_ENV === "development" &&
+  return process.env.NODE_ENV === "test" &&
     process.env.ACS_DEV_SANDBOX_ENABLED === "true" &&
     process.env.NETLIFY !== "true";
 }

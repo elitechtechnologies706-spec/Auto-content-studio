@@ -115,6 +115,7 @@ test("debug output reports presence and the database hostname without values", (
     SUPABASE_ANON_KEY: "fake-anon-value",
     SUPABASE_SERVICE_ROLE_KEY: "fake-service-value",
     DATABASE_URL: "postgresql://dbuser:fake-password@db.pooler.example:6543/postgres",
+    SUPABASE_DB_URL: "postgresql://postgres.project@aws-0-eu-west-1.pooler.supabase.com:6543/postgres",
   });
   const serialized = JSON.stringify(result);
 
@@ -123,7 +124,8 @@ test("debug output reports presence and the database hostname without values", (
     SUPABASE_ANON_KEY: "FOUND",
     SUPABASE_SERVICE_ROLE_KEY: "FOUND",
     DATABASE_URL: "FOUND",
-    DATABASE_URL_HOST: "db.pooler.example",
+    SUPABASE_DB_URL: "FOUND",
+    DATABASE_URL_HOST: "aws-0-eu-west-1.pooler.supabase.com",
   });
   assert.ok(!serialized.includes("fake"));
   assert.ok(!serialized.includes("postgresql://"));

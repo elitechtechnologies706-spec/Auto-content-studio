@@ -18,6 +18,7 @@ import {
   clientsTable,
   contentPiecesTable,
   db,
+  analyticsTable,
   mediaAssetsTable,
   optimizationLogsTable,
   publishJobsTable,
@@ -52,6 +53,13 @@ import {
 const router: IRouter = Router();
 const editableStatuses = ["DRAFT", "REVIEW"] as const;
 const cloudinaryMediaRoutePattern = /^\/api\/media-assets\/([0-9a-f-]{36})\/(content|thumbnail)$/i;
+const manualResultsBody = z.object({
+  views: z.coerce.number().int().min(0).max(2_000_000_000),
+  likes: z.coerce.number().int().min(0).max(2_000_000_000),
+  comments: z.coerce.number().int().min(0).max(2_000_000_000),
+  orders: z.coerce.number().int().min(0).max(2_000_000_000),
+  revenueUgx: z.coerce.number().int().min(0).max(2_000_000_000),
+});
 
 function cloudinaryAssetIdFromRoute(url: string | null): string | null {
   return url?.match(cloudinaryMediaRoutePattern)?.[1] ?? null;
@@ -1083,6 +1091,121 @@ router.post("/posts/:id/schedule", async (req, res): Promise<void> => {
     const message = error instanceof Error ? error.message : "The post could not be scheduled.";
     res.status(409).json({ error: message });
   }
+});
+
+router.post("/posts/:id/results", async (req, res): Promise<void> => {
+  const authUser = await requireAuthenticatedUser(req, res);
+  if (!authUser) return;
+  const postId = z.string().uuid().safeParse(req.params.id);
+  const values = manualResultsBody.safeParse(req.body);
+  if (!postId.success || !values.success) {
+    res.status(400).json({ error: "Enter whole, non-negative result values." });
+    return;
+  }
+  const [post] = await db.select({
+    id: contentPiecesTable.id,
+    title: contentPiecesTable.title,
+    status: contentPiecesTable.status,
+  }).from(contentPiecesTable)
+    .where(and(eq(contentPiecesTable.id, postId.data), eq(contentPiecesTable.userId, authUser.id)))
+    .limit(1);
+  if (!post) {
+    res.status(404).json({ error: "Post not found." });
+    return;
+  }
+  const now = new Date();
+  const [existing] = await db.select({ id: analyticsTable.id }).from(analyticsTable)
+    .where(and(
+      eq(analyticsTable.userId, authUser.id),
+      eq(analyticsTable.contentPieceId, post.id),
+      eq(analyticsTable.source, "manual"),
+    )).limit(1);
+  const metrics = {
+    reach: values.data.views,
+    views: values.data.views,
+    likes: values.data.likes,
+    comments: values.data.comments,
+    orders: values.data.orders,
+    revenueUgx: values.data.revenueUgx,
+    status: post.status === "PUBLISHED" ? "PUBLISHED" : "PUBLISHED_SIMULATED",
+    insightsStatus: "refreshed",
+    insightsNote: "Entered manually by the account owner.",
+    metricsCheckedAt: now,
+    metricsRefreshedAt: now,
+    note: "Manual results",
+  };
+  const [saved] = existing
+    ? await db.update(analyticsTable).set(metrics)
+      .where(and(eq(analyticsTable.id, existing.id), eq(analyticsTable.userId, authUser.id)))
+      .returning({ id: analyticsTable.id, recordedAt: analyticsTable.recordedAt })
+    : await db.insert(analyticsTable).values({
+      userId: authUser.id,
+      contentPieceId: post.id,
+      source: "manual",
+      ...metrics,
+    }).returning({ id: analyticsTable.id, recordedAt: analyticsTable.recordedAt });
+  res.json({
+    id: saved?.id,
+    title: post.title,
+    ...values.data,
+    recordedAt: saved?.recordedAt || now,
+    status: metrics.status,
+  });
+});
+
+router.post("/posts/:id/confirm-manual-posted", async (req, res): Promise<void> => {
+  const authUser = await requireAuthenticatedUser(req, res);
+  if (!authUser) return;
+  const postId = z.string().uuid().safeParse(req.params.id);
+  if (!postId.success) {
+    res.status(400).json({ error: "The post ID is invalid." });
+    return;
+  }
+  const [post] = await db.select().from(contentPiecesTable)
+    .where(and(eq(contentPiecesTable.id, postId.data), eq(contentPiecesTable.userId, authUser.id)))
+    .limit(1);
+  if (!post) {
+    res.status(404).json({ error: "Post not found." });
+    return;
+  }
+  const now = new Date();
+  await db.transaction(async (tx) => {
+    await tx.update(contentPiecesTable).set({
+      status: "PUBLISHED",
+      publishedAt: now,
+      scheduledAt: null,
+      updatedAt: now,
+    }).where(and(eq(contentPiecesTable.id, post.id), eq(contentPiecesTable.userId, authUser.id)));
+    await tx.update(publishJobsTable).set({ status: "cancelled", updatedAt: now })
+      .where(and(
+        eq(publishJobsTable.userId, authUser.id),
+        eq(publishJobsTable.contentPieceId, post.id),
+        eq(publishJobsTable.status, "queued"),
+      ));
+    const [manualResult] = await tx.select({ id: analyticsTable.id }).from(analyticsTable)
+      .where(and(
+        eq(analyticsTable.userId, authUser.id),
+        eq(analyticsTable.contentPieceId, post.id),
+        eq(analyticsTable.source, "manual"),
+      )).limit(1);
+    if (!manualResult) {
+      await tx.insert(analyticsTable).values({
+        userId: authUser.id,
+        contentPieceId: post.id,
+        status: "PUBLISHED",
+        source: "manual",
+        note: "Manually shared; confirmed by the account owner.",
+        insightsStatus: "pending",
+        recordedAt: now,
+      });
+    } else {
+      await tx.update(analyticsTable).set({
+        status: "PUBLISHED",
+        note: "Manually shared; confirmed by the account owner.",
+      }).where(and(eq(analyticsTable.id, manualResult.id), eq(analyticsTable.userId, authUser.id)));
+    }
+  });
+  res.json({ id: post.id, status: "PUBLISHED", publishedAt: now, confirmedManually: true });
 });
 
 router.post("/posts/:id/publish-now", async (req, res): Promise<void> => {

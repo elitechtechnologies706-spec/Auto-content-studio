@@ -23,7 +23,7 @@ app.listen(port, (err) => {
   }
 
   logger.info({ port }, "Server listening");
-  const isolatedDevSandbox = process.env["NODE_ENV"] === "development" &&
+  const isolatedDevSandbox = process.env["NODE_ENV"] === "test" &&
     process.env["ACS_DEV_SANDBOX_ENABLED"] === "true" &&
     process.env["NETLIFY"] !== "true";
   if (isolatedDevSandbox) {

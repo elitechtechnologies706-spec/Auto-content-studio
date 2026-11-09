@@ -129,6 +129,68 @@ router.get("/dashboard/summary", async (req, res): Promise<void> => {
   );
 });
 
+router.get("/analytics/manual-summary", async (req, res): Promise<void> => {
+  const authUser = await requireAuthenticatedUser(req, res);
+  if (!authUser) return;
+  const clientId = typeof req.query.clientId === "string" ? req.query.clientId : undefined;
+  if (clientId) {
+    const [ownedClient] = await db.select({ id: clientsTable.id }).from(clientsTable)
+      .where(and(eq(clientsTable.id, clientId), eq(clientsTable.userId, authUser.id))).limit(1);
+    if (!ownedClient) {
+      res.status(404).json({ error: "Client workspace not found." });
+      return;
+    }
+  }
+  const [year, month, day] = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Africa/Kampala", year: "numeric", month: "2-digit", day: "2-digit",
+  }).format(new Date()).split("-").map(Number);
+  const todayStart = new Date(Date.UTC(year, month - 1, day) - 3 * 60 * 60 * 1000);
+  const rows = await db.select({
+    contentPieceId: analyticsTable.contentPieceId,
+    title: contentPiecesTable.title,
+    views: analyticsTable.views,
+    likes: analyticsTable.likes,
+    comments: analyticsTable.comments,
+    orders: analyticsTable.orders,
+    revenueUgx: analyticsTable.revenueUgx,
+    recordedAt: analyticsTable.recordedAt,
+  }).from(analyticsTable)
+    .leftJoin(contentPiecesTable, eq(analyticsTable.contentPieceId, contentPiecesTable.id))
+    .where(and(
+      eq(analyticsTable.userId, authUser.id),
+      eq(analyticsTable.source, "manual"),
+      clientId ? eq(contentPiecesTable.clientId, clientId) : undefined,
+    ))
+    .orderBy(desc(analyticsTable.recordedAt))
+    .limit(2000);
+  const totals = rows.reduce((sum, row) => ({
+    views: sum.views + row.views,
+    likes: sum.likes + row.likes,
+    comments: sum.comments + row.comments,
+    orders: sum.orders + row.orders,
+    revenueUgx: sum.revenueUgx + row.revenueUgx,
+  }), { views: 0, likes: 0, comments: 0, orders: 0, revenueUgx: 0 });
+  const todayRevenueUgx = rows.filter((row) => row.recordedAt >= todayStart)
+    .reduce((sum, row) => sum + row.revenueUgx, 0);
+  const uniquePosts = new Set(rows.map((row) => row.contentPieceId).filter(Boolean));
+  const topPost = [...rows].sort((a, b) =>
+    b.revenueUgx - a.revenueUgx || b.orders - a.orders || b.views - a.views,
+  )[0];
+  res.json({
+    ...totals,
+    todayRevenueUgx,
+    postCount: uniquePosts.size,
+    revenuePerPostUgx: uniquePosts.size ? Math.round(totals.revenueUgx / uniquePosts.size) : 0,
+    whatWorked: topPost ? {
+      title: topPost.title || "Untitled post",
+      views: topPost.views,
+      orders: topPost.orders,
+      revenueUgx: topPost.revenueUgx,
+    } : null,
+    timezone: "Africa/Kampala",
+  });
+});
+
 router.get("/dashboard/activity", async (req, res): Promise<void> => {
   const authUser = await requireAuthenticatedUser(req, res);
   if (!authUser) return;

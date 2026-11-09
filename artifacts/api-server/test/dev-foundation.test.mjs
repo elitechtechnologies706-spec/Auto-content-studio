@@ -7,7 +7,7 @@ import express from "express";
 
 const sandboxDir = mkdtempSync(join(tmpdir(), "acs-dev-foundation-"));
 const databasePath = join(sandboxDir, "foundation.sqlite");
-process.env.NODE_ENV = "development";
+process.env.NODE_ENV = "test";
 process.env.ACS_DEV_SANDBOX_ENABLED = "true";
 process.env.ACS_DEV_SANDBOX_PATH = databasePath;
 delete process.env.NETLIFY;
@@ -53,6 +53,19 @@ test("public local health reports only key presence and SQLite readiness", async
     META_PAGE_TOKEN: false,
   });
   assert.doesNotMatch(JSON.stringify(data), /secret|token-value/i);
+});
+
+test("the local SQLite sandbox is not exposed to a normal development preview", async () => {
+  process.env.NODE_ENV = "development";
+  const health = await fetch(`${baseUrl}/health`);
+  const generate = await fetch(`${baseUrl}/generate`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ topic: "test video" }),
+  });
+  assert.equal(health.status, 404);
+  assert.equal(generate.status, 404);
+  process.env.NODE_ENV = "test";
 });
 
 test("DEV provider status exposes only status codes and provider configuration", async () => {

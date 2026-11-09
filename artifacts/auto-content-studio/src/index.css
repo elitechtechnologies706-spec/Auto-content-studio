@@ -532,6 +532,12 @@ a { color: inherit; text-decoration: none; }
 .p2-schedule-form input { min-height: 36px; padding: 0 8px; border: 1px solid #38353f; border-radius: 7px; color: #f3f0f5; background: #151519; font: inherit; }
 .p2-schedule-form .p2-button { width: 100%; }
 .p2-publish-now { display: grid; gap: 6px; }
+.p2-publish-now .p2-post-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.p2-manual-results { display: grid; gap: 7px; }
+.p2-results-inputs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+.p2-results-inputs label { display: grid; gap: 4px; color: #aaa6b0; font-size: 9px; }
+.p2-results-inputs input { min-width: 0; min-height: 34px; padding: 0 8px; border: 1px solid #38353f; border-radius: 7px; color: #f3f0f5; background: #151519; font: inherit; }
+.p2-manual-summary .p2-kpi-grid { margin: 10px 0; }
 .p2-account-list { display: grid; gap: 11px; }
 .p2-account-line { display: flex; align-items: center; gap: 9px; min-width: 0; }
 .p2-account-line > span:nth-child(2) { display: grid; flex: 1; min-width: 0; gap: 3px; }

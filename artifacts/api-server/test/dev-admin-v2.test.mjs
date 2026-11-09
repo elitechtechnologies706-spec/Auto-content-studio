@@ -7,7 +7,7 @@ import express from "express";
 
 const sandboxDir = mkdtempSync(join(tmpdir(), "acs-admin-v2-"));
 const databasePath = join(sandboxDir, "admin-v2.sqlite");
-process.env.NODE_ENV = "development";
+process.env.NODE_ENV = "test";
 process.env.ACS_DEV_SANDBOX_ENABLED = "true";
 process.env.ACS_DEV_SANDBOX_PATH = databasePath;
 delete process.env.NETLIFY;

@@ -82,9 +82,8 @@ const CreatePipeline = lazy(() => import('@/features/phase2/Phase2Surfaces').the
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
 });
-// TODO: Re-enable login after all features are working
-// This bypass is compiled into Vite development builds only; production auth stays enabled.
-const DEV_AUTH_BYPASS = import.meta.env.DEV;
+// Preview and hosted builds both use Supabase Auth; there is no anonymous DEV bypass.
+const DEV_AUTH_BYPASS = false;
 const DEV_PREVIEW_PROFILE = {
   businessName: 'My Business',
   email: 'dev-mode@localhost',
@@ -1123,6 +1122,7 @@ function SettingsContent() {
   const selectedCount = useMemo(() => form.brandColors.length, [form.brandColors]);
 
   return <Workspace><div className="page-heading"><div><h1>Business profile</h1><p>A few details help Auto Content Studio feel more like your business.</p></div>{profile.data?.isLifetimeMember && <span className="lifetime-member-badge" data-testid="badge-lifetime-member"><ShieldCheck size={13} /> Lifetime member</span>}</div>
+    <SupabaseStatusCard />
     <div className="settings-billing-link"><div><strong>Subscription, receipts & referrals</strong><span>Review Demo Mode access, checkout history, PDF receipts, and your referral link.</span></div><Link href="/billing" className="btn btn-secondary">Open billing <ChevronRight size={14} /></Link></div>
     {profile.isLoading ? <div className="settings-card"><div className="skeleton" style={{ height: 26, width: '45%', marginBottom: 20 }} /><div className="skeleton" style={{ height: 46, marginBottom: 15 }} /><div className="skeleton" style={{ height: 46 }} /></div> : profile.isError ? <div className="error-state" role="alert"><span>{errorMessage(profile.error, 'We couldn’t load your profile.')}</span><button onClick={() => profile.refetch()} data-testid="button-retry-profile">Try again</button></div> : <div className="settings-layout">
       <form className="settings-card" onSubmit={submit}>
@@ -1252,6 +1252,51 @@ function SettingsContent() {
     </section>}
     {!profile.isLoading && !profile.isError && <BusinessPhotosPanel />}
   </Workspace>;
+}
+
+function SupabaseStatusCard() {
+  const session = useAuthSession();
+  const [status, setStatus] = useState<'checking' | 'connected' | 'offline' | 'unavailable'>('checking');
+  const [checking, setChecking] = useState(false);
+  const testConnection = async () => {
+    if (!session.data?.user) {
+      setStatus('unavailable');
+      return;
+    }
+    if (!navigator.onLine) {
+      setStatus('offline');
+      return;
+    }
+    setChecking(true);
+    try {
+      const supabase = requireSupabase() as unknown as {
+        from: (table: string) => { select: (columns: string) => { limit: (count: number) => PromiseLike<{ error: unknown }> } };
+      };
+      const { error } = await supabase.from('clients').select('id').limit(1);
+      setStatus(error ? 'unavailable' : 'connected');
+    } catch {
+      setStatus(navigator.onLine ? 'unavailable' : 'offline');
+    } finally {
+      setChecking(false);
+    }
+  };
+  useEffect(() => {
+    void testConnection();
+    const onOffline = () => setStatus('offline');
+    const onOnline = () => void testConnection();
+    window.addEventListener('offline', onOffline);
+    window.addEventListener('online', onOnline);
+    return () => {
+      window.removeEventListener('offline', onOffline);
+      window.removeEventListener('online', onOnline);
+    };
+  }, [session.data?.user?.id]);
+  const label = status === 'connected' ? 'Connected' : status === 'offline' ? 'Offline - local changes will sync when online' : status === 'checking' ? 'Checking…' : 'Not connected';
+  return <section className="settings-card" aria-label="Supabase connection status">
+    <div className="panel-head"><div><h2>Cloud storage</h2><p className="setting-help" role="status">Supabase: {label}</p></div><CheckCircle2 size={17} /></div>
+    <p className="setting-help">Your account data and saved work are stored in Supabase. Offline changes remain on this device until a connection returns.</p>
+    <button className="btn btn-secondary" type="button" onClick={() => void testConnection()} disabled={checking}>{checking ? 'Testing…' : 'Test Connection'}</button>
+  </section>;
 }
 
 function nextEatScheduleInput() {
