@@ -3,9 +3,18 @@ import pg from "pg";
 import * as schema from "./schema";
 
 const { Pool } = pg;
-// Prefer Netlify's direct PostgreSQL connection string; retain the legacy Supabase alias.
-const configuredDatabaseUrl =
-  process.env.DATABASE_URL || process.env.SUPABASE_DB_URL;
+// Supabase is the canonical application database in preview and production.
+// Netlify may expose it as DATABASE_URL, but never accept a non-Supabase host.
+const databaseUrlCandidates = [process.env.SUPABASE_DB_URL, process.env.DATABASE_URL]
+  .filter((value): value is string => Boolean(value?.trim()));
+const configuredDatabaseUrl = databaseUrlCandidates.find((value) => {
+  try {
+    const host = new URL(value).hostname.toLowerCase();
+    return host.endsWith(".supabase.co") || host.endsWith(".pooler.supabase.com");
+  } catch {
+    return false;
+  }
+});
 
 let poolOptions: ConstructorParameters<typeof Pool>[0];
 if (configuredDatabaseUrl) {

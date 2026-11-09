@@ -91,7 +91,8 @@ function getDatabase(): Promise<DatabaseSync> {
       caption TEXT NOT NULL,
       status TEXT NOT NULL CHECK (status IN ('scheduled', 'posted', 'failed')),
       scheduled_at TEXT NOT NULL,
-      created_at TEXT NOT NULL
+      created_at TEXT NOT NULL,
+      posted_at TEXT
     );
     CREATE TABLE IF NOT EXISTS dev_brand_profiles (
       workspace_id TEXT PRIMARY KEY REFERENCES dev_workspaces(id),
@@ -217,7 +218,39 @@ function getDatabase(): Promise<DatabaseSync> {
       platform TEXT NOT NULL CHECK (platform IN ('facebook', 'instagram', 'tiktok', 'direct')),
       post_id TEXT,
       sold_at TEXT,
+      follow_up_opened_at TEXT,
+      follow_up_sent_at TEXT,
+      recipient_phone TEXT NOT NULL DEFAULT '',
       created_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS dev_post_analytics (
+      post_id TEXT PRIMARY KEY REFERENCES dev_posts(id) ON DELETE CASCADE,
+      workspace_id TEXT NOT NULL REFERENCES dev_workspaces(id),
+      views INTEGER NOT NULL DEFAULT 0,
+      likes INTEGER NOT NULL DEFAULT 0,
+      comments INTEGER NOT NULL DEFAULT 0,
+      orders INTEGER NOT NULL DEFAULT 0,
+      ugx INTEGER NOT NULL DEFAULT 0,
+      recorded_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS dev_manual_orders (
+      id TEXT PRIMARY KEY,
+      workspace_id TEXT NOT NULL REFERENCES dev_workspaces(id),
+      buyer_name TEXT NOT NULL,
+      buyer_phone TEXT NOT NULL DEFAULT '',
+      product TEXT NOT NULL,
+      amount INTEGER NOT NULL,
+      method TEXT NOT NULL DEFAULT 'Cash',
+      status TEXT NOT NULL DEFAULT 'pending',
+      post_approved INTEGER NOT NULL DEFAULT 0,
+      follow_up_opened_at TEXT,
+      follow_up_sent_at TEXT,
+      created_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS dev_workspace_sync_state (
+      workspace_id TEXT PRIMARY KEY REFERENCES dev_workspaces(id),
+      local_modified_at TEXT,
+      remote_synced_at TEXT
     );
     CREATE TABLE IF NOT EXISTS dev_workspace_automation (
       workspace_id TEXT PRIMARY KEY REFERENCES dev_workspaces(id),
@@ -279,6 +312,21 @@ function getDatabase(): Promise<DatabaseSync> {
     }
     if (!existingPostColumns.has("is_billable")) {
       database.exec("ALTER TABLE dev_posts ADD COLUMN is_billable INTEGER NOT NULL DEFAULT 0");
+    }
+    if (!existingPostColumns.has("posted_at")) {
+      database.exec("ALTER TABLE dev_posts ADD COLUMN posted_at TEXT");
+    }
+    const clickColumns = new Set(
+      (database.prepare("PRAGMA table_info(dev_whatsapp_clicks)").all() as Array<{ name: string }>).map((column) => column.name),
+    );
+    if (!clickColumns.has("follow_up_opened_at")) {
+      database.exec("ALTER TABLE dev_whatsapp_clicks ADD COLUMN follow_up_opened_at TEXT");
+    }
+    if (!clickColumns.has("follow_up_sent_at")) {
+      database.exec("ALTER TABLE dev_whatsapp_clicks ADD COLUMN follow_up_sent_at TEXT");
+    }
+    if (!clickColumns.has("recipient_phone")) {
+      database.exec("ALTER TABLE dev_whatsapp_clicks ADD COLUMN recipient_phone TEXT NOT NULL DEFAULT ''");
     }
     const paymentTable = database.prepare(
       "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'dev_payments'",
@@ -1759,6 +1807,153 @@ router.delete("/dev-sandbox/whatsapp/products/:productId", async (req, res, next
   }
 });
 
+function normalizePreviewPhone(value: unknown) {
+  if (typeof value !== "string") return "";
+  return value.replace(/[^\d]/g, "").slice(0, 15);
+}
+
+function savePreviewOrder(database: DatabaseSync, workspaceId: string, input: Record<string, unknown>) {
+  const id = typeof input.id === "string" && /^[a-z0-9-]{1,80}$/i.test(input.id) ? input.id : randomUUID();
+  const buyerName = typeof input.buyerName === "string" ? input.buyerName.trim().slice(0, 120) : "";
+  const product = typeof input.product === "string" ? input.product.trim().slice(0, 160) : "";
+  const amount = Number(input.amount);
+  const method = ["MoMo", "Airtel", "Cash"].includes(String(input.method)) ? String(input.method) : "Cash";
+  const status = ["pending", "paid", "delivered"].includes(String(input.status)) ? String(input.status) : "pending";
+  const createdAt = typeof input.createdAt === "string" && !Number.isNaN(Date.parse(input.createdAt))
+    ? input.createdAt : new Date().toISOString();
+  if (!buyerName || !product || !Number.isSafeInteger(amount) || amount <= 0 || amount > 1_000_000_000) {
+    return null;
+  }
+  const buyerPhone = normalizePreviewPhone(input.buyerPhone || input.phone);
+  database.prepare(`
+    INSERT INTO dev_manual_orders (
+      id, workspace_id, buyer_name, buyer_phone, product, amount, method, status,
+      post_approved, follow_up_opened_at, follow_up_sent_at, created_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET
+      buyer_name=excluded.buyer_name, buyer_phone=excluded.buyer_phone, product=excluded.product,
+      amount=excluded.amount, method=excluded.method, status=excluded.status,
+      post_approved=excluded.post_approved, follow_up_opened_at=excluded.follow_up_opened_at,
+      follow_up_sent_at=excluded.follow_up_sent_at
+  `).run(
+    id, workspaceId, buyerName, buyerPhone, product, amount, method, status,
+    input.postApproved === true ? 1 : 0,
+    typeof input.followUpOpenedAt === "string" ? input.followUpOpenedAt : null,
+    typeof input.followUpSentAt === "string" ? input.followUpSentAt : null,
+    createdAt,
+  );
+  return { id, buyerName, buyerPhone, product, amount, method, status, createdAt, postApproved: input.postApproved === true };
+}
+
+router.get("/dev-sandbox/orders", async (_req, res, next) => {
+  try {
+    const database = await getDatabase();
+    const orders = database.prepare(`
+      SELECT id, buyer_name AS buyerName, buyer_phone AS buyerPhone, product, amount, method, status,
+        post_approved AS postApproved, follow_up_opened_at AS followUpOpenedAt,
+        follow_up_sent_at AS followUpSentAt, created_at AS createdAt
+      FROM dev_manual_orders WHERE workspace_id = ? ORDER BY created_at DESC LIMIT 1000
+    `).all(activeWorkspaceId());
+    res.json({ orders, source: "sqlite" });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post("/dev-sandbox/orders/sync", async (req, res, next) => {
+  const orders = req.body?.orders;
+  if (!Array.isArray(orders) || orders.length > 500) {
+    res.status(400).json({ error: "Provide up to 500 locally saved orders." });
+    return;
+  }
+  try {
+    const database = await getDatabase();
+    const saved = [];
+    for (const order of orders) {
+      if (!order || typeof order !== "object") continue;
+      const item = savePreviewOrder(database, activeWorkspaceId(), order as Record<string, unknown>);
+      if (item) saved.push(item);
+    }
+    res.json({ orders: saved, source: "sqlite" });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post("/dev-sandbox/orders", async (req, res, next) => {
+  try {
+    const database = await getDatabase();
+    const order = savePreviewOrder(database, activeWorkspaceId(), req.body || {});
+    if (!order) {
+      res.status(400).json({ error: "Add a buyer, product, and valid amount." });
+      return;
+    }
+    res.status(201).json({ order });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.patch("/dev-sandbox/orders/:orderId", async (req, res, next) => {
+  const status = req.body?.status;
+  if (
+    !/^[a-z0-9-]{1,80}$/i.test(req.params.orderId) ||
+    (status !== undefined && !["pending", "paid", "delivered"].includes(status)) ||
+    (req.body?.postApproved !== undefined && typeof req.body.postApproved !== "boolean")
+  ) {
+    res.status(400).json({ error: "Choose valid order details." });
+    return;
+  }
+  try {
+    const database = await getDatabase();
+    const result = database.prepare(`
+      UPDATE dev_manual_orders SET
+        status = COALESCE(?, status),
+        post_approved = COALESCE(?, post_approved),
+        buyer_phone = CASE WHEN ? = '' THEN buyer_phone ELSE ? END
+      WHERE id = ? AND workspace_id = ?
+    `).run(
+      status || null,
+      typeof req.body?.postApproved === "boolean" ? (req.body.postApproved ? 1 : 0) : null,
+      normalizePreviewPhone(req.body?.buyerPhone),
+      normalizePreviewPhone(req.body?.buyerPhone),
+      req.params.orderId,
+      activeWorkspaceId(),
+    );
+    if (!result.changes) {
+      res.status(404).json({ error: "This order was not found in the selected workspace." });
+      return;
+    }
+    res.json({ ok: true });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post("/dev-sandbox/orders/:orderId/follow-up", async (req, res, next) => {
+  const state = req.body?.state;
+  if (!["opened", "sent"].includes(state)) {
+    res.status(400).json({ error: "Choose opened or sent." });
+    return;
+  }
+  try {
+    const database = await getDatabase();
+    const now = new Date().toISOString();
+    const column = state === "sent" ? "follow_up_sent_at" : "follow_up_opened_at";
+    const result = database.prepare(`
+      UPDATE dev_manual_orders SET ${column} = ?, buyer_phone = CASE WHEN ? = '' THEN buyer_phone ELSE ? END
+      WHERE id = ? AND workspace_id = ?
+    `).run(now, normalizePreviewPhone(req.body?.buyerPhone), normalizePreviewPhone(req.body?.buyerPhone), req.params.orderId, activeWorkspaceId());
+    if (!result.changes) {
+      res.status(404).json({ error: "This order was not found in the selected workspace." });
+      return;
+    }
+    res.json({ ok: true, state, recordedAt: now });
+  } catch (error) {
+    next(error);
+  }
+});
+
 router.get("/dev-sandbox/whatsapp/stats", async (_req, res, next) => {
   try {
     const db = await getDatabase();
@@ -1778,15 +1973,18 @@ router.get("/dev-sandbox/whatsapp/stats", async (_req, res, next) => {
     const followupTotal = db.prepare(`
       SELECT COUNT(*) AS count
       FROM dev_whatsapp_clicks
-      WHERE workspace_id = ? AND sold_at IS NULL AND created_at <= ?
+      WHERE workspace_id = ? AND sold_at IS NULL AND follow_up_sent_at IS NULL AND created_at <= ?
     `).get(activeWorkspaceId(), followupBefore) as { count: number };
     const followups = db.prepare(`
-      SELECT id, product_name AS productName, platform, post_id AS postId, created_at AS createdAt
+      SELECT id, product_name AS productName, platform, post_id AS postId, created_at AS createdAt,
+        follow_up_opened_at AS followUpOpenedAt, follow_up_sent_at AS followUpSentAt,
+        recipient_phone AS recipientPhone
       FROM dev_whatsapp_clicks
-      WHERE workspace_id = ? AND sold_at IS NULL AND created_at <= ?
+      WHERE workspace_id = ? AND sold_at IS NULL AND follow_up_sent_at IS NULL AND created_at <= ?
       ORDER BY created_at ASC LIMIT 20
     `).all(activeWorkspaceId(), followupBefore) as Array<{
       id: string; productName: string; platform: string; postId: string | null; createdAt: string;
+      followUpOpenedAt: string | null; followUpSentAt: string | null; recipientPhone: string;
     }>;
     const recent = db.prepare(`
       SELECT id, product_name AS productName, platform, post_id AS postId,
@@ -1831,6 +2029,72 @@ router.patch("/dev-sandbox/whatsapp/clicks/:clickId", async (req, res, next) => 
   } catch (error) {
     next(error);
   }
+});
+
+router.post("/dev-sandbox/whatsapp/clicks/:clickId/follow-up", async (req, res, next) => {
+  const clickId = req.params.clickId;
+  const state = req.body?.state;
+  const phone = normalizePreviewPhone(req.body?.recipientPhone);
+  if (!/^[0-9a-f-]{36}$/i.test(clickId) || !["opened", "sent"].includes(state) || phone.length < 8) {
+    res.status(400).json({ error: "Enter a customer WhatsApp number and choose opened or sent." });
+    return;
+  }
+  try {
+    const database = await getDatabase();
+    const now = new Date().toISOString();
+    const field = state === "sent" ? "follow_up_sent_at" : "follow_up_opened_at";
+    const result = database.prepare(`
+      UPDATE dev_whatsapp_clicks SET ${field} = ?, recipient_phone = ?
+      WHERE id = ? AND workspace_id = ? AND sold_at IS NULL
+    `).run(now, phone, clickId, activeWorkspaceId());
+    if (!result.changes) {
+      res.status(404).json({ error: "This WhatsApp lead was not found or is already closed." });
+      return;
+    }
+    res.json({ ok: true, state, recordedAt: now });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post("/dev-sandbox/whatsapp/send-follow-up", async (req, res, next) => {
+  const recipientPhone = normalizePreviewPhone(req.body?.recipientPhone);
+  const message = typeof req.body?.message === "string" ? req.body.message.trim().slice(0, 1000) : "";
+  if (recipientPhone.length < 8 || !message) {
+    res.status(400).json({ error: "Enter a customer WhatsApp number and a short message." });
+    return;
+  }
+  const token = process.env.WHATSAPP_TOKEN || process.env.WHATSAPP_ACCESS_TOKEN;
+  const phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID;
+  if (token && phoneNumberId) {
+    try {
+      const response = await fetch(`https://graph.facebook.com/v22.0/${encodeURIComponent(phoneNumberId)}/messages`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          messaging_product: "whatsapp",
+          to: recipientPhone,
+          type: "text",
+          text: { body: message },
+        }),
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (response.ok) {
+        res.json({ delivery: "sent", statusCode: response.status });
+        return;
+      }
+      res.json({
+        delivery: "composer",
+        statusCode: response.status,
+        url: buildWhatsappUrl(recipientPhone, message),
+      });
+      return;
+    } catch {
+      res.json({ delivery: "composer", statusCode: 0, url: buildWhatsappUrl(recipientPhone, message) });
+      return;
+    }
+  }
+  res.json({ delivery: "composer", statusCode: 0, url: buildWhatsappUrl(recipientPhone, message) });
 });
 
 function buildWhatsappUrl(phone: string, message: string) {
@@ -3289,6 +3553,131 @@ router.post("/dev-sandbox/workflow/auto-plan", async (req, res, next) => {
       strategyProvider: aiStrategy?.provider_used ?? "local",
       publishMode: "local_preview_only",
       message: `Seven posts saved to the isolated calendar${aiStrategy?.provider_used && aiStrategy.provider_used !== "local" ? " with free AI assistance" : " using the local Brand Brain template"}. Review each before it is eligible for a local scheduled preview.`,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post("/dev-sandbox/workflow/posts/:postId/post-now", async (req, res, next) => {
+  if (req.body?.confirmed !== true) {
+    res.status(400).json({ error: "Confirm that the device share completed before marking this post posted." });
+    return;
+  }
+  try {
+    const database = await getDatabase();
+    const workspaceId = activeWorkspaceId();
+    const now = new Date().toISOString();
+    const result = database.prepare(`
+      UPDATE dev_posts SET status = 'posted', posted_at = ?
+      WHERE id = ? AND workspace_id = ?
+    `).run(now, req.params.postId, workspaceId);
+    if (!result.changes) {
+      res.status(404).json({ error: "This post was not found in the selected workspace." });
+      return;
+    }
+    database.prepare(`
+      UPDATE dev_schedules SET status = 'posted' WHERE post_id = ? AND workspace_id = ?
+    `).run(req.params.postId, workspaceId);
+    recordWorkflowEvent(
+      database,
+      workspaceId,
+      "device_share_confirmed",
+      "The owner completed the device share flow. The social platform result is not independently verified.",
+      req.params.postId,
+    );
+    res.json({
+      ok: true,
+      status: "posted",
+      postedAt: now,
+      publishMode: "device_share_confirmed",
+      message: "Marked posted after device sharing. Confirm publication in the social app; this preview cannot verify the platform.",
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post("/dev-sandbox/workflow/posts/:postId/results", async (req, res, next) => {
+  const fields = ["views", "likes", "comments", "orders", "ugx"] as const;
+  const values = Object.fromEntries(fields.map((field) => [field, req.body?.[field]])) as Record<typeof fields[number], unknown>;
+  if (fields.some((field) => !Number.isSafeInteger(values[field]) || Number(values[field]) < 0 || Number(values[field]) > 1_000_000_000)) {
+    res.status(400).json({ error: "Enter whole, non-negative results for each field." });
+    return;
+  }
+  try {
+    const database = await getDatabase();
+    const workspaceId = activeWorkspaceId();
+    const post = database.prepare(
+      "SELECT id FROM dev_posts WHERE id = ? AND workspace_id = ?",
+    ).get(req.params.postId, workspaceId) as { id: string } | undefined;
+    if (!post) {
+      res.status(404).json({ error: "This post was not found in the selected workspace." });
+      return;
+    }
+    const recordedAt = new Date().toISOString();
+    database.prepare(`
+      INSERT INTO dev_post_analytics (post_id, workspace_id, views, likes, comments, orders, ugx, recorded_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(post_id) DO UPDATE SET
+        views=excluded.views, likes=excluded.likes, comments=excluded.comments,
+        orders=excluded.orders, ugx=excluded.ugx, recorded_at=excluded.recorded_at
+    `).run(
+      req.params.postId, workspaceId, Number(values.views), Number(values.likes),
+      Number(values.comments), Number(values.orders), Number(values.ugx), recordedAt,
+    );
+    recordWorkflowEvent(database, workspaceId, "post_results_saved", "Owner recorded post performance results.", req.params.postId);
+    res.json({
+      result: {
+        postId: req.params.postId,
+        views: Number(values.views),
+        likes: Number(values.likes),
+        comments: Number(values.comments),
+        orders: Number(values.orders),
+        ugx: Number(values.ugx),
+        recordedAt,
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.get("/dev-sandbox/workflow/analytics", async (_req, res, next) => {
+  try {
+    const database = await getDatabase();
+    const workspaceId = activeWorkspaceId();
+    const totals = database.prepare(`
+      SELECT COUNT(*) AS postsWithResults, COALESCE(SUM(views), 0) AS views,
+        COALESCE(SUM(likes), 0) AS likes, COALESCE(SUM(comments), 0) AS comments,
+        COALESCE(SUM(orders), 0) AS orders, COALESCE(SUM(ugx), 0) AS ugx
+      FROM dev_post_analytics WHERE workspace_id = ?
+    `).get(workspaceId) as Record<string, number>;
+    const dayStart = (() => {
+      const now = new Date();
+      const kampala = new Date(now.getTime() + 3 * 60 * 60 * 1000);
+      return new Date(Date.UTC(kampala.getUTCFullYear(), kampala.getUTCMonth(), kampala.getUTCDate(), -3)).toISOString();
+    })();
+    const todayRevenue = database.prepare(`
+      SELECT COALESCE(SUM(ugx), 0) AS value FROM dev_post_analytics
+      WHERE workspace_id = ? AND recorded_at >= ?
+    `).get(workspaceId, dayStart) as { value: number };
+    const published = database.prepare(`
+      SELECT COUNT(*) AS value FROM dev_posts
+      WHERE workspace_id = ? AND status = 'posted'
+    `).get(workspaceId) as { value: number };
+    const results = database.prepare(`
+      SELECT a.post_id AS postId, p.title, p.caption, p.posted_at AS postedAt,
+        a.views, a.likes, a.comments, a.orders, a.ugx, a.recorded_at AS recordedAt
+      FROM dev_post_analytics a JOIN dev_posts p ON p.id = a.post_id
+      WHERE a.workspace_id = ? ORDER BY a.recorded_at DESC LIMIT 100
+    `).all(workspaceId);
+    res.json({
+      hasResults: Number(totals.postsWithResults) > 0,
+      totals: Object.fromEntries(Object.entries(totals).map(([key, value]) => [key, Number(value)])),
+      todayRevenue: Number(todayRevenue.value),
+      publishedPosts: Number(published.value),
+      results,
     });
   } catch (error) {
     next(error);
