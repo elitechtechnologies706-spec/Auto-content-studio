@@ -16,3 +16,9 @@ Support conversations may be saved. Each client can read only their own thread; 
 **Why:** the user explicitly requested persistent support chats with client-only visibility and an admin-only inbox.
 
 **How to apply:** scope client read/write routes to the authenticated account, enforce the email allowlist on every global admin route, and never include AI/provider credentials in inbox responses.
+
+For the support popup, preserve local history as the fallback: save each message to browser storage immediately, then sync to Supabase only when signed in. If storage or the network fails, keep composing available, show no red load error, and acknowledge local-only messages with a 24-hour support reply.
+
+**Why:** the user requires support to remain usable without login or connectivity, with local persistence instead of a blocking error.
+
+**How to apply:** hydrate local history first, bound remote history requests to three seconds, merge without dropping unsynced messages, and retry pending messages when connectivity returns.

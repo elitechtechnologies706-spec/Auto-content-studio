@@ -9,7 +9,7 @@
 - [Admin workspace scope](admin-workspace-scope.md) — verify admin access server-side, keep credentials hidden, and preserve client-specific entitlements when switching workspaces.
 - [Social connection boundaries](social-connection-boundaries.md) — keep WhatsApp manual, encrypt every saved token, and normalize Twitter to legacy X only at publishing boundaries.
 - [Existing UI preservation](existing-ui-preservation.md) — preserve Auto Content Studio's existing screens and visual system unless a visual change is explicitly requested.
-- [Free support AI](free-support-ai.md) — use free-tier AI; save client-scoped chats and expose the inbox only to the server allowlist.
+- [Free support AI](free-support-ai.md) — use free-tier AI; keep local-first support usable offline and scope server history to the client and admin allowlist.
 - [Supabase database URLs](supabase-db-connection.md) — normalize database URIs in memory and verify the project before any production migration.
 - [Owner sales features](owner-sales-features.md) — use the supplied full logo in product UI, icon in documents, and keep agent/reminder flows honest about Demo Mode.
 - [Netlify runtime target](netlify-runtime-target.md) — host Auto Content Studio APIs and scheduled tasks on Netlify instead of proxying API traffic to Replit.

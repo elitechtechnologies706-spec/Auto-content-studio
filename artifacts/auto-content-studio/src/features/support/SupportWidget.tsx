@@ -121,6 +121,7 @@ export function SupportWidget() {
   const [syncWarning, setSyncWarning] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const widgetRef = useRef<HTMLDivElement>(null);
+  const syncInFlightRef = useRef(false);
   const session = useAuthSession();
   const { toast } = useToast();
   const userId = session.data?.user?.id;
@@ -133,6 +134,108 @@ export function SupportWidget() {
       3000,
     );
   }, [userId]);
+
+  const addLocalAcknowledgement = useCallback(() => {
+    const acknowledgement = 'Thanks, admin will reply within 24h.';
+    setMessages((current) => {
+      if (current.some((message) => message.role === 'assistant' && message.content === acknowledgement)) {
+        return current;
+      }
+      const updated = [...current, {
+        id: createMessageId(),
+        role: 'assistant' as const,
+        content: acknowledgement,
+        createdAt: new Date().toISOString(),
+      }].slice(-MAX_LOCAL_HISTORY);
+      saveLocalHistory(ownerId, updated);
+      return updated;
+    });
+  }, [ownerId]);
+
+  const syncPendingMessages = useCallback(async (history: SupportHistoryMessage[]) => {
+    if (!userId || syncInFlightRef.current) return;
+    const pending = history.filter((message) => message.role === 'user' && message.syncStatus === 'pending');
+    if (!pending.length) return;
+
+    syncInFlightRef.current = true;
+    const attemptedIds = new Set(pending.map((message) => message.id));
+    let failed = false;
+    for (const pendingMessage of pending) {
+      const messageIndex = history.findIndex((message) => message.id === pendingMessage.id);
+      const chatHistory: SupportChatMessage[] = history
+        .slice(0, messageIndex + 1)
+        .slice(-MAX_HISTORY)
+        .map(({ role, content, clientMessageId }) => ({
+          role,
+          content,
+          ...(clientMessageId ? { clientMessageId } : {}),
+        }));
+      try {
+        const response = await askSupport({ messages: chatHistory }, { credentials: 'include' });
+        setMessages((current) => {
+          const updated = current.map((message) => (
+            message.id === pendingMessage.id
+              ? { ...message, syncStatus: 'synced' as const }
+              : message
+          ));
+          if (response.reply?.trim()) {
+            updated.push({
+              id: createMessageId(),
+              role: 'assistant',
+              content: response.reply,
+              createdAt: new Date().toISOString(),
+              syncStatus: 'synced',
+            });
+          }
+          const limited = updated.slice(-MAX_LOCAL_HISTORY);
+          saveLocalHistory(ownerId, limited);
+          return limited;
+        });
+      } catch {
+        try {
+          const conversation = await loadRemoteHistory();
+          const existsRemotely = conversation?.messages.some((message) => (
+            message.role === 'user' && message.content === pendingMessage.content
+          ));
+          if (existsRemotely) {
+            setMessages((current) => {
+              const updated = current.map((message) => (
+                message.id === pendingMessage.id
+                  ? { ...message, syncStatus: 'synced' as const }
+                  : message
+              ));
+              saveLocalHistory(ownerId, updated);
+              return updated;
+            });
+            addLocalAcknowledgement();
+            continue;
+          }
+        } catch {
+          // Keep the queued message in localStorage for the next online retry.
+        }
+        failed = true;
+        break;
+      }
+    }
+    syncInFlightRef.current = false;
+    if (failed) {
+      addLocalAcknowledgement();
+      setSyncWarning(true);
+      toast({ title: 'Saved locally, will sync when online' });
+    } else {
+      setSyncWarning(false);
+    }
+
+    // Include messages added while the current background sync was running.
+    const newlyQueued = readLocalHistory(ownerId).filter((message) => (
+      message.role === 'user'
+      && message.syncStatus === 'pending'
+      && !attemptedIds.has(message.id)
+    ));
+    if (newlyQueued.length) {
+      window.setTimeout(() => void syncPendingMessages(readLocalHistory(ownerId)), 0);
+    }
+  }, [addLocalAcknowledgement, loadRemoteHistory, ownerId, toast, userId]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -148,9 +251,10 @@ export function SupportWidget() {
     setIsLoadingHistory(true);
     void loadRemoteHistory().then((conversation) => {
       if (!active || !conversation) return;
-      const merged = mergeHistory(conversation.messages, localMessages);
+      const merged = mergeHistory(conversation.messages, readLocalHistory(ownerId));
       setMessages(merged);
       saveLocalHistory(ownerId, merged);
+      void syncPendingMessages(merged);
     }).catch(() => {
       // No login, a missing table, or an offline request all fall back to the local copy.
       if (active) setMessages(readLocalHistory(ownerId));
@@ -161,7 +265,15 @@ export function SupportWidget() {
     return () => {
       active = false;
     };
-  }, [isOpen, ownerId, userId, session.isLoading, loadRemoteHistory]);
+  }, [isOpen, ownerId, userId, session.isLoading, loadRemoteHistory, syncPendingMessages]);
+
+  useEffect(() => {
+    const syncWhenOnline = () => {
+      void syncPendingMessages(readLocalHistory(ownerId));
+    };
+    window.addEventListener('online', syncWhenOnline);
+    return () => window.removeEventListener('online', syncWhenOnline);
+  }, [ownerId, syncPendingMessages]);
 
   useEffect(() => {
     if (isOpen) messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
@@ -190,6 +302,7 @@ export function SupportWidget() {
         const merged = mergeHistory(conversation.messages, localMessages);
         setMessages(merged);
         saveLocalHistory(ownerId, merged);
+        void syncPendingMessages(merged);
       }
     } catch {
       setMessages(readLocalHistory(ownerId));
@@ -210,6 +323,7 @@ export function SupportWidget() {
       clientMessageId,
       createdAt: new Date().toISOString(),
       deliveryStatus: 'sent',
+      syncStatus: 'pending',
       justSent: true,
     };
     const nextMessages = [...messages, userMessage].slice(-MAX_LOCAL_HISTORY);
@@ -218,54 +332,13 @@ export function SupportWidget() {
     saveLocalHistory(ownerId, nextMessages);
     setSyncWarning(false);
 
-    const showLocalSavedToast = () => {
+    if (!userId) {
+      addLocalAcknowledgement();
       setSyncWarning(true);
       toast({ title: 'Saved locally, will sync when online' });
-    };
-    if (!userId) {
-      showLocalSavedToast();
       return;
     }
-
-    const chatHistory: SupportChatMessage[] = nextMessages
-      .slice(-MAX_HISTORY)
-      .map(({ role, content: messageContent, clientMessageId: messageId }) => ({
-        role,
-        content: messageContent,
-        ...(messageId ? { clientMessageId: messageId } : {}),
-      }));
-
-    void askSupport({ messages: chatHistory }, { credentials: 'include' }).then((response) => {
-      if (!response.reply?.trim()) return;
-      const assistantReply: SupportHistoryMessage = {
-        id: createMessageId(),
-        role: 'assistant',
-        content: response.reply,
-        createdAt: new Date().toISOString(),
-      };
-      setMessages((current) => {
-        const updated = [...current, assistantReply].slice(-MAX_LOCAL_HISTORY);
-        saveLocalHistory(ownerId, updated);
-        return updated;
-      });
-      setSyncWarning(false);
-    }).catch(async () => {
-      // The API may have stored the user message even if the optional AI reply failed.
-      try {
-        const conversation = await loadRemoteHistory();
-        if (conversation?.messages.some((message) => message.role === 'user' && message.content === cleanContent)) {
-          setMessages((current) => {
-            const merged = mergeHistory(conversation.messages, current);
-            saveLocalHistory(ownerId, merged);
-            return merged;
-          });
-          return;
-        }
-      } catch {
-        // Keep the local copy and allow the user to continue.
-      }
-      showLocalSavedToast();
-    });
+    void syncPendingMessages(nextMessages);
   };
 
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
