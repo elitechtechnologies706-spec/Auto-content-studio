@@ -2822,7 +2822,7 @@ components:
             type: string
         bestTime:
           type: string
-          enum: ["09:00", "13:00", "18:00"]
+          enum: ["07:00", "12:30", "19:00"]
         scheduledDate:
           type: string
           format: date

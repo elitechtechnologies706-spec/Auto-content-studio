@@ -190,6 +190,8 @@
 
 @media (max-width: 700px) {
   .support-widget { right: 14px; bottom: calc(79px + env(safe-area-inset-bottom)); }
+  /* Mobile support is opened from More so the floating launcher never covers content or the bottom bar. */
+  .support-launcher:not(.support-launcher-open) { display: none; }
   .support-panel {
     right: 0;
     bottom: calc(62px + env(safe-area-inset-bottom));

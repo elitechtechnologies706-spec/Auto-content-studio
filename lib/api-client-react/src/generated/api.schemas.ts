@@ -786,9 +786,9 @@ export type ContentPlanItemBestTime = typeof ContentPlanItemBestTime[keyof typeo
 
 
 export const ContentPlanItemBestTime = {
-  '09:00': '09:00',
-  '13:00': '13:00',
-  '18:00': '18:00',
+  '07:00': '07:00',
+  '12:30': '12:30',
+  '19:00': '19:00',
 } as const;
 
 export type ContentPlanItemContentFormat = typeof ContentPlanItemContentFormat[keyof typeof ContentPlanItemContentFormat];

@@ -14,6 +14,7 @@ type OrderRecord = {
   method: OrderMethod;
   status: OrderStatus;
   createdAt: string;
+  postApproved?: boolean;
 };
 
 type RemoteOrdersQuery = {
@@ -61,11 +62,17 @@ function normalizeRemoteOrder(value: unknown): OrderRecord | null {
     method,
     status: status === "delivered" ? "delivered" : status === "paid" || status === "refunded" ? "paid" : "pending",
     createdAt: String(row.created_at || row.createdAt || row.date || new Date().toISOString()),
+    postApproved: row.post_approved === true,
   };
 }
 
 function localTodayKey(date: Date) {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Africa/Kampala",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(date);
 }
 
 function formatUGX(amount: number) {
@@ -119,7 +126,10 @@ export function OrdersPage() {
 
   const writeOrders = (next: OrderRecord[]) => {
     setOrders(next);
-    try { window.localStorage.setItem(key, JSON.stringify(next)); } catch { /* Keep the current session usable if storage is full. */ }
+    try {
+      window.localStorage.setItem(key, JSON.stringify(next));
+      window.dispatchEvent(new Event("acs:orders-updated"));
+    } catch { /* Keep the current session usable if storage is full. */ }
   };
 
   const syncOrderIfAvailable = async (order: OrderRecord) => {
@@ -161,6 +171,7 @@ export function OrdersPage() {
       method,
       status: "pending",
       createdAt: new Date().toISOString(),
+      postApproved: false,
     };
     const next = [order, ...orders];
     writeOrders(next);
@@ -177,6 +188,15 @@ export function OrdersPage() {
     writeOrders(orders.map((item) => item.id === order.id ? updated : item));
     void syncOrderIfAvailable(updated);
   };
+
+  const togglePostApproval = (order: OrderRecord) => {
+    const updated = { ...order, postApproved: !order.postApproved };
+    writeOrders(orders.map((item) => item.id === order.id ? updated : item));
+  };
+
+  const formatOrderDate = (date: string) => new Intl.DateTimeFormat("en-UG", {
+    timeZone: "Africa/Kampala", dateStyle: "medium",
+  }).format(new Date(date));
 
   return <section className="orders-page">
     <div className="page-heading">
@@ -210,8 +230,9 @@ export function OrdersPage() {
             <tbody>{orders.map((order) => <tr key={order.id}>
               <td>{order.buyerName}</td><td>{order.product}</td><td>{formatUGX(order.amount)}</td><td>{order.method}</td>
               <td><span className={`order-status order-status-${order.status}`}>{statusLabels[order.status]}</span></td>
-              <td>{new Date(order.createdAt).toLocaleDateString()}</td>
+               <td>{formatOrderDate(order.createdAt)}</td>
               <td className="order-row-actions">
+                 <button type="button" className={order.postApproved ? "btn btn-secondary" : "btn btn-quiet"} aria-pressed={Boolean(order.postApproved)} onClick={() => togglePostApproval(order)}>{order.postApproved ? "Post Approved ✓" : "Approve Post"}</button>
                 {order.status === "pending" && <button type="button" className="btn btn-secondary" onClick={() => updateStatus(order, "paid")}>Mark Paid</button>}
                 {order.status !== "delivered" && <button type="button" className="btn btn-quiet" onClick={() => updateStatus(order, "delivered")}>Mark Delivered</button>}
               </td>
@@ -220,8 +241,8 @@ export function OrdersPage() {
         </div>
         <div className="orders-mobile-list">{orders.map((order) => <article className="order-mobile-card" key={order.id}>
           <div><strong>{order.product}</strong><span className={`order-status order-status-${order.status}`}>{statusLabels[order.status]}</span></div>
-          <p>{order.buyerName} · {formatUGX(order.amount)}</p><small>{order.method} · {new Date(order.createdAt).toLocaleDateString()}</small>
-          <div className="order-row-actions">{order.status === "pending" && <button type="button" className="btn btn-secondary" onClick={() => updateStatus(order, "paid")}>Mark Paid</button>}{order.status !== "delivered" && <button type="button" className="btn btn-quiet" onClick={() => updateStatus(order, "delivered")}>Mark Delivered</button>}</div>
+          <p>{order.buyerName} · {formatUGX(order.amount)}</p><small>{order.method} · {formatOrderDate(order.createdAt)}</small>
+          <div className="order-row-actions"><button type="button" className={order.postApproved ? "btn btn-secondary" : "btn btn-quiet"} aria-pressed={Boolean(order.postApproved)} onClick={() => togglePostApproval(order)}>{order.postApproved ? "Post Approved ✓" : "Approve Post"}</button>{order.status === "pending" && <button type="button" className="btn btn-secondary" onClick={() => updateStatus(order, "paid")}>Mark Paid</button>}{order.status !== "delivered" && <button type="button" className="btn btn-quiet" onClick={() => updateStatus(order, "delivered")}>Mark Delivered</button>}</div>
         </article>)}</div>
       </>}
     </section>

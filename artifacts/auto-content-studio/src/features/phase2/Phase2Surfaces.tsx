@@ -317,7 +317,7 @@ function nextKampalaMorning() {
   }).formatToParts(new Date());
   const part = (type: string) => Number(parts.find((item) => item.type === type)?.value || 0);
   const tomorrow = new Date(Date.UTC(part('year'), part('month') - 1, part('day') + 1));
-  return `${tomorrow.getUTCFullYear()}-${String(tomorrow.getUTCMonth() + 1).padStart(2, '0')}-${String(tomorrow.getUTCDate()).padStart(2, '0')}T09:00`;
+  return `${tomorrow.getUTCFullYear()}-${String(tomorrow.getUTCMonth() + 1).padStart(2, '0')}-${String(tomorrow.getUTCDate()).padStart(2, '0')}T07:00`;
 }
 
 function SchedulePostControl({ post, onScheduled }: { post: PostItem; onScheduled: () => void }) {
@@ -681,6 +681,15 @@ export function Phase2Calendar() {
     return key === dayKey;
   });
   const dateKey = (day: Date) => `${day.getUTCFullYear()}-${String(day.getUTCMonth() + 1).padStart(2, '0')}-${String(day.getUTCDate()).padStart(2, '0')}`;
+  const isBestTimeSlot = (post: PostItem) => {
+    if (!post.scheduledAt) return false;
+    const parts = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Africa/Kampala', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+    }).formatToParts(new Date(post.scheduledAt));
+    const hour = Number(parts.find((part) => part.type === 'hour')?.value || -1);
+    const minute = Number(parts.find((part) => part.type === 'minute')?.value || -1);
+    return (hour === 7 && minute === 0) || (hour === 12 && minute === 30) || (hour === 19 && minute === 0);
+  };
   if (scope.list.isLoading || (scope.list.isSuccess && !scope.clients.length)) return <PageFrame title="Calendar" intro="Scheduled moments in Kampala time"><WorkspaceDataState scope={scope} /></PageFrame>;
   return <PageFrame title="Calendar" intro={`Scheduled content for ${scope.selectedClient?.name || 'this client'} · Africa/Kampala`} action={<ClientBadge name={scope.selectedClient?.name || ''} />}>
     <div className="p2-calendar-toolbar"><div><span className="p2-overline">{calendarMode === 'week' ? 'WEEK OF' : 'MONTH VIEW'}</span><strong>{calendarMode === 'week' ? week[0].toLocaleDateString('en-UG', { timeZone: 'Africa/Kampala', month: 'long', day: 'numeric' }) : monthDays.first.toLocaleDateString('en-UG', { timeZone: 'Africa/Kampala', month: 'long', year: 'numeric' })}</strong></div><div className="p2-toolbar-actions"><button className={`p2-button ${calendarMode === 'week' ? 'primary' : 'subtle'}`} onClick={() => setCalendarMode('week')}>Week</button><button className={`p2-button ${calendarMode === 'month' ? 'primary' : 'subtle'}`} onClick={() => setCalendarMode('month')}>Month</button><button className="p2-button subtle" onClick={() => calendarMode === 'week' ? setWeekOffset((value) => value - 1) : setMonthOffset((value) => value - 1)}>Previous</button><button className="p2-button subtle" onClick={() => { setWeekOffset(0); setMonthOffset(0); }}>Today</button><button className="p2-button subtle" onClick={() => calendarMode === 'week' ? setWeekOffset((value) => value + 1) : setMonthOffset((value) => value + 1)}>Next</button></div></div>
@@ -698,11 +707,16 @@ export function Phase2Calendar() {
           {week.map((day) => {
              const dayPosts = postsByDate(day);
             return <section className="p2-day" key={day.toISOString()}><header><span>{day.toLocaleDateString('en-UG', { timeZone: 'Africa/Kampala', weekday: 'short' })}</span><strong>{day.toLocaleDateString('en-UG', { timeZone: 'Africa/Kampala', day: '2-digit' })}</strong></header>
-              {[['09:00', 9], ['13:00', 13], ['18:00', 18]].map(([slot, hour]) => {
-                 const items = dayPosts.filter((post) => post.scheduledAt && Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Kampala', hour: '2-digit', hourCycle: 'h23' }).format(new Date(post.scheduledAt))) === hour);
+              {[['07:00', 7, 0], ['12:30', 12, 30], ['19:00', 19, 0]].map(([slot, hour, minute]) => {
+                  const items = dayPosts.filter((post) => {
+                    if (!post.scheduledAt) return false;
+                    const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Kampala', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(post.scheduledAt));
+                    return Number(parts.find((part) => part.type === 'hour')?.value) === hour
+                      && Number(parts.find((part) => part.type === 'minute')?.value) === minute;
+                  });
                  return <div className="p2-slot" key={String(slot)}><span>{slot}</span>{items.length ? items.map((item) => <Link key={item.id} href="/posts" className="p2-slot-post"><strong>{item.title}</strong><small>{item.status} · {item.platforms.join(' · ')}</small></Link>) : <span className="p2-slot-open">Available</span>}</div>;
               })}
-               {dayPosts.filter((post) => !post.scheduledAt || ![9,13,18].includes(Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Kampala', hour: '2-digit', hourCycle: 'h23' }).format(new Date(post.scheduledAt))))).map((post) => <Link className="p2-unslotted" href="/posts" key={post.id}><StatusPill status={post.status} /> <strong>{formatDate(post.scheduledAt || post.createdAt, true)}</strong> {post.title}</Link>)}
+                {dayPosts.filter((post) => !isBestTimeSlot(post)).map((post) => <Link className="p2-unslotted" href="/posts" key={post.id}><StatusPill status={post.status} /> <strong>{formatDate(post.scheduledAt || post.createdAt, true)}</strong> {post.title}</Link>)}
             </section>;
           })}
         </div>}

@@ -1647,7 +1647,7 @@ export const GetDashboardContentResponse = zod.object({
   "callToAction": zod.string(),
   "caption": zod.string().optional(),
   "hashtags": zod.array(zod.string()).optional(),
-  "bestTime": zod.enum(['09:00', '13:00', '18:00']).optional(),
+  "bestTime": zod.enum(['07:00', '12:30', '19:00']).optional(),
   "scheduledDate": zod.coerce.date().optional(),
   "contentFormat": zod.enum(['IMAGE', 'VIDEO', 'TEXT']).optional(),
   "mediaAssetId": zod.string().uuid().nullish(),

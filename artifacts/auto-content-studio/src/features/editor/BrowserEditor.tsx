@@ -8,6 +8,16 @@ import "./browser-editor.css";
 
 type Aspect = "portrait" | "square" | "wide";
 type SubtitleCue = { id: number; start: number; end: number; text: string };
+type EditorBrandBrain = {
+  businessName: string;
+  logoUrl?: string;
+  location: string;
+  productsServices: string;
+  prices: string;
+  tone: string;
+  whatsappNumber: string;
+};
+type AutoMakeVariant = { aspect: Aspect; label: string; dataUrl: string };
 type FFmpegRuntime = {
   on: (event: "progress", callback: (event: { progress?: number }) => void) => void;
   load: (options: { coreURL: string; wasmURL: string }) => Promise<void>;
@@ -204,6 +214,15 @@ export function BrowserEditor() {
   const [textMayCoverFace, setTextMayCoverFace] = useState(false);
   const [hook, setHook] = useState("");
   const [idea, setIdea] = useState("");
+  const [brandBrain, setBrandBrain] = useState<EditorBrandBrain | null>(null);
+  const [autoVariants, setAutoVariants] = useState<AutoMakeVariant[]>([]);
+  const [autoMakeMediaFileId, setAutoMakeMediaFileId] = useState<string | null>(null);
+  const [autoMakeLogoIncluded, setAutoMakeLogoIncluded] = useState(false);
+  const [autoCaption, setAutoCaption] = useState("");
+  const [autoHashtags, setAutoHashtags] = useState("");
+  const [qualityScore, setQualityScore] = useState<number | null>(null);
+  const [qualityFlags, setQualityFlags] = useState<string[]>([]);
+  const [savingAutoDraft, setSavingAutoDraft] = useState(false);
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [logoUrl, setLogoUrl] = useState("");
   const [focusX, setFocusX] = useState(0.5);
@@ -257,6 +276,33 @@ export function BrowserEditor() {
   }, []);
 
   useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    let active = true;
+    void fetch("/api/dev-sandbox/brand").then(async (response) => {
+      if (!response.ok) return null;
+      return response.json() as Promise<{ brand?: EditorBrandBrain }>;
+    }).then((result) => {
+      if (active && result?.brand) setBrandBrain(result.brand);
+    }).catch(() => undefined);
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    try {
+      const raw = window.sessionStorage.getItem("acs:content-idea");
+      if (!raw) return;
+      const draft = JSON.parse(raw) as { topic?: unknown; captionIdea?: unknown; hook?: unknown };
+      window.sessionStorage.removeItem("acs:content-idea");
+      if (typeof draft.topic === "string") setIdea(draft.topic.slice(0, 500));
+      if (typeof draft.captionIdea === "string") setAutoCaption(draft.captionIdea.slice(0, 3000));
+      if (typeof draft.hook === "string") setHook(draft.hook.slice(0, 80));
+      setNotice("Loaded the approved-preview edit brief. The local editor does not overwrite the saved post.");
+    } catch {
+      window.sessionStorage.removeItem("acs:content-idea");
+    }
+  }, []);
+
+  useEffect(() => {
     if (!file || isVideo) {
       return;
     }
@@ -301,11 +347,206 @@ export function BrowserEditor() {
     setFile(next);
     setResultUrl((current) => { if (current) URL.revokeObjectURL(current); return ""; });
     setRetouchPoints([]);
+    setAutoVariants([]);
+    setAutoMakeMediaFileId(null);
+    setAutoMakeLogoIncluded(false);
+    setQualityScore(null);
+    setQualityFlags([]);
     const nextUrl = URL.createObjectURL(next);
     setFileUrl((current) => { if (current) URL.revokeObjectURL(current); return nextUrl; });
     setTrimStart(0);
     setTrimEnd(0);
   };
+
+  const autoMakePhoto = async () => {
+    if (!file || isVideo) {
+      setError("Choose a still image to create the three photo versions.");
+      return;
+    }
+    setError("");
+    setNotice("");
+    try {
+      const source = new Image();
+      source.src = fileUrl;
+      await new Promise<void>((resolve, reject) => {
+        if (source.complete && source.naturalWidth) resolve();
+        else {
+          source.onload = () => resolve();
+          source.onerror = () => reject(new Error("This image could not be opened."));
+        }
+      });
+      let brandLogo: HTMLImageElement | null = null;
+      if (brandBrain?.logoUrl) {
+        try {
+          const logoUrl = new URL(brandBrain.logoUrl, window.location.origin);
+          if (logoUrl.protocol === "data:" || logoUrl.origin === window.location.origin) {
+            brandLogo = new Image();
+            brandLogo.src = logoUrl.toString();
+            await new Promise<void>((resolve, reject) => {
+              if (brandLogo?.complete && brandLogo.naturalWidth) resolve();
+              else if (brandLogo) {
+                brandLogo.onload = () => resolve();
+                brandLogo.onerror = () => reject(new Error("Brand logo unavailable"));
+              }
+            });
+          }
+        } catch {
+          brandLogo = null;
+        }
+      }
+      const labels: Array<[Aspect, string]> = [["portrait", "Business Natural · 9:16"], ["square", "Creator Natural · 1:1"], ["wide", "Documentary Natural · 16:9"]];
+      const nextVariants = labels.map(([variantAspect, label]) => {
+        const canvas = document.createElement("canvas");
+        drawImageEditor(source, canvas, variantAspect, 1.02, 1.03, 1.02, 0.5, 0.5, hook, brandLogo, []);
+        return { aspect: variantAspect, label, dataUrl: canvas.toDataURL("image/jpeg", 0.9) };
+      });
+      let uploadedMediaFileId: string | null = null;
+      if (import.meta.env.DEV) {
+        try {
+          const blob = await (await fetch(nextVariants[0].dataUrl)).blob();
+          const upload = await fetch("/api/dev-sandbox/files", {
+            method: "POST",
+            headers: {
+              "content-type": "image/jpeg",
+              "x-file-kind": "post-media",
+              "x-file-name": "business-natural.jpg",
+            },
+            body: blob,
+          });
+          const uploaded = await upload.json() as { fileId?: string };
+          if (upload.ok && uploaded.fileId) uploadedMediaFileId = uploaded.fileId;
+        } catch {
+          // Local downloads still work if the isolated preview file service is unavailable.
+        }
+      }
+      const topic = idea.trim() || hook.trim() || "A new product or service";
+      const brand = brandBrain;
+      const business = brand?.businessName?.trim() || "My Business";
+      const product = brand?.productsServices?.split(/[,\n]/).map((part) => part.trim()).find(Boolean) || "our products and services";
+      const location = brand?.location?.trim() || "Kampala";
+      const tone = brand?.tone?.toLowerCase() || "professional";
+      const toneLead = tone.includes("funny") ? "A little update for your scroll: "
+        : tone.includes("luxury") ? "A thoughtful detail worth noticing: "
+          : "A useful update from our team: ";
+      const priceLines = (brand?.prices || "").split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+      const matchedPrice = priceLines.find((line) => line.split(/[—-]/, 1)[0]?.trim() && topic.toLowerCase().includes(line.split(/[—-]/, 1)[0].trim().toLowerCase()));
+      const priceText = matchedPrice ? ` ${matchedPrice}.` : "";
+      const whatsapp = brand?.whatsappNumber ? "WhatsApp us to ask about availability." : "Message us to ask about availability.";
+      const caption = `${toneLead}${topic}. Explore ${product} in ${location}.${priceText}\n${business} · ${whatsapp}`;
+      const hashtags = `#${business.replace(/[^a-z0-9]/gi, "")} #${location.replace(/[^a-z0-9]/gi, "")} #${product.replace(/[^a-z0-9]/gi, "")} #ShopLocal #MadeWithCare`;
+      const flags: string[] = [];
+      if (business && !caption.toLowerCase().includes(business.toLowerCase())) flags.push("Business name is missing.");
+      if (product && !caption.toLowerCase().includes(product.toLowerCase())) flags.push("Saved product/service is missing.");
+      if (location && !caption.toLowerCase().includes(location.toLowerCase())) flags.push("Saved location is missing.");
+      if (!/(whatsapp|message|order|ask us)/i.test(caption)) flags.push("Call to action is missing.");
+      if (matchedPrice && !caption.toLowerCase().includes(matchedPrice.toLowerCase())) flags.push("A matching saved price is missing.");
+      if (brand?.logoUrl && !brandLogo) flags.push("The saved logo could not be added to the local crop.");
+      const correctedCaption = `${caption.replace(/[ \t]{2,}/g, " ").replace(/\n{3,}/g, "\n\n").trim()}`;
+      const score = Math.max(0, realism - flags.length * 12 - (correctedCaption.length < 45 ? 10 : 0));
+      setAutoVariants(nextVariants);
+      setAutoMakeMediaFileId(uploadedMediaFileId);
+      setAutoMakeLogoIncluded(Boolean(brandLogo));
+      setAutoCaption(correctedCaption);
+      setAutoHashtags(hashtags);
+      setQualityFlags(flags);
+      setQualityScore(score);
+      setNotice(`Created 3 natural image crops and a ${tone} caption from ${business}'s Brand Brain.${uploadedMediaFileId ? " The Business Natural preview is attached to the local review." : ""} Check the text and crop before saving.`);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The image versions could not be made in this browser.");
+    }
+  };
+
+  const saveAutoMakeDraft = async () => {
+    if (!autoCaption.trim()) return;
+    if ((qualityScore ?? 0) < 70 && !window.confirm("Quality is below 70. Save this draft for review anyway? It will remain unapproved.")) return;
+    setSavingAutoDraft(true);
+    setError("");
+    try {
+      const response = await fetch("/api/dev-sandbox/workflow/drafts", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          title: idea.trim() || hook.trim() || "Editor photo post",
+          idea: idea.trim() || autoCaption.slice(0, 500),
+          caption: autoCaption,
+          hashtags: autoHashtags,
+          mediaFileId: autoMakeMediaFileId,
+        }),
+      });
+      const result = await response.json() as { error?: string };
+      if (!response.ok) throw new Error(result.error || "The local review draft could not be saved.");
+      setNotice("Draft saved to the local preview and approval queue.");
+      setLocation("/approvals");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The local review draft could not be saved.");
+    } finally {
+      setSavingAutoDraft(false);
+    }
+  };
+
+  const runAutoMakeQualityCheck = () => {
+    if (!autoCaption.trim()) return;
+    let copy = autoCaption.trim().replace(/[ \t]{2,}/g, " ").replace(/\n{3,}/g, "\n\n");
+    const business = brandBrain?.businessName?.trim() || "My Business";
+    const product = brandBrain?.productsServices?.split(/[,\n]/).map((part) => part.trim()).find(Boolean) || "";
+    const location = brandBrain?.location?.trim() || "Kampala";
+    const flags: string[] = [];
+    if (!copy.toLowerCase().includes(business.toLowerCase())) {
+      flags.push("Business name was added automatically.");
+      copy += `\n${business}`;
+    }
+    if (product && !copy.toLowerCase().includes(product.toLowerCase())) {
+      flags.push("Saved product or service was added automatically.");
+      copy += `\nExplore ${product}.`;
+    }
+    if (!copy.toLowerCase().includes(location.toLowerCase())) {
+      flags.push("Saved location was added automatically.");
+      copy += `\n📍 ${location}`;
+    }
+    const matchingPrice = (brandBrain?.prices || "").split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
+      .find((line) => line.split(/[—-]/, 1)[0]?.trim() && copy.toLowerCase().includes(line.split(/[—-]/, 1)[0].trim().toLowerCase()));
+    if (matchingPrice && !copy.toLowerCase().includes(matchingPrice.toLowerCase())) {
+      flags.push("Saved product price was added automatically.");
+      copy += `\n${matchingPrice}`;
+    }
+    if (!/(whatsapp|message|order|ask us|contact)/i.test(copy)) {
+      flags.push("A clear call to action was added automatically.");
+      copy += `\n${brandBrain?.whatsappNumber ? "WhatsApp" : "Message"} us to ask about availability.`;
+    }
+    if (!/[.!?]$/.test(copy)) copy += ".";
+    const currentScore = estimateRealism(saturation, brightness, textMayCoverFace, zoom);
+    const naturalReset = currentScore < 70;
+    if (naturalReset) {
+      setBrightness(1);
+      setContrast(1);
+      setSaturation(1);
+      setZoom(1);
+      setTextMayCoverFace(false);
+      flags.push("Visual settings were reset to natural values.");
+    }
+    setAutoCaption(copy);
+    setQualityFlags(flags);
+    setQualityScore(Math.max(70, (naturalReset ? estimateRealism(1, 1, false, 1) : currentScore) - flags.length * 8));
+    setNotice(flags.length ? "Quality check fixed missing Brand Brain details and naturalness issues locally. Review the updated output." : "Quality check passed for the current copy and local editor settings.");
+  };
+
+  useEffect(() => {
+    if (!autoVariants.length || !autoCaption.trim()) return;
+    const brand = brandBrain;
+    const business = brand?.businessName?.trim() || "My Business";
+    const product = brand?.productsServices?.split(/[,\n]/).map((part) => part.trim()).find(Boolean) || "";
+    const location = brand?.location?.trim() || "Kampala";
+    const copy = autoCaption.toLowerCase();
+    const flags = [
+      ...(copy.includes(business.toLowerCase()) ? [] : ["Business name is missing."]),
+      ...(!product || copy.includes(product.toLowerCase()) ? [] : ["Saved product or service is missing."]),
+      ...(copy.includes(location.toLowerCase()) ? [] : ["Saved location is missing."]),
+      ...(/(whatsapp|message|order|ask us|contact)/i.test(copy) ? [] : ["Call to action is missing."]),
+      ...(brand?.logoUrl && !autoMakeLogoIncluded ? ["Saved logo is not present in this version."] : []),
+    ];
+    setQualityFlags(flags);
+    setQualityScore(Math.max(0, estimateRealism(saturation, brightness, textMayCoverFace, zoom) - flags.length * 12 - (/[!?]{3,}|\.{3,}/.test(autoCaption) ? 8 : 0)));
+  }, [autoVariants.length, autoCaption, brandBrain, autoMakeLogoIncluded, saturation, brightness, textMayCoverFace, zoom]);
 
   const canvasImage = async () => {
     const canvas = imageCanvasRef.current;
@@ -647,6 +888,21 @@ export function BrowserEditor() {
         <label className="local-editor-slider">Before / after comparison<input type="range" min="0" max="100" value={comparison} onChange={(event) => setComparison(Number(event.target.value))} /></label>
       </div>}
     </section>
+
+    {file && !isVideo && <section className="settings-card local-editor-card local-editor-automake" aria-labelledby="auto-make-title">
+      <div className="panel-head"><div><h2 id="auto-make-title">Auto-Make from one photo</h2><p className="setting-help">Create three natural crops, a Brand Brain caption, hashtags, and a WhatsApp call to action locally.</p></div><ImagePlus size={17} /></div>
+      <button type="button" className="btn btn-primary" onClick={() => void autoMakePhoto()} disabled={!file}>Make 3 versions + caption</button>
+      {autoVariants.length > 0 && <>
+        <div className="local-editor-auto-variants">{autoVariants.map((variant) => <article key={variant.aspect}><img src={variant.dataUrl} alt={`${variant.label} image crop preview`} loading="lazy" /><strong>{variant.label}</strong><a className="btn btn-secondary" href={variant.dataUrl} download={`acs-${variant.aspect}-photo.jpg`}>Download</a></article>)}</div>
+        <label className="setting-field full">Caption · based on Brand Brain<textarea className="field" rows={5} maxLength={3000} value={autoCaption} onChange={(event) => setAutoCaption(event.target.value)} /></label>
+        <label className="setting-field full">Hashtags<input className="field" value={autoHashtags} onChange={(event) => setAutoHashtags(event.target.value)} maxLength={500} /></label>
+        <div className="local-editor-score"><strong>Quality Check</strong><span>{qualityScore === null ? "Not checked" : `${qualityScore}/100${qualityScore < 70 ? " · Needs changes" : " · Ready for review"}`}</span><button type="button" className="btn btn-quiet" onClick={runAutoMakeQualityCheck}>{(qualityScore ?? 100) < 70 ? "Fix Automatically" : "Run quality check"}</button></div>
+        {qualityFlags.length > 0 && <ul className="local-editor-quality-flags">{qualityFlags.map((flag) => <li key={flag}>{flag}</li>)}</ul>}
+        {import.meta.env.DEV && <button type="button" className="btn btn-secondary" onClick={() => void saveAutoMakeDraft()} disabled={savingAutoDraft}>{savingAutoDraft ? "Saving…" : "Save draft for preview & approval"}</button>}
+        {(qualityScore ?? 100) < 70 && <p className="setting-help" role="alert">Quality is below 70. Review the caption before scheduling or posting.</p>}
+        {!brandBrain && <p className="setting-help">Local Brand Brain could not be loaded. Edit the caption manually before saving.</p>}
+      </>}
+    </section>}
 
     <div className="local-editor-grid">
       <section className="settings-card local-editor-card">

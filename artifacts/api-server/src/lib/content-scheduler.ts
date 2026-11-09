@@ -21,7 +21,7 @@ import { fetchPlatformInsights } from "./platform-insights";
 import { accountWithUsableToken, refreshInstagramAccountsExpiringSoon } from "./social-account-tokens";
 
 const KAMPALA_TIME_ZONE = "Africa/Kampala";
-const DAILY_SLOTS = [9, 13, 18] as const;
+const DAILY_SLOTS = [[7, 0], [12, 30], [19, 0]] as const;
 const TICK_MS = 5 * 60_000;
 const STALE_PUBLISH_ATTEMPT_MS = 15 * 60_000;
 
@@ -43,9 +43,9 @@ export function nextKampalaSlot(after: Date): Date {
     const year = day.getUTCFullYear();
     const month = day.getUTCMonth();
     const date = day.getUTCDate();
-    for (const hour of DAILY_SLOTS) {
+    for (const [hour, minute] of DAILY_SLOTS) {
       // Kampala stays on EAT (UTC+3); convert the local wall-clock slot to UTC.
-      const candidate = new Date(Date.UTC(year, month, date, hour - 3, 0, 0, 0));
+      const candidate = new Date(Date.UTC(year, month, date, hour - 3, minute, 0, 0));
       if (candidate.getTime() > after.getTime()) return candidate;
     }
   }

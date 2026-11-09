@@ -219,6 +219,39 @@ function getDatabase(): Promise<DatabaseSync> {
       sold_at TEXT,
       created_at TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS dev_workspace_automation (
+      workspace_id TEXT PRIMARY KEY REFERENCES dev_workspaces(id),
+      autopilot_enabled INTEGER NOT NULL DEFAULT 0,
+      aisha_enabled INTEGER NOT NULL DEFAULT 0,
+      auto_schedule_enabled INTEGER NOT NULL DEFAULT 0,
+      updated_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS dev_post_reviews (
+      post_id TEXT PRIMARY KEY REFERENCES dev_posts(id) ON DELETE CASCADE,
+      workspace_id TEXT NOT NULL REFERENCES dev_workspaces(id),
+      review_status TEXT NOT NULL DEFAULT 'pending'
+        CHECK (review_status IN ('pending', 'approved', 'rejected', 'changes_requested')),
+      quality_score INTEGER NOT NULL DEFAULT 100,
+      quality_flags_json TEXT NOT NULL DEFAULT '[]',
+      change_request TEXT NOT NULL DEFAULT '',
+      submitted_at TEXT NOT NULL,
+      reviewed_at TEXT,
+      auto_approve_at TEXT
+    );
+    CREATE TABLE IF NOT EXISTS dev_workflow_events (
+      id TEXT PRIMARY KEY,
+      workspace_id TEXT NOT NULL REFERENCES dev_workspaces(id),
+      post_id TEXT,
+      event_type TEXT NOT NULL,
+      detail TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS dev_workflow_hooks (
+      workspace_id TEXT NOT NULL REFERENCES dev_workspaces(id),
+      hook TEXT NOT NULL,
+      used_at TEXT NOT NULL,
+      PRIMARY KEY (workspace_id, hook)
+    );
     INSERT OR IGNORE INTO dev_users (id, email)
       VALUES ('dev-user-1', 'dev-user-1@localhost');
     INSERT OR IGNORE INTO dev_workspaces (id, user_id, name)
@@ -329,6 +362,12 @@ function getDatabase(): Promise<DatabaseSync> {
       INSERT OR IGNORE INTO dev_brand_profiles (workspace_id, business_name, updated_at)
       VALUES (?, 'My Business', ?)
     `).run(DEV_WORKSPACE_ID, new Date().toISOString());
+    for (const workspaceId of [DEV_WORKSPACE_ID, PRINT_GARAGE_WORKSPACE_ID]) {
+      database.prepare(`
+        INSERT OR IGNORE INTO dev_workspace_automation (workspace_id, updated_at)
+        VALUES (?, ?)
+      `).run(workspaceId, new Date().toISOString());
+    }
     database.prepare(`
       INSERT OR IGNORE INTO dev_subscriptions (workspace_id, status)
       VALUES (?, 'inactive')
@@ -1304,6 +1343,99 @@ function recordAdminAction(database: DatabaseSync, workspaceId: string, action: 
   `).run(randomUUID(), workspaceId, action, detail.slice(0, 500), new Date().toISOString());
 }
 
+function recordWorkflowEvent(database: DatabaseSync, workspaceId: string, eventType: string, detail: string, postId: string | null = null) {
+  database.prepare(`
+    INSERT INTO dev_workflow_events (id, workspace_id, post_id, event_type, detail, created_at)
+    VALUES (?, ?, ?, ?, ?, ?)
+  `).run(randomUUID(), workspaceId, postId, eventType.slice(0, 60), detail.slice(0, 500), new Date().toISOString());
+}
+
+function readWorkflowAutomation(database: DatabaseSync) {
+  const workspaceId = activeWorkspaceId();
+  database.prepare(`
+    INSERT OR IGNORE INTO dev_workspace_automation (workspace_id, updated_at)
+    VALUES (?, ?)
+  `).run(workspaceId, new Date().toISOString());
+  const row = database.prepare(`
+    SELECT autopilot_enabled AS autopilotEnabled, aisha_enabled AS aishaEnabled,
+      auto_schedule_enabled AS autoScheduleEnabled, updated_at AS updatedAt
+    FROM dev_workspace_automation WHERE workspace_id = ?
+  `).get(workspaceId) as {
+    autopilotEnabled: number;
+    aishaEnabled: number;
+    autoScheduleEnabled: number;
+    updatedAt: string;
+  };
+  return {
+    autopilotEnabled: Boolean(row.autopilotEnabled),
+    aishaEnabled: Boolean(row.aishaEnabled),
+    autoScheduleEnabled: Boolean(row.autoScheduleEnabled),
+    updatedAt: row.updatedAt,
+    deliveryMode: "local_preview_only",
+  };
+}
+
+function processDueAutopilotApprovals(database: DatabaseSync, now = new Date().toISOString()) {
+  const due = database.prepare(`
+    SELECT r.post_id AS postId, r.workspace_id AS workspaceId
+    FROM dev_post_reviews r
+    JOIN dev_workspace_automation a ON a.workspace_id = r.workspace_id
+    WHERE r.review_status = 'pending' AND r.auto_approve_at IS NOT NULL
+      AND r.auto_approve_at <= ? AND a.autopilot_enabled = 1
+  `).all(now) as Array<{ postId: string; workspaceId: string }>;
+  for (const item of due) {
+    database.prepare(`
+      UPDATE dev_post_reviews SET review_status = 'approved', reviewed_at = ?, auto_approve_at = NULL
+      WHERE post_id = ? AND review_status = 'pending'
+    `).run(now, item.postId);
+    recordWorkflowEvent(database, item.workspaceId, "auto_approved", "Approved by the enabled two-hour autopilot preview.", item.postId);
+  }
+  return due.length;
+}
+
+function qualityCheckCopy(copy: string, brand: ReturnType<typeof readBrandProfile>) {
+  let cleaned = copy.replace(/[ \t]{2,}/g, " ").replace(/\n{3,}/g, "\n\n").trim();
+  const flags: string[] = [];
+  if (!/[.!?]$/.test(cleaned)) flags.push("Copy may need ending punctuation.");
+  if (brand.businessName && !cleaned.toLowerCase().includes(brand.businessName.toLowerCase())) {
+    flags.push("Business name is missing.");
+    cleaned = `${cleaned}\n${brand.businessName}`;
+  }
+  const product = brand.productsServices.split(/[,\n]/).map((part) => part.trim()).find(Boolean);
+  if (product && !cleaned.toLowerCase().includes(product.toLowerCase())) {
+    flags.push("A saved product or service is missing.");
+    cleaned = `${cleaned}\nExplore ${product}.`;
+  }
+  if (brand.location && !cleaned.toLowerCase().includes(brand.location.toLowerCase())) {
+    flags.push("Saved location is missing.");
+    cleaned = `${cleaned}\n📍 ${brand.location}`;
+  }
+  if (!/(message|order|whatsapp|ask us|contact)/i.test(cleaned)) {
+    flags.push("A clear next step is missing.");
+    cleaned = `${cleaned}\nMessage us to ask a question.`;
+  }
+  const score = Math.max(0, 100 - flags.length * 12);
+  return { copy: cleaned, score, flags };
+}
+
+function eatScheduleDate(dayOffset: number, hour: number, minute = 0, now = new Date()) {
+  const kampalaClock = new Date(now.getTime() + 3 * 60 * 60 * 1000);
+  const year = kampalaClock.getUTCFullYear();
+  const month = kampalaClock.getUTCMonth();
+  const day = kampalaClock.getUTCDate() + dayOffset;
+  return new Date(Date.UTC(year, month, day, hour - 3, minute)).toISOString();
+}
+
+function nextEatSlot(now = new Date()) {
+  const slots: Array<[number, number]> = [[7, 0], [12, 30], [19, 0]];
+  const kampalaClock = new Date(now.getTime() + 3 * 60 * 60 * 1000);
+  for (const [hour, minute] of slots) {
+    const candidate = eatScheduleDate(0, hour, minute, now);
+    if (new Date(candidate).getTime() > now.getTime()) return candidate;
+  }
+  return eatScheduleDate(1, 7, 0, now);
+}
+
 function queueLocalMessage(database: DatabaseSync, workspaceId: string, eventType: string, message: string) {
   database.prepare(`
     INSERT INTO dev_message_outbox (id, workspace_id, event_type, message, status, created_at)
@@ -1322,6 +1454,7 @@ function queueLocalMessageOnce(database: DatabaseSync, workspaceId: string, even
 
 function readDashboardPayload(database: DatabaseSync) {
   const workspaceId = activeWorkspaceId();
+  processDueAutopilotApprovals(database);
   const subscription = readSubscription(database);
   const limits = currentPackageLimits(database);
   const monthStart = new Date();
@@ -1340,10 +1473,13 @@ function readDashboardPayload(database: DatabaseSync) {
   const accountRows = readAccounts(database);
   const rawPosts = database.prepare(`
     SELECT id, title, caption, status, scheduled_at AS scheduledAt, created_at AS createdAt,
-      platforms_json AS platformsJson, formats_json AS formatsJson, media_file_id AS mediaFileId
-    FROM dev_posts
-    WHERE user_id = ? AND workspace_id = ?
-    ORDER BY created_at DESC
+      platforms_json AS platformsJson, formats_json AS formatsJson, media_file_id AS mediaFileId,
+      r.review_status AS reviewStatus, r.quality_score AS qualityScore,
+      r.quality_flags_json AS qualityFlagsJson, r.change_request AS changeRequest
+    FROM dev_posts p
+    LEFT JOIN dev_post_reviews r ON r.post_id = p.id
+    WHERE p.user_id = ? AND p.workspace_id = ?
+    ORDER BY p.created_at DESC
     LIMIT 20
   `).all(DEV_USER_ID, workspaceId) as Array<{
     id: string;
@@ -1355,6 +1491,10 @@ function readDashboardPayload(database: DatabaseSync) {
     platformsJson: string;
     formatsJson: string;
     mediaFileId: string | null;
+    reviewStatus: string | null;
+    qualityScore: number | null;
+    qualityFlagsJson: string | null;
+    changeRequest: string | null;
   }>;
   const workspaceName = (database.prepare(
     "SELECT name FROM dev_workspaces WHERE id = ?",
@@ -1373,7 +1513,10 @@ function readDashboardPayload(database: DatabaseSync) {
     },
     summary: {
       drafts: count("draft"),
-      needsReview: 0,
+      needsReview: Number((database.prepare(`
+        SELECT COUNT(*) AS value FROM dev_post_reviews
+        WHERE workspace_id = ? AND review_status = 'pending'
+      `).get(workspaceId) as { value: number }).value),
       scheduled: count("scheduled"),
       publishedThisMonth: count("posted"),
       failed: count("failed"),
@@ -1388,6 +1531,10 @@ function readDashboardPayload(database: DatabaseSync) {
       platforms: JSON.parse(post.platformsJson || "[]") as string[],
       formats: JSON.parse(post.formatsJson || "{}") as Record<string, string>,
       mediaFileId: post.mediaFileId,
+      reviewStatus: post.reviewStatus || "pending",
+      qualityScore: post.qualityScore ?? 100,
+      qualityFlags: JSON.parse(post.qualityFlagsJson || "[]") as string[],
+      changeRequest: post.changeRequest || "",
     })),
   };
 }
@@ -1990,6 +2137,7 @@ router.post("/dev-sandbox/files", async (req, res, next) => {
 
 router.get("/dev-sandbox/public-media/:fileId", async (req, res, next) => {
   const fileId = req.params.fileId;
+  const workspaceId = typeof req.query.workspace === "string" ? req.query.workspace : activeWorkspaceId();
   const expires = typeof req.query.expires === "string" ? Number(req.query.expires) : 0;
   const signature = typeof req.query.signature === "string" ? req.query.signature : "";
   if (!/^[0-9a-f-]{36}$/i.test(fileId) || !Number.isSafeInteger(expires) ||
@@ -2006,7 +2154,7 @@ router.get("/dev-sandbox/public-media/:fileId", async (req, res, next) => {
       res.sendStatus(403);
       return;
     }
-    const expected = createHmac("sha256", secret.value).update(`${activeWorkspaceId()}:${fileId}:${expires}`).digest();
+    const expected = createHmac("sha256", secret.value).update(`${workspaceId}:${fileId}:${expires}`).digest();
     const provided = Buffer.from(signature, "base64url");
     if (provided.length !== expected.length || !timingSafeEqual(provided, expected)) {
       res.sendStatus(403);
@@ -2016,7 +2164,7 @@ router.get("/dev-sandbox/public-media/:fileId", async (req, res, next) => {
       SELECT stored_name AS storedName, mime_type AS mimeType
       FROM dev_uploads WHERE id = ? AND workspace_id = ? AND kind = 'post-media'
         AND mime_type LIKE 'image/%'
-    `).get(fileId, activeWorkspaceId()) as { storedName: string; mimeType: string } | undefined;
+    `).get(fileId, workspaceId) as { storedName: string; mimeType: string } | undefined;
     if (!file) {
       res.sendStatus(404);
       return;
@@ -2838,6 +2986,22 @@ router.post("/dev-sandbox/posts", async (req, res, next) => {
       post.status, post.scheduledAt, post.createdAt, JSON.stringify(platforms),
       JSON.stringify(formats), mediaFileId,
     );
+    const automation = readWorkflowAutomation(db);
+    const quality = qualityCheckCopy(post.caption, readBrandProfile(db));
+    db.prepare(`
+      INSERT OR REPLACE INTO dev_post_reviews (
+        post_id, workspace_id, review_status, quality_score, quality_flags_json,
+        submitted_at, auto_approve_at
+      ) VALUES (?, ?, 'pending', ?, ?, ?, ?)
+    `).run(
+      post.id,
+      activeWorkspaceId(),
+      quality.score,
+      JSON.stringify(quality.flags),
+      now.toISOString(),
+      automation.autopilotEnabled ? new Date(now.getTime() + 2 * 60 * 60 * 1000).toISOString() : null,
+    );
+    recordWorkflowEvent(db, activeWorkspaceId(), "client_preview_ready", "Content pack is ready for review.", post.id);
     recordSchedule(db, {
       id: randomUUID(),
       workspaceId: activeWorkspaceId(),
@@ -2847,6 +3011,391 @@ router.post("/dev-sandbox/posts", async (req, res, next) => {
       createdAt: post.createdAt,
     });
     res.status(201).json({ post, usage: { used: used + 1, limit: packageLimits.posts } });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.get("/dev-sandbox/workflow/automation", async (_req, res, next) => {
+  try {
+    const database = await getDatabase();
+    res.json({ settings: readWorkflowAutomation(database) });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.put("/dev-sandbox/workflow/automation", async (req, res, next) => {
+  const fields = ["autopilotEnabled", "aishaEnabled", "autoScheduleEnabled"] as const;
+  if (fields.some((field) => typeof req.body?.[field] !== "boolean")) {
+    res.status(400).json({ error: "Choose an on/off value for each automation setting." });
+    return;
+  }
+  try {
+    const database = await getDatabase();
+    const workspaceId = activeWorkspaceId();
+    const now = new Date().toISOString();
+    const autopilot = req.body.autopilotEnabled ? 1 : 0;
+    database.prepare(`
+      INSERT INTO dev_workspace_automation (
+        workspace_id, autopilot_enabled, aisha_enabled, auto_schedule_enabled, updated_at
+      ) VALUES (?, ?, ?, ?, ?)
+      ON CONFLICT(workspace_id) DO UPDATE SET
+        autopilot_enabled = excluded.autopilot_enabled,
+        aisha_enabled = excluded.aisha_enabled,
+        auto_schedule_enabled = excluded.auto_schedule_enabled,
+        updated_at = excluded.updated_at
+    `).run(
+      workspaceId,
+      autopilot,
+      req.body.aishaEnabled ? 1 : 0,
+      req.body.autoScheduleEnabled ? 1 : 0,
+      now,
+    );
+    database.prepare(`
+      UPDATE dev_post_reviews SET auto_approve_at = ?
+      WHERE workspace_id = ? AND review_status = 'pending'
+    `).run(autopilot ? new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString() : null, workspaceId);
+    recordWorkflowEvent(database, workspaceId, "automation_updated", "Workspace automation settings changed.");
+    res.json({ settings: readWorkflowAutomation(database) });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post("/dev-sandbox/workflow/drafts", async (req, res, next) => {
+  const idea = typeof req.body?.idea === "string" ? req.body.idea.trim() : "";
+  const title = typeof req.body?.title === "string" ? req.body.title.trim().slice(0, 120) : "";
+  const captionInput = typeof req.body?.caption === "string" ? req.body.caption.trim().slice(0, 3000) : "";
+  const hashtagsInput = typeof req.body?.hashtags === "string" ? req.body.hashtags.trim().slice(0, 500) : "";
+  const mediaFileId = typeof req.body?.mediaFileId === "string" ? req.body.mediaFileId : null;
+  if (!idea || idea.length > 500) {
+    res.status(400).json({ error: "Add a short idea up to 500 characters." });
+    return;
+  }
+  try {
+    const database = await getDatabase();
+    const workspaceId = activeWorkspaceId();
+    if (mediaFileId) {
+      const media = database.prepare(
+        "SELECT id FROM dev_uploads WHERE id = ? AND workspace_id = ? AND kind = 'post-media' AND mime_type LIKE 'image/%'",
+      ).get(mediaFileId, workspaceId) as { id: string } | undefined;
+      if (!/^[0-9a-f-]{36}$/i.test(mediaFileId) || !media) {
+        res.status(400).json({ error: "The selected preview image is not available in this workspace." });
+        return;
+      }
+    }
+    const brand = readBrandProfile(database);
+    const product = brand.productsServices.split(/[,\n]/).map((item) => item.trim()).find(Boolean) || "our products and services";
+    const location = brand.location || "Kampala";
+    const toneLead = brand.tone === "funny"
+      ? "A little update for your scroll: "
+      : brand.tone === "luxury"
+        ? "A thoughtful detail from our collection: "
+        : "A useful update from our team: ";
+    const pricing = priceLineForIdea(brand.prices, idea);
+    const cta = brand.whatsappNumber ? "WhatsApp us to ask about availability." : "Message us to ask about availability.";
+    const hashtags = `#${brand.businessName.replace(/[^a-z0-9]/gi, "")} #${location.replace(/[^a-z0-9]/gi, "")} #ShopLocal`;
+    const checked = qualityCheckCopy(
+      captionInput || `${toneLead}${idea}. ${product} in ${location}.${pricing}\n${cta}\n${brand.businessName}`,
+      brand,
+    );
+    const finalHashtags = hashtagsInput || hashtags;
+    const formats = {
+      "FB Long": `${checked.copy}\n\n${brand.bio}`,
+      "IG Caption + Hashtags": `${checked.copy}\n\n${finalHashtags}`,
+      "TikTok Script": `Hook: ${idea}\nShow: ${product} in ${location}.\nCTA: ${cta}${pricing}`,
+      "WhatsApp Status": `${idea}. ${product} · ${location}.${pricing} ${cta}`,
+      "X Short": `${idea}. ${product} · ${location}.${pricing}`.slice(0, 280),
+      Story: `Frame 1: ${idea}\nFrame 2: ${product} · ${location}${pricing}\nFrame 3: ${cta}`,
+    };
+    const now = new Date();
+    const id = randomUUID();
+    const scheduledAt = nextEatSlot(now);
+    const automation = readWorkflowAutomation(database);
+    database.prepare(`
+      INSERT INTO dev_posts (
+        id, user_id, workspace_id, title, caption, status, scheduled_at, created_at,
+        platforms_json, formats_json, media_file_id, is_billable
+      ) VALUES (?, ?, ?, ?, ?, 'scheduled', ?, ?, '[]', ?, ?, 0)
+    `).run(
+      id, DEV_USER_ID, workspaceId, title || idea.slice(0, 120),
+      formats["IG Caption + Hashtags"], scheduledAt, now.toISOString(), JSON.stringify(formats), mediaFileId,
+    );
+    database.prepare(`
+      INSERT INTO dev_post_reviews (
+        post_id, workspace_id, review_status, quality_score, quality_flags_json,
+        submitted_at, auto_approve_at
+      ) VALUES (?, ?, 'pending', ?, ?, ?, ?)
+    `).run(
+      id,
+      workspaceId,
+      checked.score,
+      JSON.stringify(checked.flags),
+      now.toISOString(),
+      automation.autopilotEnabled ? new Date(now.getTime() + 2 * 60 * 60 * 1000).toISOString() : null,
+    );
+    recordWorkflowEvent(database, workspaceId, "editor_draft_ready", "Editor output saved for preview and approval.", id);
+    res.status(201).json({
+      post: {
+        id, title: title || idea, caption: formats["IG Caption + Hashtags"], formats, status: "scheduled",
+        scheduledAt, reviewStatus: "pending", qualityScore: checked.score, qualityFlags: checked.flags,
+        mediaFileId, mediaUrl: mediaFileId ? signedDevFileUrl(req, database, mediaFileId) : null,
+      },
+      publishMode: "local_preview_only",
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post("/dev-sandbox/workflow/auto-plan", async (req, res, next) => {
+  const requestedDays = Number(req.body?.days ?? 7);
+  if (!Number.isInteger(requestedDays) || requestedDays !== 7) {
+    res.status(400).json({ error: "Auto-Plan currently creates a seven-day plan." });
+    return;
+  }
+  try {
+    const database = await getDatabase();
+    const workspaceId = activeWorkspaceId();
+    const brand = readBrandProfile(database);
+    const topics = [
+      ["Story", "Share the reason your business started"],
+      ["Education", `Explain one useful detail about ${brand.productsServices || "your services"}`],
+      ["Funny", "Use a light, respectful moment your audience recognizes"],
+      ["Proof", "Show the process or a real product detail; do not invent a testimonial"],
+      ["Offer", "Invite people to ask about current availability; do not invent a discount"],
+      ["Behind the scenes", "Show one real step in making or delivering the product"],
+      ["Question", "Ask customers what they would like to see next"],
+    ] as const;
+    const hasFreeAiKey = Boolean(process.env.GEMINI_API_KEY || process.env.GROQ_API_KEY);
+    const aiStrategy = hasFreeAiKey && req.body?.useAI !== false
+      ? await generateContent(
+        `Create a concise 7-day content strategy for ${brand.businessName}. Use this brand information only: products/services ${brand.productsServices || "not specified"}, prices ${brand.prices || "not specified"}, tone ${brand.tone}, audience ${brand.targetAudience || "not specified"}, location ${brand.location || "Kampala"}. Focus on varied practical content and avoid invented testimonials, discounts, stock claims, or prices.`,
+        { language: "English", includeEmoji: false },
+      )
+      : null;
+    const strategyPlatforms = ["facebook", "instagram", "tiktok", "youtube", "x", "linkedin", "whatsapp"] as const;
+    const hookPrefixes = [
+      "Here is one detail worth knowing", "A quick look behind the scenes", "What should you check before choosing",
+      "A simple way to use", "One question we hear about", "Made with care in", "Which option fits your day",
+      "Before you choose", "A closer look at", "Here is how it works", "A practical idea for", "The detail that matters",
+      "Meet the team behind", "A small step that makes a difference", "What we are working on",
+      "How to get started with", "A useful tip for", "Let us show you", "Your next question about",
+      "A customer favorite to explore", "How we prepare", "A fresh look at", "What makes this useful",
+      "A behind-the-scenes moment", "One way to make it yours", "A quick guide to", "The story behind",
+      "Let us answer this", "What would you choose about", "See the process for",
+    ];
+    const savedHooks = new Set((database.prepare(
+      "SELECT hook FROM dev_workflow_hooks WHERE workspace_id = ?",
+    ).all(workspaceId) as Array<{ hook: string }>).map((item) => item.hook));
+    const hooks: string[] = [];
+    for (let index = 0; index < hookPrefixes.length; index += 1) {
+      const hook = `${hookPrefixes[index]} ${brand.productsServices || brand.businessName}`.trim();
+      if (!savedHooks.has(hook)) {
+        hooks.push(hook);
+        database.prepare(`
+          INSERT OR IGNORE INTO dev_workflow_hooks (workspace_id, hook, used_at) VALUES (?, ?, ?)
+        `).run(workspaceId, hook, new Date().toISOString());
+      }
+      if (hooks.length === 30) break;
+    }
+    if (hooks.length < 30) {
+      for (let index = 0; hooks.length < 30; index += 1) {
+        const hook = `${hookPrefixes[index % hookPrefixes.length]} ${brand.productsServices || brand.businessName} · ${index + 1}`;
+        if (savedHooks.has(hook)) continue;
+        hooks.push(hook);
+        savedHooks.add(hook);
+        database.prepare(`
+          INSERT OR IGNORE INTO dev_workflow_hooks (workspace_id, hook, used_at) VALUES (?, ?, ?)
+        `).run(workspaceId, hook, new Date().toISOString());
+      }
+    }
+    const automation = readWorkflowAutomation(database);
+    const now = new Date();
+    const createdPosts = topics.map(([category, topic], index) => {
+      const slotIndex = index % 3;
+      const slots: Array<[number, number]> = [[7, 0], [12, 30], [19, 0]];
+      const [hour, minute] = slots[slotIndex];
+      const scheduledAt = eatScheduleDate(index + 1, hour, minute);
+      const title = `${category} · ${brand.businessName}`;
+      const product = brand.productsServices || "our products and services";
+      const location = brand.location || "Kampala";
+      const toneLead = brand.tone === "funny"
+        ? "A little business update for your scroll: "
+        : brand.tone === "luxury"
+          ? "A thoughtful detail from our studio: "
+          : "A useful update from our team: ";
+      const aiCopy = aiStrategy?.provider_used !== "local" && aiStrategy
+        ? aiStrategy.platforms[strategyPlatforms[index]]
+        : "";
+      const base = aiCopy
+        ? `${aiCopy}\n${product} in ${location}.`
+        : `${toneLead}${topic}. ${product} in ${location}.`;
+      const pricing = priceLineForIdea(brand.prices, topic);
+      const cta = brand.whatsappNumber ? "WhatsApp us to ask about availability." : "Message us to ask about availability.";
+      const checked = qualityCheckCopy(`${base}${pricing}\n${cta}\n${brand.businessName}`, brand);
+      const formats = {
+        "FB Long": `${checked.copy}\n\n${brand.bio}`,
+        "IG Caption + Hashtags": `${checked.copy}\n\n#${brand.businessName.replace(/[^a-z0-9]/gi, "")} #${location.replace(/[^a-z0-9]/gi, "")} #ShopLocal`,
+        "TikTok Script": `Hook: ${topic}\nShow: ${product} in ${location}.\nCTA: ${cta}\n${pricing}`,
+        "WhatsApp Status": `${topic}. ${product} · ${location}.${pricing} ${cta}`,
+        "X Short": `${topic}. ${product} · ${location}.${pricing}`.slice(0, 280),
+        Story: `Frame 1: ${topic}\nFrame 2: ${product} · ${location}${pricing}\nFrame 3: ${cta}`,
+      };
+      const id = randomUUID();
+      const platforms: string[] = [];
+      database.prepare(`
+        INSERT INTO dev_posts (
+          id, user_id, workspace_id, title, caption, status, scheduled_at, created_at,
+          platforms_json, formats_json, media_file_id, is_billable
+        ) VALUES (?, ?, ?, ?, ?, 'scheduled', ?, ?, ?, ?, NULL, 0)
+      `).run(
+        id, DEV_USER_ID, workspaceId, title, formats["IG Caption + Hashtags"], scheduledAt,
+        now.toISOString(), JSON.stringify(platforms), JSON.stringify(formats),
+      );
+      database.prepare(`
+        INSERT INTO dev_post_reviews (
+          post_id, workspace_id, review_status, quality_score, quality_flags_json,
+          submitted_at, auto_approve_at
+        ) VALUES (?, ?, 'pending', ?, ?, ?, ?)
+      `).run(
+        id,
+        workspaceId,
+        checked.score,
+        JSON.stringify(checked.flags),
+        now.toISOString(),
+        automation.autopilotEnabled ? new Date(now.getTime() + 2 * 60 * 60 * 1000).toISOString() : null,
+      );
+      recordWorkflowEvent(database, workspaceId, "content_plan_created", `${category} scheduled for ${scheduledAt} EAT.`, id);
+      return {
+        id,
+        title,
+        category,
+        topic,
+        caption: formats["IG Caption + Hashtags"],
+        scheduledAt,
+        status: "scheduled",
+        reviewStatus: "pending",
+        qualityScore: checked.score,
+        qualityFlags: checked.flags,
+        platforms,
+        formats,
+      };
+    });
+    res.status(201).json({
+      posts: createdPosts,
+      hooks,
+      strategyProvider: aiStrategy?.provider_used ?? "local",
+      publishMode: "local_preview_only",
+      message: `Seven posts saved to the isolated calendar${aiStrategy?.provider_used && aiStrategy.provider_used !== "local" ? " with free AI assistance" : " using the local Brand Brain template"}. Review each before it is eligible for a local scheduled preview.`,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.get("/dev-sandbox/workflow/posts", async (req, res, next) => {
+  try {
+    const database = await getDatabase();
+    processDueAutopilotApprovals(database);
+    const posts = database.prepare(`
+      SELECT p.id, p.title, p.caption, p.status, p.scheduled_at AS scheduledAt,
+        p.created_at AS createdAt, p.platforms_json AS platformsJson,
+        p.formats_json AS formatsJson, p.media_file_id AS mediaFileId,
+        COALESCE(r.review_status, 'pending') AS reviewStatus,
+        COALESCE(r.quality_score, 100) AS qualityScore,
+        COALESCE(r.quality_flags_json, '[]') AS qualityFlagsJson,
+        COALESCE(r.change_request, '') AS changeRequest
+      FROM dev_posts p LEFT JOIN dev_post_reviews r ON r.post_id = p.id
+      WHERE p.user_id = ? AND p.workspace_id = ?
+      ORDER BY p.scheduled_at ASC
+    `).all(DEV_USER_ID, activeWorkspaceId()) as Array<Record<string, unknown>>;
+    res.json({
+      posts: posts.map((post) => ({
+        id: String(post.id),
+        title: String(post.title),
+        caption: String(post.caption),
+        status: String(post.status),
+        scheduledAt: String(post.scheduledAt),
+        createdAt: String(post.createdAt),
+        platforms: JSON.parse(String(post.platformsJson || "[]")) as string[],
+        formats: JSON.parse(String(post.formatsJson || "{}")) as Record<string, string>,
+        mediaFileId: post.mediaFileId ? String(post.mediaFileId) : null,
+        mediaUrl: post.mediaFileId ? signedDevFileUrl(req, database, String(post.mediaFileId)) : null,
+        reviewStatus: String(post.reviewStatus),
+        qualityScore: Number(post.qualityScore),
+        qualityFlags: JSON.parse(String(post.qualityFlagsJson || "[]")) as string[],
+        changeRequest: String(post.changeRequest || ""),
+      })),
+      settings: readWorkflowAutomation(database),
+      timeZone: "Africa/Kampala",
+      publishMode: "local_preview_only",
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.get("/dev-sandbox/workflow/calendar", async (_req, res, next) => {
+  try {
+    const database = await getDatabase();
+    processDueAutopilotApprovals(database);
+    const posts = database.prepare(`
+      SELECT p.id, p.title, p.caption, p.status, p.scheduled_at AS scheduledAt,
+        COALESCE(r.review_status, 'pending') AS reviewStatus
+      FROM dev_posts p LEFT JOIN dev_post_reviews r ON r.post_id = p.id
+      WHERE p.user_id = ? AND p.workspace_id = ?
+      ORDER BY p.scheduled_at ASC
+    `).all(DEV_USER_ID, activeWorkspaceId());
+    res.json({ posts, timeZone: "Africa/Kampala", slots: ["07:00", "12:30", "19:00"] });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post("/dev-sandbox/workflow/posts/:postId/review", async (req, res, next) => {
+  const decision = req.body?.decision;
+  const changeRequest = typeof req.body?.note === "string" ? req.body.note.trim().slice(0, 500) : "";
+  if (!["approved", "rejected", "changes_requested"].includes(decision)) {
+    res.status(400).json({ error: "Choose approve, reject, or request changes." });
+    return;
+  }
+  if (decision === "changes_requested" && changeRequest.length < 3) {
+    res.status(400).json({ error: "Add a short note describing the requested change." });
+    return;
+  }
+  try {
+    const database = await getDatabase();
+    const workspaceId = activeWorkspaceId();
+    const post = database.prepare(
+      "SELECT id, scheduled_at AS scheduledAt FROM dev_posts WHERE id = ? AND workspace_id = ?",
+    ).get(req.params.postId, workspaceId) as { id: string; scheduledAt: string } | undefined;
+    if (!post) {
+      res.status(404).json({ error: "This post was not found in the selected development workspace." });
+      return;
+    }
+    const now = new Date().toISOString();
+    database.prepare(`
+      INSERT INTO dev_post_reviews (
+        post_id, workspace_id, review_status, change_request, submitted_at, reviewed_at, auto_approve_at
+      ) VALUES (?, ?, ?, ?, ?, ?, NULL)
+      ON CONFLICT(post_id) DO UPDATE SET
+        review_status = excluded.review_status,
+        change_request = excluded.change_request,
+        reviewed_at = excluded.reviewed_at,
+        auto_approve_at = NULL
+    `).run(req.params.postId, workspaceId, decision, changeRequest, now, now);
+    if (decision === "approved" && readWorkflowAutomation(database).autoScheduleEnabled) {
+      const currentDate = new Date(post.scheduledAt);
+      const chosen = Number.isFinite(currentDate.getTime()) && currentDate.getTime() > Date.now()
+        ? post.scheduledAt
+        : nextEatSlot();
+      database.prepare("UPDATE dev_posts SET scheduled_at = ? WHERE id = ? AND workspace_id = ?")
+        .run(chosen, req.params.postId, workspaceId);
+    }
+    recordWorkflowEvent(database, workspaceId, `post_${decision}`, changeRequest || "Client review decision saved.", req.params.postId);
+    res.json({ ok: true, reviewStatus: decision, scheduledAt: post.scheduledAt, publishMode: "local_preview_only" });
   } catch (error) {
     next(error);
   }

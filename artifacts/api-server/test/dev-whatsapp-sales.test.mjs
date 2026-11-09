@@ -150,6 +150,108 @@ test("template and price library is workspace-scoped and saves the selected serv
   assert.equal(missing.response.status, 404);
 });
 
+test("DEV workflow creates a seven-day EAT plan, reviews posts, and keeps autopilot local", async () => {
+  const printHeaders = { "x-acs-dev-workspace": "dev-workspace-print-garage" };
+  const initialSettings = await request("/dev-sandbox/workflow/automation", { headers: printHeaders });
+  assert.equal(initialSettings.response.status, 200);
+  assert.equal(initialSettings.data.settings.autopilotEnabled, false);
+  assert.equal(initialSettings.data.settings.aishaEnabled, false);
+  assert.equal(initialSettings.data.settings.autoScheduleEnabled, false);
+
+  const plan = await request("/dev-sandbox/workflow/auto-plan", {
+    method: "POST",
+    headers: printHeaders,
+    body: { days: 7, useAI: false },
+  });
+  assert.equal(plan.response.status, 201);
+  assert.equal(plan.data.posts.length, 7);
+  assert.equal(new Set(plan.data.hooks).size, 30);
+  assert.equal(plan.data.publishMode, "local_preview_only");
+  assert.equal(plan.data.strategyProvider, "local");
+  assert.deepEqual(
+    plan.data.posts.map((post) => new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Africa/Kampala", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+    }).format(new Date(post.scheduledAt))),
+    ["07:00", "12:30", "19:00", "07:00", "12:30", "19:00", "07:00"],
+  );
+  assert.ok(plan.data.posts.every((post) => post.reviewStatus === "pending"));
+
+  const calendar = await request("/dev-sandbox/workflow/calendar", { headers: printHeaders });
+  assert.deepEqual(calendar.data.slots, ["07:00", "12:30", "19:00"]);
+  assert.ok(calendar.data.posts.length >= 7);
+  assert.ok(plan.data.posts.every((planned) => calendar.data.posts.some((item) => item.id === planned.id)));
+
+  const enabled = await request("/dev-sandbox/workflow/automation", {
+    method: "PUT",
+    headers: printHeaders,
+    body: { autopilotEnabled: true, aishaEnabled: true, autoScheduleEnabled: true },
+  });
+  assert.equal(enabled.data.settings.autopilotEnabled, true);
+  assert.equal(enabled.data.settings.aishaEnabled, true);
+  assert.equal(enabled.data.settings.autoScheduleEnabled, true);
+
+  const database = getDatabase();
+  database.prepare("UPDATE dev_post_reviews SET auto_approve_at = ? WHERE post_id = ?")
+    .run(new Date(Date.now() - 60_000).toISOString(), plan.data.posts[1].id);
+  database.close();
+  const refreshed = await request("/dev-sandbox/workflow/posts", { headers: printHeaders });
+  const autoApproved = refreshed.data.posts.find((post) => post.id === plan.data.posts[1].id);
+  assert.equal(autoApproved.reviewStatus, "approved");
+  assert.equal(refreshed.data.publishMode, "local_preview_only");
+
+  const approved = await request(`/dev-sandbox/workflow/posts/${plan.data.posts[0].id}/review`, {
+    method: "POST",
+    headers: printHeaders,
+    body: { decision: "approved" },
+  });
+  assert.equal(approved.response.status, 200);
+  assert.equal(approved.data.reviewStatus, "approved");
+});
+
+test("Editor draft enters the preview and approval queue with Brand Brain formats", async () => {
+  const printHeaders = { "x-acs-dev-workspace": "dev-workspace-print-garage" };
+  const image = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/uXcAAAAASUVORK5CYII=",
+    "base64",
+  );
+  const uploaded = await request("/dev-sandbox/files", {
+    method: "POST",
+    headers: { ...printHeaders, "content-type": "image/png", "x-file-kind": "post-media", "x-file-name": "business-natural.png" },
+    body: image,
+  });
+  assert.equal(uploaded.response.status, 201);
+  assert.ok(uploaded.data.fileId);
+  const draft = await request("/dev-sandbox/workflow/drafts", {
+    method: "POST",
+    headers: printHeaders,
+    body: {
+      title: "New business cards",
+      idea: "New business cards are ready",
+      caption: "New business cards are ready.",
+      hashtags: "#PrintGarage #Kampala",
+      mediaFileId: uploaded.data.fileId,
+    },
+  });
+  assert.equal(draft.response.status, 201);
+  assert.equal(draft.data.post.reviewStatus, "pending");
+  assert.equal(draft.data.publishMode, "local_preview_only");
+  assert.match(draft.data.post.formats["FB Long"], /Print Garage/);
+  assert.match(draft.data.post.formats["IG Caption + Hashtags"], /#PrintGarage/);
+  assert.match(draft.data.post.formats["WhatsApp Status"], /Kampala/);
+  assert.ok(draft.data.post.mediaUrl);
+  const mediaPreview = await fetch(draft.data.post.mediaUrl);
+  assert.equal(mediaPreview.status, 200);
+  assert.match(mediaPreview.headers.get("content-type") || "", /image\/png/);
+
+  const requested = await request(`/dev-sandbox/workflow/posts/${draft.data.post.id}/review`, {
+    method: "POST",
+    headers: printHeaders,
+    body: { decision: "changes_requested", note: "Add the current price." },
+  });
+  assert.equal(requested.response.status, 200);
+  assert.equal(requested.data.reviewStatus, "changes_requested");
+});
+
 test("product order links prefill WhatsApp and track source, product, catalogue, and follow-up state locally", async () => {
   const openSandbox = await fetch(`${baseUrl}/dev-sandbox/whatsapp/stats`);
   assert.equal(openSandbox.status, 200);

@@ -39,6 +39,10 @@ const DevBillingPage = lazy(() => import('@/features/dev/DevBusinessFeatures').t
 const DevPaymentPage = lazy(() => import('@/features/dev/DevBusinessFeatures').then((module) => ({ default: module.DevPaymentPage })));
 const DevPaymentsAdminPage = lazy(() => import('@/features/dev/DevBusinessFeatures').then((module) => ({ default: module.DevPaymentsAdminPage })));
 const DevWorkspaceSettingsPage = lazy(() => import('@/features/dev/DevBusinessFeatures').then((module) => ({ default: module.DevWorkspaceSettingsPage })));
+const DevWorkflowPage = lazy(() => import('@/features/dev/DevBusinessFeatures').then((module) => ({ default: module.DevWorkflowPage })));
+const DevLeaderboardPage = lazy(() => import('@/features/dev/DevBusinessFeatures').then((module) => ({ default: module.DevLeaderboardPage })));
+const DevDashboardHome = lazy(() => import('@/features/dev/DevBusinessFeatures').then((module) => ({ default: module.DevDashboardHome })));
+const DevAutoPlanPanel = lazy(() => import('@/features/dev/DevBusinessFeatures').then((module) => ({ default: module.DevAutoPlanPanel })));
 const OrdersPage = lazy(() => import('@/features/orders/OrdersPage').then((module) => ({ default: module.OrdersPage })));
 const DevAdminOverviewPage = lazy(() => import('@/features/dev/DevAdminV2').then((module) => ({ default: module.DevAdminOverviewPage })));
 const DevAdminBusinessesPage = lazy(() => import('@/features/dev/DevAdminV2').then((module) => ({ default: module.DevAdminBusinessesPage })));
@@ -453,13 +457,16 @@ function RootRedirect() {
 }
 
 function DashboardRoute() {
-  return <Workspace><DashboardWelcome /><HomeVoiceCommandCard /><Phase2Dashboard /></Workspace>;
+  return DEV_AUTH_BYPASS
+    ? <Workspace><DevDashboardHome /></Workspace>
+    : <Workspace><DashboardWelcome /><HomeVoiceCommandCard /><Phase2Dashboard /></Workspace>;
 }
 
 function FlowWorkspacePage() {
   const session = useAuthSession();
   const sandboxWithoutAccount = DEV_AUTH_BYPASS && !session.data?.user;
   return <Workspace>
+    {DEV_AUTH_BYPASS && import.meta.env.DEV && <DevAutoPlanPanel />}
     <LocalFlowPromptTool />
     {sandboxWithoutAccount
       ? <p className="setting-help">Saved prompt history is available to signed-in accounts. The local prompt builder above works without an API or account.</p>
@@ -635,6 +642,8 @@ function MobileWorkspaceBar({ initial, profile, planLabel, onSignOut, logoutPend
   setProfileOpen: (open: boolean) => void;
 }) {
   const [location] = useLocation();
+  const [, setLocation] = useLocation();
+  const [createOpen, setCreateOpen] = useState(false);
   const [installEvent, setInstallEvent] = useState<(Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> }) | null>(null);
   const { theme, setTheme } = useWorkspaceTheme();
   useEffect(() => {
@@ -645,6 +654,10 @@ function MobileWorkspaceBar({ initial, profile, planLabel, onSignOut, logoutPend
     window.addEventListener('keydown', close);
     return () => window.removeEventListener('keydown', close);
   }, [profileOpen]);
+  useEffect(() => {
+    setCreateOpen(false);
+    setProfileOpen(false);
+  }, [location, setProfileOpen]);
   useEffect(() => {
     const onInstallPrompt = (event: Event) => {
       event.preventDefault();
@@ -673,35 +686,48 @@ function MobileWorkspaceBar({ initial, profile, planLabel, onSignOut, logoutPend
     ['Notifications', '/settings', Bell],
     ...(profile?.isAdmin ? [['Clients', '/admin', Users], ['Add Client', '/dashboard', Plus]] : []),
   ] as [string, string, LucideIcon][];
-  const moreLinks = [
-    ['Calendar', '/calendar', CalendarDays],
-    ['Posts', '/queue', FileText],
-    ['Campaigns', '/campaigns', Megaphone],
-    ['Shop', '/shop', Store],
-    ['Analytics', '/analytics', BarChart3],
-    ['Settings', '/settings', Settings2],
-    ['Profile', '/settings', Users],
-    ['Help', '/agent', CircleHelp],
-  ] as [string, string, LucideIcon][];
+  const moreGroups = [
+    { title: 'CREATE', links: [['Calendar', '/calendar', CalendarDays], ['Campaigns', '/campaigns', Megaphone]] },
+    { title: 'GROW', links: [['Analytics', '/analytics', BarChart3], ['Shop', '/shop', Store], ['Leaderboard', '/leaderboard', BarChart3]] },
+    { title: 'SYSTEM', links: [['Settings', '/settings', Settings2], ['Profile', '/settings', Users], ['Help', '/agent', CircleHelp]] },
+  ] as { title: string; links: [string, string, LucideIcon][] }[];
+  const openCreateRoute = (path: string) => {
+    setCreateOpen(false);
+    setLocation(path);
+  };
   return <>
     <nav className="mobile-bottom-bar" aria-label="Primary mobile navigation" data-testid="mobile-bottom-bar">
       <Link href="/dashboard" className={`mobile-bar-link${location === '/dashboard' ? ' active' : ''}`} aria-current={location === '/dashboard' ? 'page' : undefined} data-testid="mobile-nav-home"><LayoutDashboard size={18} /><span>Home</span></Link>
       <Link href="/editor" className={`mobile-bar-link${location === '/editor' ? ' active' : ''}`} aria-current={location === '/editor' ? 'page' : undefined} data-testid="mobile-nav-editor"><Video size={22} /><span>Editor</span></Link>
-      <Link href="/create" className={`mobile-bar-link mobile-generate${['/create', '/video-studio'].includes(location) ? ' active' : ''}`} aria-current={location === '/create' ? 'page' : undefined} data-testid="mobile-nav-create"><Plus size={22} /><span>Create +</span></Link>
+      <button type="button" className={`mobile-bar-link mobile-generate${createOpen ? ' active' : ''}`} onClick={() => { setProfileOpen(false); setCreateOpen(true); }} aria-expanded={createOpen} data-testid="mobile-nav-create"><Plus size={22} /><span>Create +</span></button>
       <Link href="/orders" className={`mobile-bar-link${location === '/orders' ? ' active' : ''}`} aria-current={location === '/orders' ? 'page' : undefined} data-testid="mobile-nav-orders"><FileText size={22} /><span>Orders</span></Link>
       <button type="button" className={`mobile-bar-link${profileOpen ? ' active' : ''}`} onClick={() => setProfileOpen(true)} aria-expanded={profileOpen} aria-label="Open more menu" data-testid="mobile-nav-more"><MoreHorizontal size={22} /><span>More</span></button>
     </nav>
+    {createOpen && <div className="mobile-sheet-backdrop" onClick={() => setCreateOpen(false)}>
+      <section className="mobile-profile-sheet mobile-create-sheet" role="dialog" aria-modal="true" aria-labelledby="mobile-create-title" onClick={(event) => event.stopPropagation()} data-testid="mobile-create-sheet">
+        <div className="sheet-handle" /><div className="sheet-title-row"><div><span className="sheet-kicker">START SOMETHING</span><h2 id="mobile-create-title">Create</h2></div><button type="button" autoFocus aria-label="Close create menu" onClick={() => setCreateOpen(false)}><X size={18} /></button></div>
+        <nav className="mobile-create-actions" aria-label="Create actions">
+          <button type="button" onClick={() => openCreateRoute('/editor')}><Video size={18} /><span><strong>New Video</strong><small>Open the local editor</small></span><ChevronRight size={15} /></button>
+          <button type="button" onClick={() => openCreateRoute('/flow')}><Sparkles size={18} /><span><strong>New Idea from Brand Brain</strong><small>Build a seven-day plan from saved brand details</small></span><ChevronRight size={15} /></button>
+          <button type="button" onClick={() => openCreateRoute('/orders')}><Store size={18} /><span><strong>New Product / Order</strong><small>Open your sales workspace</small></span><ChevronRight size={15} /></button>
+        </nav>
+      </section>
+    </div>}
     {profileOpen && <div className="mobile-sheet-backdrop" onClick={() => setProfileOpen(false)}>
       <section className="mobile-profile-sheet" role="dialog" aria-modal="true" aria-labelledby="mobile-profile-title" onClick={(event) => event.stopPropagation()} data-testid="mobile-profile-sheet">
         <div className="sheet-handle" /><div className="sheet-title-row"><div><span className="sheet-kicker">YOUR WORKSPACE</span><h2 id="mobile-profile-title">More</h2></div><button type="button" autoFocus aria-label="Close more panel" onClick={() => setProfileOpen(false)} data-testid="close-profile-sheet"><X size={18} /></button></div>
         <div className="profile-menu-identity"><span className="profile-avatar">{initial}</span><div><strong>{profile?.businessName || 'Your business'}</strong><small>{profile?.email || profile?.phone || 'Account details unavailable'}</small><em>{profile?.isAdmin ? 'Admin' : planLabel}</em></div></div>
         <div className="profile-menu-grid">{profileLinks.map(([label, path, Icon]) => <Link key={label} href={path} onClick={(event) => { if (label === 'Support') { event.preventDefault(); document.querySelector<HTMLButtonElement>('.support-launcher')?.click(); } if (label === 'Notifications') { event.preventDefault(); document.querySelector<HTMLButtonElement>('.icon-topbar-button')?.click(); } if (label === 'Add Client') { event.preventDefault(); window.dispatchEvent(new Event('acs:add-client-requested')); } setProfileOpen(false); }} data-testid={`mobile-profile-${label.toLowerCase().replaceAll(' ', '-')}`}><Icon size={17} /><span>{label}</span><ChevronRight size={14} /></Link>)}{profile?.isAdmin && <Link href="/admin" onClick={() => setProfileOpen(false)} data-testid="mobile-profile-admin"><ShieldCheck size={17} /><span>Admin hub</span><ChevronRight size={14} /></Link>}</div>
         <nav className="mobile-secondary-links" aria-label="All workspace services">
-          {moreLinks.map(([label, path, Icon]) => <Link key={`${label}-${path}`} href={path} onClick={(event) => {
-            if (label === 'Help') { event.preventDefault(); document.querySelector<HTMLButtonElement>('.support-launcher')?.click(); }
-            setProfileOpen(false);
-          }} data-testid={`mobile-more-${label.toLowerCase()}`}><Icon size={14} />{label}</Link>)}
+          {moreGroups.map((group) => <section className="mobile-more-group" key={group.title}>
+            <span className="mobile-more-heading">{group.title}</span>
+            <div>{group.links.map(([label, path, Icon]) => <Link key={`${label}-${path}`} href={path} onClick={(event) => {
+              if (label === 'Help') { event.preventDefault(); document.querySelector<HTMLButtonElement>('.support-launcher')?.click(); }
+              setProfileOpen(false);
+            }} data-testid={`mobile-more-${label.toLowerCase()}`}><Icon size={14} />{label}</Link>)}</div>
+          </section>)}
           {profile?.isAdmin && <Link href="/dashboard#workspace-activity" onClick={() => setProfileOpen(false)} data-testid="mobile-service-workspace-activity"><Activity size={14} />Workspace activity</Link>}
+          <button type="button" className="mobile-studio-support-link" onClick={() => { setProfileOpen(false); document.querySelector<HTMLButtonElement>('.support-launcher')?.click(); }}><CircleHelp size={14} />Studio Support</button>
         </nav>
         <button type="button" className="sheet-theme-button" onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')} data-testid="mobile-theme-toggle">{theme === 'light' ? <Moon size={16} /> : <Sun size={16} />} Theme · {theme}</button>
         {installEvent && <button type="button" className="sheet-theme-button" onClick={() => { void installApp(); }} data-testid="button-install-app"><Plus size={16} /> Install Auto Content Studio</button>}
@@ -888,7 +914,7 @@ function ContentWorkspacePanels({ content }: { content: { data: DashboardContent
       <div className="panel-head"><h2>Content plan</h2><span>{plan ? relativeTime(plan.createdAt) : 'Brand strategy'}</span></div>
       {content.isLoading ? <div className="skeleton" style={{ height: 80 }} /> : content.isError ? <div className="error-state"><span>{errorMessage(content.error, 'The content plan could not be loaded.')}</span><button onClick={() => content.refetch()}>Try again</button></div> : plan ? <>
         <p className="subcopy">{plan.summary}</p>
-        <div className="activity-list">{plan.items.map((item) => <article className="activity-item month-plan-item" key={`${plan.id}-${item.day}`}><span className="activity-icon">{item.day}</span><div className="activity-text"><p><strong>{item.category}</strong> · {item.topic}</p>{item.caption && <p className="month-plan-caption">{item.caption}</p>}{item.hashtags?.length ? <p className="month-plan-tags">{item.hashtags.join(' ')}</p> : null}<time>{item.scheduledDate ? `${item.scheduledDate} · ` : ''}${item.bestTime ?? '09:00'} EAT · ${item.contentFormat ?? 'TEXT'} · ${item.objective} · ${item.callToAction}</time></div></article>)}</div>
+        <div className="activity-list">{plan.items.map((item) => <article className="activity-item month-plan-item" key={`${plan.id}-${item.day}`}><span className="activity-icon">{item.day}</span><div className="activity-text"><p><strong>{item.category}</strong> · {item.topic}</p>{item.caption && <p className="month-plan-caption">{item.caption}</p>}{item.hashtags?.length ? <p className="month-plan-tags">{item.hashtags.join(' ')}</p> : null}<time>{item.scheduledDate ? `${item.scheduledDate} · ` : ''}${item.bestTime ?? '07:00'} EAT · ${item.contentFormat ?? 'TEXT'} · ${item.objective} · ${item.callToAction}</time></div></article>)}</div>
       </> : <div className="empty-state"><div><span className="empty-mark"><Sparkles size={16} /></span><strong>No content plan yet.</strong><br />Save your business profile to generate a review-ready 30-day plan.</div></div>}
     </section>
     <section className="panel" style={{ marginTop: 15 }}>
@@ -936,7 +962,7 @@ function ContentWorkspacePanels({ content }: { content: { data: DashboardContent
      {approvalPost && <div role="dialog" aria-modal="true" aria-labelledby="dashboard-approval-title" data-testid="dialog-dashboard-platform-picker" style={{ position: 'fixed', inset: 0, zIndex: 900, display: 'grid', placeItems: 'center', padding: 16, background: 'rgba(0,0,0,.76)' }}>
       <section className="settings-card" style={{ width: 'min(520px, 100%)' }}>
          <div className="panel-head"><h2 id="dashboard-approval-title">Choose destinations</h2><button className="btn btn-quiet" type="button" onClick={() => { setApprovalPost(null); approvalSelectionPending.current = null; }}>Cancel</button></div>
-        <p className="subcopy">Select where “{approvalPost.title}” should be scheduled. The next available 09:00, 13:00, or 18:00 Kampala slot will be assigned after confirmation.</p>
+        <p className="subcopy">Select where “{approvalPost.title}” should be scheduled. The next available 07:00, 12:30, or 19:00 EAT slot will be assigned after confirmation.</p>
         <PlatformPicker selected={approvalPlatforms} onToggle={toggleApprovalPlatform} />
          <div className="setting-field full" style={{ marginTop: 14 }}><label>Connected accounts for this post</label>
            {socialAccounts.isLoading ? <span className="setting-help" role="status">Loading connected accounts…</span> : socialAccounts.isError ? <span className="form-error" role="alert">Connected accounts could not be loaded. Try again in Settings before approving.</span> : <AccountPicker accounts={socialAccounts.data || []} selected={approvalAccountIds} platforms={approvalPlatforms} onToggle={toggleApprovalAccount} />}
@@ -1228,6 +1254,29 @@ function SettingsContent() {
   </Workspace>;
 }
 
+function nextEatScheduleInput() {
+  const now = new Date();
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Africa/Kampala",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(now);
+  const part = (type: string) => Number(parts.find((item) => item.type === type)?.value || 0);
+  for (let offset = 0; offset < 3; offset += 1) {
+    const day = new Date(Date.UTC(part("year"), part("month") - 1, part("day") + offset));
+    for (const [hour, minute] of [[7, 0], [12, 30], [19, 0]] as const) {
+      const candidate = new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate(), hour - 3, minute));
+      if (candidate.getTime() <= now.getTime()) continue;
+      const date = new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Africa/Kampala", year: "numeric", month: "2-digit", day: "2-digit",
+      }).format(candidate);
+      return `${date}T${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
+    }
+  }
+  return `${new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Kampala", year: "numeric", month: "2-digit", day: "2-digit" }).format(now)}T19:00`;
+}
+
 function CreatePostContent() {
   const [location] = useLocation();
   const isVideoStudio = location === '/video-studio';
@@ -1270,10 +1319,8 @@ function CreatePostContent() {
   const [selectedPlatforms, setSelectedPlatforms] = useState<SocialPlatform[]>([]);
   const [scheduleDateTime, setScheduleDateTime] = useState(() => {
     const dateFromCalendar = new URLSearchParams(window.location.search).get('date');
-    const initialDay = dateFromCalendar && /^\d{4}-\d{2}-\d{2}$/.test(dateFromCalendar)
-      ? dateFromCalendar
-      : new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Kampala', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
-    return `${initialDay}T09:00`;
+    if (dateFromCalendar && /^\d{4}-\d{2}-\d{2}$/.test(dateFromCalendar)) return `${dateFromCalendar}T07:00`;
+    return nextEatScheduleInput();
   });
   const [directActionPending, setDirectActionPending] = useState(false);
   const [directActionMessage, setDirectActionMessage] = useState('');
@@ -1900,7 +1947,7 @@ function CreatePostContent() {
     {platformPickerOpen && post && <div role="dialog" aria-modal="true" aria-labelledby="create-platform-picker-title" data-testid="dialog-create-platform-picker" style={{ position: 'fixed', inset: 0, zIndex: 900, display: 'grid', placeItems: 'center', padding: 16, background: 'rgba(0,0,0,.76)' }}>
       <section className="settings-card" style={{ width: 'min(520px, 100%)' }}>
         <div className="panel-head"><h2 id="create-platform-picker-title">Choose destinations</h2><button className="btn btn-quiet" type="button" onClick={() => setPlatformPickerOpen(false)}>Cancel</button></div>
-        <p className="subcopy">Choose where this post should be shared. We will assign the next 09:00, 13:00, or 18:00 Kampala slot after you confirm.</p>
+        <p className="subcopy">Choose where this post should be shared. We will assign the next 07:00, 12:30, or 19:00 EAT slot after you confirm.</p>
         <PlatformPicker selected={selectedPlatforms} onToggle={toggleSelectedPlatform} />
         <div className="setting-field full" style={{ marginTop: 14 }}><label>Connected accounts for this post</label>
           {socialAccounts.isLoading ? <span className="setting-help" role="status">Loading connected accounts…</span> : socialAccounts.isError ? <span className="form-error" role="alert">Connected accounts could not be loaded. Try again in Settings before approving.</span> : <AccountPicker accounts={socialAccounts.data || []} selected={selectedSocialAccountIds} platforms={selectedPlatforms} onToggle={toggleSelectedSocialAccount} />}
@@ -1945,11 +1992,12 @@ function AppRouter() {
     <Route path="/auth/reset-password" component={PasswordRecoveryRoute} />
     <Route path="/auth/google/callback"><GoogleOAuthCallback /></Route>
     <Route path="/dashboard" component={DashboardRoute} />
-    <Route path="/calendar"><Workspace><Phase2Calendar /></Workspace></Route>
-    <Route path="/posts"><Workspace><Phase2Posts /></Workspace></Route>
-    <Route path="/queue"><Workspace><Phase2Posts mode="queue" /></Workspace></Route>
-    <Route path="/approvals"><Workspace><Phase2Approvals /></Workspace></Route>
-    <Route path="/analytics"><Workspace><Phase2Analytics /></Workspace></Route>
+    <Route path="/calendar">{DEV_AUTH_BYPASS ? <Workspace><DevWorkflowPage mode="calendar" /></Workspace> : <Workspace><Phase2Calendar /></Workspace>}</Route>
+    <Route path="/posts">{DEV_AUTH_BYPASS ? <Workspace><DevWorkflowPage mode="posts" /></Workspace> : <Workspace><Phase2Posts /></Workspace>}</Route>
+    <Route path="/queue">{DEV_AUTH_BYPASS ? <Workspace><DevWorkflowPage mode="posts" /></Workspace> : <Workspace><Phase2Posts mode="queue" /></Workspace>}</Route>
+    <Route path="/approvals">{DEV_AUTH_BYPASS ? <Workspace><DevWorkflowPage mode="approvals" /></Workspace> : <Workspace><Phase2Approvals /></Workspace>}</Route>
+    <Route path="/analytics">{DEV_AUTH_BYPASS ? <Workspace><DevWorkflowPage mode="analytics" /></Workspace> : <Workspace><Phase2Analytics /></Workspace>}</Route>
+    <Route path="/leaderboard">{DEV_AUTH_BYPASS ? <Workspace><DevLeaderboardPage /></Workspace> : <Workspace><Phase2Analytics /></Workspace>}</Route>
     <Route path="/integrations"><Workspace><Phase2Integrations /></Workspace></Route>
     <Route path="/campaigns"><Workspace><CampaignsPage /></Workspace></Route>
     <Route path="/ads"><Workspace><PaidAdsDashboard /></Workspace></Route>

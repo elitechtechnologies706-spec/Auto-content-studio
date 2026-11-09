@@ -39,7 +39,7 @@ const planItemSchema = z.object({
   callToAction: z.string().min(1).max(200),
   caption: z.string().min(10).max(2000),
   hashtags: z.array(z.string().min(2).max(50)).min(5).max(10),
-  bestTime: z.enum(["09:00", "13:00", "18:00"]),
+  bestTime: z.enum(["07:00", "12:30", "19:00"]),
 });
 
 const planSchema = z.object({
@@ -233,7 +233,7 @@ const PLAN_CATEGORIES = [
   "Tips",
   "CTA",
 ];
-const PLAN_TIMES = ["09:00", "13:00", "18:00"] as const;
+const PLAN_TIMES = ["07:00", "12:30", "19:00"] as const;
 const CROP_TEMPLATES = ["portrait-center", "portrait-left", "portrait-right", "square-center", "zoom-in"];
 
 function kampalaDateOffset(now: Date, offsetDays: number): string {
@@ -419,7 +419,7 @@ export async function generateBrandPlan(input: {
         "Make every caption sales-led with a clear enquiry, booking, or purchase action, but never include a phone number or unsupported offer.",
         "Use Kampala/East Africa context only when the supplied location supports it.",
         "Use a balanced mix of Educational, Promotional, Behind the scenes, Engagement, Product, Social proof, Tips, and CTA categories. Do not invent customer testimonials; use social-proof prompts that ask the owner to add a verified example.",
-        "Return exactly 30 items, numbered 1 through 30, with distinct topics, captions, 5 to 10 hashtags, objectives, safe calls to action, and bestTime chosen from 09:00, 13:00, 18:00.",
+        "Return exactly 30 items, numbered 1 through 30, with distinct topics, captions, 5 to 10 hashtags, objectives, safe calls to action, and bestTime chosen from 07:00, 12:30, 19:00 East Africa Time.",
         "Return valid JSON with brandBrain {summary, voice, audience, contentPillars, guardrails} and plan {title, summary, items}.",
       ].join(" "),
       JSON.stringify({

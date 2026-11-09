@@ -739,7 +739,7 @@ test("profile edits and generated brand plans only affect the authenticated busi
     callToAction: "Ask us for more details.",
     caption: `Owner Business shares a practical tip for local customers. Message us to learn more about option ${index + 1}.`,
     hashtags: ["#KampalaBusiness", "#ShopLocal", "#SmallBusiness", "#CustomerCare", "#BusinessTips"],
-    bestTime: ["09:00", "13:00", "18:00"][index % 3],
+    bestTime: ["07:00", "12:30", "19:00"][index % 3],
   }));
   structuredGenerationResult = {
     configured: true,
@@ -794,7 +794,7 @@ test("profile edits and generated brand plans only affect the authenticated busi
   assert.equal(ownerPlans[0].items.length, 30);
   assert.equal(ownerPlans[0].items[0].topic, planItems[0].topic);
   assert.ok(ownerPlans[0].items[0].hashtags.length >= 5);
-  assert.ok(["09:00", "13:00", "18:00"].includes(ownerPlans[0].items[0].bestTime));
+  assert.ok(["07:00", "12:30", "19:00"].includes(ownerPlans[0].items[0].bestTime));
   assert.equal(rows.content_plans.find((plan) => plan.userId === otherId).title, "Other business plan");
   assert.equal(rows.content_plans.length, 2);
 
@@ -1546,22 +1546,23 @@ test("legacy posts use saved account defaults, or all platform accounts when no 
   );
 });
 
-test("next schedule slots are 09:00, 13:00, and 18:00 in Africa/Kampala", () => {
+test("next schedule slots are 07:00, 12:30, and 19:00 EAT in Africa/Kampala", () => {
   const cases = [
-    ["2026-10-16T05:59:00.000Z", "2026-10-16T06:00:00.000Z", 9],
-    ["2026-10-16T06:00:00.000Z", "2026-10-16T10:00:00.000Z", 13],
-    ["2026-10-16T10:00:00.000Z", "2026-10-16T15:00:00.000Z", 18],
-    ["2026-10-16T15:00:00.000Z", "2026-10-17T06:00:00.000Z", 9],
+    ["2026-10-16T03:59:00.000Z", "2026-10-16T04:00:00.000Z", "07:00"],
+    ["2026-10-16T04:00:00.000Z", "2026-10-16T09:30:00.000Z", "12:30"],
+    ["2026-10-16T09:30:00.000Z", "2026-10-16T16:00:00.000Z", "19:00"],
+    ["2026-10-16T16:00:00.000Z", "2026-10-17T04:00:00.000Z", "07:00"],
   ];
-  for (const [after, expected, localHour] of cases) {
+  for (const [after, expected, localTime] of cases) {
     const slot = nextKampalaSlot(new Date(after));
     assert.equal(slot.toISOString(), expected);
-    const formattedHour = new Intl.DateTimeFormat("en-GB", {
+    const formattedTime = new Intl.DateTimeFormat("en-GB", {
       timeZone: "Africa/Kampala",
-      hour: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
       hourCycle: "h23",
     }).format(slot);
-    assert.equal(Number(formattedHour), localHour);
+    assert.equal(formattedTime, localTime);
   }
 });
 

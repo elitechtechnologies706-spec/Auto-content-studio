@@ -135,7 +135,7 @@ export function OnboardingRoute() {
         setGenerated({
           caption: post.caption || "",
           hashtags: post.hashtags,
-          bestTime: "Next available 09:00, 13:00, or 18:00 Kampala time",
+          bestTime: "Next available 07:00, 12:30, or 19:00 EAT",
         });
         setStep(4);
       },

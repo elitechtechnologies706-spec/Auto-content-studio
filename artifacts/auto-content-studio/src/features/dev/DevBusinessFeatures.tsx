@@ -7,6 +7,7 @@ import {
   Palette, RefreshCw, ShieldCheck, Upload, WalletCards, X, Facebook, Youtube,
   Linkedin, Music2, MessageCircle, BriefcaseBusiness, AtSign, Sparkles, CalendarDays, Package,
 } from 'lucide-react';
+import { VoiceCommandButton, type SpeechLanguage } from '@/features/editor/VoiceCommandTools';
 
 type Plan = 'silver' | 'gold' | 'platinum';
 type BillingType = 'monthly' | 'yearly' | 'lifetime';
@@ -25,7 +26,7 @@ type DevDashboard = {
   usage: { used: number; limit: number };
   platforms: { connected: number; limit: number; accounts: DevAccount[] };
   summary: { drafts: number; needsReview: number; scheduled: number; publishedThisMonth: number; failed: number };
-  posts: Array<{ id: string; title: string; caption: string; status: string; scheduledAt: string; createdAt: string; platforms: string[]; formats: Record<string, string>; mediaFileId?: string | null }>;
+  posts: Array<{ id: string; title: string; caption: string; status: string; scheduledAt: string; createdAt: string; platforms: string[]; formats: Record<string, string>; mediaFileId?: string | null; reviewStatus?: string; qualityScore?: number; qualityFlags?: string[]; changeRequest?: string }>;
 };
 type DevBrand = {
   businessName: string;
@@ -70,6 +71,23 @@ const DEV_WORKSPACE_KEY = 'acs-dev-workspace-id';
 const DEV_WORKSPACE_NAME_KEY = 'acs-dev-workspace-name';
 const DEFAULT_DEV_WORKSPACE_ID = 'dev-workspace-1';
 
+function DevHomeVoiceAction() {
+  const [, setLocation] = useLocation();
+  const [language, setLanguage] = useState<SpeechLanguage>('en-UG');
+  return <div className="dev-home-voice">
+    <span>Speak an idea</span>
+    <VoiceCommandButton
+      language={language}
+      setLanguage={setLanguage}
+      label="Use voice on Home"
+      onCommand={(topic) => {
+        window.sessionStorage.setItem('acs:content-idea', JSON.stringify({ topic }));
+        setLocation('/editor');
+      }}
+    />
+  </div>;
+}
+
 function selectedDevWorkspaceId() {
   if (typeof window === 'undefined') return DEFAULT_DEV_WORKSPACE_ID;
   const adminDetail = window.location.pathname.match(/^\/admin\/businesses\/([^/]+)$/);
@@ -87,6 +105,90 @@ async function devRequest<T>(url: string, init: RequestInit = {}): Promise<T> {
   const result = response.status === 204 ? undefined : await response.json().catch(() => ({}));
   if (!response.ok) throw new Error((result as ApiError)?.error || `Request failed (${response.status}).`);
   return result as T;
+}
+
+type LocalOrderSnapshot = {
+  todayLeads: number;
+  todayOrders: number;
+  todayUgx: number;
+  totalOrders: number;
+  totalUgx: number;
+  topProduct: string;
+  topProductUgx: number;
+  weekTopProduct: string;
+  weekTopUgx: number;
+  weekTopOrders: number;
+};
+type LocalOrderItem = { product?: string; amount?: number; amount_ugx?: number; status?: string; createdAt?: string; created_at?: string };
+function readLocalOrderSnapshot(): LocalOrderSnapshot {
+  const empty: LocalOrderSnapshot = {
+    todayLeads: 0, todayOrders: 0, todayUgx: 0, totalOrders: 0, totalUgx: 0,
+    topProduct: "", topProductUgx: 0, weekTopProduct: "", weekTopUgx: 0, weekTopOrders: 0,
+  };
+  try {
+    const raw = JSON.parse(window.localStorage.getItem("acs:manual-orders:v1:dev-user-1") || "[]") as LocalOrderItem[];
+    const orders = Array.isArray(raw) ? raw : [];
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Kampala", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+    const todayOrders = orders.filter((order) => {
+      const created = order.createdAt || order.created_at;
+      return created && new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Kampala", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(created)) === today;
+    });
+    const salesByProduct = new Map<string, { amount: number; orders: number }>();
+    const weeklySales = new Map<string, { amount: number; orders: number }>();
+    const weekCutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
+    for (const order of orders) {
+      if (!order.product) continue;
+      const amount = Number(order.amount_ugx ?? order.amount ?? 0);
+      const total = salesByProduct.get(order.product) || { amount: 0, orders: 0 };
+      total.amount += amount;
+      total.orders += 1;
+      salesByProduct.set(order.product, total);
+      const created = order.createdAt || order.created_at;
+      if (created && new Date(created).getTime() >= weekCutoff) {
+        const weekly = weeklySales.get(order.product) || { amount: 0, orders: 0 };
+        weekly.amount += amount;
+        weekly.orders += 1;
+        weeklySales.set(order.product, weekly);
+      }
+    }
+    const [topProduct, topProductTotals] = [...salesByProduct.entries()].sort((a, b) => b[1].amount - a[1].amount)[0] || ["", { amount: 0, orders: 0 }];
+    const [weekTopProduct, weekTopTotals] = [...weeklySales.entries()].sort((a, b) => b[1].amount - a[1].amount)[0] || ["", { amount: 0, orders: 0 }];
+    const todayUgx = todayOrders.reduce((sum, order) => sum + Number(order.amount_ugx ?? order.amount ?? 0), 0);
+    return {
+      todayLeads: todayOrders.filter((order) => (order.status || "pending").toLowerCase() === "pending").length,
+      todayOrders: todayOrders.length,
+      todayUgx,
+      totalOrders: orders.length,
+      totalUgx: orders.reduce((sum, order) => sum + Number(order.amount_ugx ?? order.amount ?? 0), 0),
+      topProduct,
+      topProductUgx: topProductTotals.amount,
+      weekTopProduct,
+      weekTopUgx: weekTopTotals.amount,
+      weekTopOrders: weekTopTotals.orders,
+    };
+  } catch {
+    return empty;
+  }
+}
+
+type LocalLeaderboardItem = { product: string; orders: number; revenue: number };
+function readLocalProductLeaderboard(): LocalLeaderboardItem[] {
+  try {
+    const raw = JSON.parse(window.localStorage.getItem("acs:manual-orders:v1:dev-user-1") || "[]") as LocalOrderItem[];
+    const orders = Array.isArray(raw) ? raw : [];
+    const totals = new Map<string, LocalLeaderboardItem>();
+    for (const order of orders) {
+      const product = typeof order.product === "string" ? order.product.trim() : "";
+      if (!product) continue;
+      const current = totals.get(product) || { product, orders: 0, revenue: 0 };
+      current.orders += 1;
+      current.revenue += Number(order.amount_ugx ?? order.amount ?? 0);
+      totals.set(product, current);
+    }
+    return [...totals.values()].sort((a, b) => b.revenue - a.revenue || b.orders - a.orders).slice(0, 10);
+  } catch {
+    return [];
+  }
 }
 
 type DevWorkspaceOption = { id: string; name: string; businessName: string };
@@ -158,8 +260,12 @@ function DevStyles() {
     .dev-template-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}.dev-template-card{display:grid;gap:8px;min-width:0;padding:12px;border:1px solid var(--line);border-radius:11px;background:var(--paper)}.dev-template-card strong{font-size:11px}.dev-template-card small{color:var(--muted);font-size:9px;line-height:1.45;overflow-wrap:anywhere}.dev-template-preview{display:grid;gap:12px;margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}.dev-template-preview article{padding:11px;border:1px solid var(--line);border-radius:9px;background:var(--paper)}.dev-template-preview article strong{font-size:10px}.dev-template-preview article p{margin:7px 0 0;font-size:10px;line-height:1.5;white-space:pre-wrap}.dev-template-actions{display:flex;gap:8px;flex-wrap:wrap}.dev-template-idea{min-height:58px!important}
     .dark .dev-feature{--ink:#e4ece7;--muted:#a0aca4;--line:#33443b;--paper:#101a17;--surface:#17231e;--green:#62b991;--green-dark:#9dd9b4;--amber:#dab071;--red:#e29a8e;background:radial-gradient(ellipse at 90% 0%,#21352a 0,transparent 35%),var(--paper);color:var(--ink)}.dark .dev-plan,.dark .dev-account,.dark .dev-row,.dark .dev-summary,.dark .dev-input,.dark .dev-field textarea,.dark .dev-field select{background:#17231e;color:#e4ece7;border-color:#33443b}.dark .dev-plan.selected,.dark .dev-choice[aria-pressed=true],.dark .dev-radio.active{background:#21382b}.dark .dev-input::placeholder,.dark .dev-field textarea::placeholder{color:#96a69b}.dark .dev-plan-detail,.dark .dev-post-platforms label,.dark .dev-brand-facts strong{color:#ccd8ce}.dark .dev-inline-summary,.dark .dev-inline-stats article,.dark .dev-format-copy,.dark .dev-list details p{background:#17231e;border-color:#33443b}.dark .dev-inline-dashboard .dev-panel,.dark .dark .dev-feature .dev-panel{background:#17231e;border-color:#33443b;color:#e4ece7}.dark .dev-upload,.dark .dev-upload-inline{background:#17231e;border-color:#44564b;color:#c6d4ca}
      .dev-workspace-picker{display:grid;gap:4px;min-width:150px}.dev-workspace-picker span{color:var(--muted);font-size:9px;font-weight:700}.dev-workspace-picker select{height:34px;max-width:220px;padding:0 9px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);font:650 10px var(--app-font-sans,system-ui,sans-serif)}.dev-workspace-picker select:disabled{opacity:.7}
-      @keyframes dev-shimmer{to{background-position:-200% 0}}@media(max-width:720px){.dev-feature{padding:20px 15px 35px}.dev-top{margin-bottom:27px;flex-wrap:wrap}.dev-top .dev-workspace-picker{order:3;width:100%}.dev-top .dev-workspace-picker select{max-width:100%}.dev-heading{align-items:flex-start;flex-direction:column}.dev-plan-grid{grid-template-columns:1fr}.dev-plan{min-height:0}.dev-payment-grid{grid-template-columns:1fr}.dev-form-grid{grid-template-columns:1fr}.dev-field.full{grid-column:auto}.dev-row{grid-template-columns:1fr 1fr;gap:11px}.dev-row-actions{grid-column:1/-1}.dev-account-grid{grid-template-columns:1fr}.dev-actions{align-items:stretch;flex-direction:column-reverse}.dev-actions .dev-btn{width:100%}.dev-template-grid{grid-template-columns:1fr}}@media(prefers-reduced-motion:reduce){.dev-feature *{animation-duration:.01ms!important;transition-duration:.01ms!important}}
-  `}</style>;
+      .dev-home-today-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.dev-home-today-grid article{display:grid;gap:6px;min-width:0;padding:13px;border:1px solid var(--line);border-radius:11px;background:var(--paper)}.dev-home-today-grid article span{color:var(--muted);font-size:9px;font-weight:700}.dev-home-today-grid article strong{font-size:12px;overflow-wrap:anywhere}.dev-home-today-grid article small{color:var(--muted);font-size:9px;line-height:1.45}.dev-weekly-learning{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:11px;padding:11px;border:1px solid #d4e5cd;border-radius:10px;background:#f0f6eb;color:#42634b;font-size:10px}.dev-home-recent-list{display:grid;gap:7px}.dev-home-recent-list article{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--paper)}.dev-home-recent-list article>span{display:grid;gap:4px;min-width:0}.dev-home-recent-list strong{font-size:10px}.dev-home-recent-list small{color:var(--muted);font-size:9px}.dev-home-tools{display:grid;gap:12px}.dev-home-tools>summary{cursor:pointer;list-style:none;padding:13px 15px;border:1px solid var(--line);border-radius:12px;background:var(--surface);font-size:11px;font-weight:700}.dev-home-tools>summary::-webkit-details-marker{display:none}.dev-home-tools>summary:after{content:"+";float:right;color:var(--green);font-size:16px}.dev-home-tools[open]>summary:after{content:"−"}.dev-auto-plan-list{display:grid;gap:8px;margin:14px 0}.dev-auto-plan-list article,.dev-workflow-list article{display:grid;gap:8px;padding:13px;border:1px solid var(--line);border-radius:11px;background:var(--paper)}.dev-auto-plan-list article>strong{font-size:11px}.dev-auto-plan-list article>small{color:var(--muted);font-size:9px}.dev-auto-plan-list article>p,.dev-workflow-list article>p{margin:0;white-space:pre-wrap;font-size:10px;line-height:1.55}.dev-hook-list{margin-top:12px;padding:11px;border:1px solid var(--line);border-radius:10px;font-size:10px}.dev-hook-list summary,.dev-workflow-list summary{cursor:pointer;font-weight:700}.dev-hook-list ol{columns:2;column-gap:28px;padding-left:20px;color:var(--muted);font-size:9px;line-height:1.7}.dev-workflow-kpis{margin-bottom:12px}.dev-workflow-list{display:grid;gap:10px}.dev-workflow-post-title{display:grid;justify-items:start;gap:5px}.dev-workflow-post-title>strong{font-size:12px}.dev-workflow-post-title>small{color:var(--muted);font-size:9px}.dev-workflow-list details{font-size:10px}.dev-workflow-list details p{padding:8px;border-radius:8px;background:var(--surface);font-size:9px;line-height:1.5;white-space:pre-wrap}.dev-quality-flags{margin:0;padding-left:17px;color:#9a642f;font-size:9px;line-height:1.55}.dev-quality-warning{color:#9a642f;font-size:9px}.dev-calendar-day{display:grid;gap:8px;padding:12px 0;border-bottom:1px solid var(--line)}.dev-calendar-day>strong{font-size:11px}.dev-calendar-post{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:8px;padding:9px;border:1px solid var(--line);border-radius:9px;background:var(--paper)}.dev-calendar-post>strong{font-size:10px}.dev-calendar-post>small{grid-column:2;color:var(--muted);font-size:9px}.dev-calendar-empty{color:var(--muted);font-size:9px}.dev-automation-options{display:grid;gap:10px}.dev-automation-options>label{display:flex;align-items:flex-start;gap:10px;padding:13px;border:1px solid var(--line);border-radius:10px;background:var(--paper)}.dev-automation-options input{margin-top:2px;accent-color:var(--green)}.dev-automation-options span{display:grid;gap:5px}.dev-automation-options strong{font-size:10px}.dev-automation-options small{color:var(--muted);font-size:9px;line-height:1.5}
+      .dark .dev-home-today-grid article,.dark .dev-home-recent-list article,.dark .dev-auto-plan-list article,.dark .dev-workflow-list article,.dark .dev-calendar-post,.dark .dev-automation-options>label{background:#17231e;border-color:#33443b}.dark .dev-weekly-learning{background:#21382b;border-color:#3c5b47;color:#d0e4d2}
+      @keyframes dev-shimmer{to{background-position:-200% 0}}@media(max-width:720px){.dev-feature{padding:20px 15px 35px}.dev-top{margin-bottom:27px;flex-wrap:wrap}.dev-top .dev-workspace-picker{order:3;width:100%}.dev-top .dev-workspace-picker select{max-width:100%}.dev-heading{align-items:flex-start;flex-direction:column}.dev-plan-grid{grid-template-columns:1fr}.dev-plan{min-height:0}.dev-payment-grid{grid-template-columns:1fr}.dev-form-grid{grid-template-columns:1fr}.dev-field.full{grid-column:auto}.dev-row{grid-template-columns:1fr 1fr;gap:11px}.dev-row-actions{grid-column:1/-1}.dev-account-grid,.dev-home-today-grid{grid-template-columns:1fr}.dev-actions{align-items:stretch;flex-direction:column-reverse}.dev-actions .dev-btn{width:100%}.dev-template-grid{grid-template-columns:1fr}.dev-calendar-post{grid-template-columns:auto minmax(0,1fr)}.dev-calendar-post>.dev-proof{grid-column:1/-1}.dev-hook-list ol{columns:1}}@media(prefers-reduced-motion:reduce){.dev-feature *{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+    .dev-social-preview{display:grid;grid-template-columns:minmax(100px,.55fr) minmax(0,1fr);gap:10px;max-width:540px;padding:10px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}.dev-social-preview>img{width:100%;max-height:240px;object-fit:cover;border-radius:8px;background:#161616}.dev-social-preview>div{display:grid;align-content:start;gap:6px}.dev-social-preview span,.dev-social-preview small{color:var(--muted);font-size:9px}.dev-social-preview strong{font-size:11px}.dev-social-preview p{margin:0;color:var(--ink);font-size:10px;line-height:1.55;white-space:pre-wrap}.dark .dev-social-preview{background:#17231e;border-color:#33443b}.dev-followup-list{display:grid;gap:7px;margin-top:12px}.dev-followup-list>div{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px;border:1px solid var(--line);border-radius:9px;background:var(--paper)}.dev-followup-list span{display:grid;gap:3px}.dev-followup-list strong{font-size:10px}.dev-followup-list small{color:var(--muted);font-size:9px}.dev-product-leaderboard{display:grid;gap:8px;list-style:none;margin:0;padding:0}.dev-product-leaderboard li{display:grid;grid-template-columns:28px minmax(0,1fr) auto;align-items:center;gap:10px;padding:11px;border:1px solid var(--line);border-radius:10px;background:var(--paper)}.dev-product-leaderboard li>div{display:grid;gap:4px}.dev-product-leaderboard strong{font-size:10px}.dev-product-leaderboard small{color:var(--muted);font-size:9px}.dev-leader-rank{display:grid;width:25px;height:25px;place-items:center;border-radius:8px;background:#edf4e8;color:var(--green);font-size:10px;font-weight:700}.dark .dev-product-leaderboard li{background:#17231e;border-color:#33443b}
+    .dev-home-voice{display:grid;gap:6px;margin-top:12px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--paper)}.dev-home-voice>span{color:var(--muted);font-size:9px;font-weight:700}.dev-home-voice .local-voice-actions{display:flex;align-items:flex-end;gap:8px}.dev-home-voice .local-voice-actions>.btn{flex:1 1 140px}.dev-home-voice .local-voice-language{color:var(--muted);font-size:9px}
+    `}</style>;
 }
 
 function DevWhatsAppStyles() {
@@ -793,6 +899,7 @@ function DevFoundationGenerator() {
 export function DevDashboardHome() {
   const queryClient = useQueryClient();
   const dashboard = useDevDashboard();
+  const [localOrders, setLocalOrders] = useState<LocalOrderSnapshot>(() => readLocalOrderSnapshot());
   const brandQuery = useQuery({
     queryKey: ['dev-sandbox-brand'],
     queryFn: () => devRequest<{ brand: DevBrand }>('/api/dev-sandbox/brand'),
@@ -906,6 +1013,18 @@ export function DevDashboardHome() {
     : subscription?.status === 'pending' ? 'Payment Pending — Waiting Approval'
       : subscription?.status === 'rejected' ? 'Payment rejected — choose a package again' : 'Inactive';
   const posts = dashboard.data?.posts || [];
+  const refreshLocalOrders = () => setLocalOrders(readLocalOrderSnapshot());
+  useEffect(() => {
+    window.addEventListener('storage', refreshLocalOrders);
+    window.addEventListener('acs:orders-updated', refreshLocalOrders);
+    return () => {
+      window.removeEventListener('storage', refreshLocalOrders);
+      window.removeEventListener('acs:orders-updated', refreshLocalOrders);
+    };
+  }, []);
+  const nextSuggestion = enabledOrderProducts[0]?.name || brandQuery.data?.brand.productsServices.split(/[,\n]/).map((item) => item.trim()).find(Boolean) || 'your next product or service';
+  const kampalaWeekday = new Intl.DateTimeFormat('en-US', { timeZone: 'Africa/Kampala', weekday: 'short' }).format(new Date());
+  const kampalaHour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Kampala', hour: '2-digit', hourCycle: 'h23' }).format(new Date()));
 
   return <div className="dev-inline-dashboard">
     <DevStyles />
@@ -914,7 +1033,6 @@ export function DevDashboardHome() {
       <div><span className="dev-kicker"><Building2 size={13} /> Local development workspace</span><h1>{dashboard.data?.workspaceName || 'My Business'}</h1><p>One brand, one content brain, one place to manage publishing.</p></div>
       <div style={{ display: 'flex', alignItems: 'end', gap: 10, flexWrap: 'wrap' }}><DevWorkspaceSwitcher /><Link href="/settings" className="dev-btn secondary"><Palette size={14} /> Edit Brand Profile</Link></div>
     </header>
-    <DevFoundationGenerator />
     {dashboard.isError && <DevError error={dashboard.error.message} retry={() => void dashboard.refetch()} />}
     <section className="dev-inline-summary">
       <div className="dev-inline-plan">
@@ -932,6 +1050,26 @@ export function DevDashboardHome() {
       {subscription?.status === 'pending' && <p className="dev-inline-pending">Payment Pending — Waiting Approval. <Link href="/billing/payment">View payment details</Link></p>}
     </section>
 
+    <section className="dev-panel dev-home-today" aria-label="Today and next content">
+      <div className="dev-panel-head"><div><span className="dev-kicker">GROW · KAMPALA TIME</span><h2>Today and next</h2></div><Link href="/orders" className="dev-proof">Open orders <ArrowRight size={12} /></Link></div>
+      <div className="dev-home-today-grid">
+        <article><span>Today · Leads / Orders / UGX</span><strong>{localOrders.todayLeads} / {localOrders.todayOrders} / {localOrders.todayUgx.toLocaleString()} UGX</strong><small>From this device’s saved order book</small></article>
+        <article><span>What sold · Demand radar</span><strong>{localOrders.topProduct || whatsappStats.data?.topProduct || 'No sales signal yet'}</strong><small>{localOrders.topProductUgx.toLocaleString()} UGX recorded for the top product · {whatsappStats.data?.clicksThisMonth ?? 0} tracked WhatsApp clicks this month</small></article>
+        <article><span>Next content suggestion</span><strong>Show {nextSuggestion}</strong><small>Use the saved Brand Brain and real product details. No invented offers or testimonials.</small></article>
+      </div>
+      <DevHomeVoiceAction />
+      {kampalaWeekday === 'Sun' && kampalaHour >= 7 && <div className="dev-weekly-learning" role="status"><strong>What Worked · Sunday 7:00 AM EAT review</strong><span>{localOrders.weekTopProduct ? `${localOrders.weekTopProduct} has ${localOrders.weekTopOrders} recorded order(s), worth ${localOrders.weekTopUgx.toLocaleString()} UGX in the last 7 days.` : whatsappStats.data?.topProduct ? `${whatsappStats.data.topProduct} is leading tracked WhatsApp interest this month.` : 'Add order or WhatsApp click data to identify this week’s strongest topic.'}</span><Link href="/flow" className="dev-proof">Make Next Content <ArrowRight size={12} /></Link></div>}
+      <div className="dev-actions"><Link href="/flow" className="dev-btn"><Sparkles size={13} /> Auto-Plan 7 Days</Link><Link href="/analytics" className="dev-btn secondary">View performance</Link></div>
+    </section>
+
+    <section className="dev-panel dev-home-recent" aria-label="Recent posts">
+      <div className="dev-panel-head"><div><span className="dev-kicker">CONTENT LOOP</span><h2>Recent posts</h2></div><Link href="/posts" className="dev-proof">View all <ArrowRight size={12} /></Link></div>
+      {posts.length ? <div className="dev-home-recent-list">{posts.slice(0, 3).map((post) => <article key={post.id}><span><strong>{post.title}</strong><small>{post.reviewStatus === 'pending' ? 'Preview ready · awaiting approval' : post.reviewStatus || post.status} · {new Intl.DateTimeFormat('en-UG', { timeZone: 'Africa/Kampala', dateStyle: 'medium', timeStyle: 'short' }).format(new Date(post.scheduledAt))} EAT</small></span><Link href={post.reviewStatus === 'pending' ? '/approvals' : '/posts'} className="dev-proof">{post.reviewStatus === 'pending' ? 'Review' : 'Open'} <ArrowRight size={12} /></Link></article>)}</div> : <div className="dev-empty"><FileText size={20} /><strong>No posts yet</strong>Start with a seven-day Brand Brain plan.</div>}
+    </section>
+
+    <details className="dev-home-tools">
+      <summary>Open full content and workspace tools</summary>
+      <DevFoundationGenerator />
     <div className="dev-inline-stats" aria-label="Workspace usage">
       <article><span>Posts used</span><strong>{dashboard.data?.usage.used ?? 0}/{dashboard.data?.usage.limit ?? 0}</strong><small>One post counts once across its platforms</small></article>
       <article><span>Scheduled</span><strong>{dashboard.data?.summary.scheduled ?? 0}</strong><small>Including your earlier test post</small></article>
@@ -1059,7 +1197,249 @@ export function DevDashboardHome() {
       <div className="dev-panel-head"><div><h2>Workspace tools</h2><p>Open the existing feature routes.</p></div><CalendarDays size={17} /></div>
       <div className="dev-preview-links">{[['/calendar', 'Calendar'], ['/posts', 'Posts'], ['/queue', 'Queue'], ['/approvals', 'Approvals'], ['/analytics', 'Analytics'], ['/ideas', 'Ideas'], ['/flow', 'Flow prompts'], ['/video-studio', 'Video Studio'], ['/integrations', 'Integrations'], ['/campaigns', 'Campaigns'], ['/ads', 'Ads Plus'], ['/billing', 'Billing'], ['/settings', 'Business settings'], ['/admin', 'CEO Dashboard'], ['/admin/businesses', 'Businesses'], ['/admin/payments', 'Admin payments'], ['/admin/automation', 'Automation'], ['/admin/settings', 'System settings']].map(([href, label]) => <Link className="dev-btn secondary" href={href} key={href}>{label}</Link>)}</div>
     </section>
+    </details>
   </div>;
+}
+
+type DevWorkflowMode = 'calendar' | 'posts' | 'approvals' | 'analytics';
+type DevWorkflowPost = {
+  id: string;
+  title: string;
+  category?: string;
+  caption: string;
+  status: string;
+  scheduledAt: string;
+  createdAt: string;
+  platforms: string[];
+  formats: Record<string, string>;
+  mediaFileId?: string | null;
+  reviewStatus: string;
+  qualityScore: number;
+  qualityFlags: string[];
+  changeRequest: string;
+  mediaUrl?: string | null;
+};
+
+export function DevAutoPlanPanel() {
+  const queryClient = useQueryClient();
+  const [result, setResult] = useState<{ posts: DevWorkflowPost[]; hooks: string[]; message: string; strategyProvider?: 'gemini' | 'groq' | 'local' } | null>(null);
+  const [error, setError] = useState('');
+  const plan = useMutation({
+    mutationFn: () => devRequest<{ posts: DevWorkflowPost[]; hooks: string[]; message: string; strategyProvider?: 'gemini' | 'groq' | 'local' }>('/api/dev-sandbox/workflow/auto-plan', {
+      method: 'POST',
+      body: JSON.stringify({ days: 7 }),
+    }),
+    onSuccess: async (response) => {
+      setResult(response);
+      setError('');
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['dev-sandbox-dashboard'] }),
+        queryClient.invalidateQueries({ queryKey: ['dev-workflow-posts'] }),
+        queryClient.invalidateQueries({ queryKey: ['dev-workflow-calendar'] }),
+      ]);
+    },
+    onError: (cause: Error) => setError(cause.message),
+  });
+  return <section className="dev-panel dev-auto-plan" aria-labelledby="dev-auto-plan-title">
+    <DevStyles />
+    <div className="dev-panel-head"><div><span className="dev-kicker"><Sparkles size={13} /> BRAND BRAIN · 7 DAYS</span><h2 id="dev-auto-plan-title">Auto-Plan 7 Days</h2><p>Uses free Gemini/Groq when configured, otherwise Brand Brain templates. No key is required.</p></div></div>
+    <button type="button" className="dev-btn" disabled={plan.isPending} onClick={() => { setError(''); plan.mutate(); }} data-testid="button-auto-plan-seven">
+      <Sparkles size={14} />{plan.isPending ? 'Planning…' : 'Create seven-day plan'}
+    </button>
+    {error && <div className="dev-error" role="alert">{error}</div>}
+    {result && <>
+      <p className="dev-notice" role="status">{result.message}</p>
+      <div className="dev-auto-plan-list">{result.posts.map((post) => <article key={post.id}><span className="dev-status pending">{post.category || post.reviewStatus}</span><strong>{post.title}</strong><small>{new Intl.DateTimeFormat('en-UG', { timeZone: 'Africa/Kampala', dateStyle: 'medium', timeStyle: 'short' }).format(new Date(post.scheduledAt))} EAT · Quality {post.qualityScore}/100</small><p>{post.caption}</p><Link className="dev-proof" href="/approvals">Preview and review <ArrowRight size={12} /></Link></article>)}</div>
+      <details className="dev-hook-list"><summary>View the 30 non-repeating hook starters</summary><ol>{result.hooks.map((hook) => <li key={hook}>{hook}</li>)}</ol></details>
+    </>}
+    <Link href="/calendar" className="dev-proof">Open calendar <ArrowRight size={12} /></Link>
+  </section>;
+}
+
+export function DevWorkflowPage({ mode }: { mode: DevWorkflowMode }) {
+  const queryClient = useQueryClient();
+  const [, setLocation] = useLocation();
+  const [note, setNote] = useState('');
+  const [error, setError] = useState('');
+  const [orders, setOrders] = useState<LocalOrderSnapshot>(() => readLocalOrderSnapshot());
+  const data = useQuery({
+    queryKey: [mode === 'calendar' ? 'dev-workflow-calendar' : 'dev-workflow-posts', selectedDevWorkspaceId()],
+    queryFn: () => devRequest<{ posts: DevWorkflowPost[]; settings?: { autopilotEnabled: boolean; aishaEnabled: boolean; autoScheduleEnabled: boolean }; timeZone?: string; slots?: string[]; publishMode?: string }>(
+      `/api/dev-sandbox/workflow/${mode === 'calendar' ? 'calendar' : 'posts'}`,
+    ),
+    retry: false,
+    refetchInterval: 30_000,
+  });
+  const brand = useQuery({ queryKey: ['dev-sandbox-brand'], queryFn: () => devRequest<{ brand: DevBrand }>('/api/dev-sandbox/brand'), retry: false });
+  const whatsapp = useQuery({ queryKey: ['dev-sandbox-whatsapp-stats'], queryFn: () => devRequest<DevWhatsAppStats>('/api/dev-sandbox/whatsapp/stats'), retry: false });
+  useEffect(() => {
+    const refresh = () => setOrders(readLocalOrderSnapshot());
+    window.addEventListener('storage', refresh);
+    window.addEventListener('acs:orders-updated', refresh);
+    return () => {
+      window.removeEventListener('storage', refresh);
+      window.removeEventListener('acs:orders-updated', refresh);
+    };
+  }, []);
+  const review = useMutation({
+    mutationFn: ({ id, decision }: { id: string; decision: 'approved' | 'rejected' | 'changes_requested' }) =>
+      devRequest<{ ok: boolean }>(`/api/dev-sandbox/workflow/posts/${encodeURIComponent(id)}/review`, {
+        method: 'POST',
+        body: JSON.stringify({ decision, note: decision === 'changes_requested' ? note : undefined }),
+      }),
+    onSuccess: async () => {
+      setNote('');
+      setError('');
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['dev-workflow-posts'] }),
+        queryClient.invalidateQueries({ queryKey: ['dev-workflow-calendar'] }),
+        queryClient.invalidateQueries({ queryKey: ['dev-sandbox-dashboard'] }),
+      ]);
+    },
+    onError: (cause: Error) => setError(cause.message),
+  });
+  const title = mode === 'calendar' ? 'Calendar' : mode === 'approvals' ? 'Client Preview & Approval' : mode === 'analytics' ? 'Analytics' : 'Posts';
+  const description = mode === 'calendar'
+    ? 'Seven-day content plan and scheduled posts, shown in East Africa Time.'
+    : mode === 'approvals'
+      ? 'Review the saved preview, quality checks, and next action before local scheduling.'
+      : mode === 'analytics'
+        ? 'Local order, lead, WhatsApp-click, and posting signals for this workspace.'
+        : 'Saved workspace posts, status, and quality report.';
+  const posts = data.data?.posts || [];
+  const pending = posts.filter((post) => post.reviewStatus === 'pending');
+  const businessPhone = (brand.data?.brand.whatsappNumber || '').replace(/\D/g, '');
+  const editPost = async (post: DevWorkflowPost) => {
+    try {
+      if (post.reviewStatus === 'pending') {
+        await devRequest(`/api/dev-sandbox/workflow/posts/${encodeURIComponent(post.id)}/review`, {
+          method: 'POST',
+          body: JSON.stringify({ decision: 'changes_requested', note: note.trim() || 'Owner opened the editor to make changes.' }),
+        });
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'The review status could not be updated.');
+      return;
+    }
+    window.sessionStorage.setItem('acs:content-idea', JSON.stringify({ topic: post.title, captionIdea: post.caption }));
+    setLocation('/editor');
+  };
+  const dateLabel = (date: string) => new Intl.DateTimeFormat('en-UG', {
+    timeZone: 'Africa/Kampala', dateStyle: 'medium', timeStyle: 'short',
+  }).format(new Date(date));
+  return <DevFrame title={title} description={description} back={<DevBack href="/dashboard">Back to Home</DevBack>}>
+    {data.isError && <DevError error={data.error.message} retry={() => void data.refetch()} />}
+    {error && <DevError error={error} retry={() => setError('')} />}
+    {mode === 'analytics' ? <>
+      <div className="dev-inline-stats dev-workflow-kpis">
+        <article><span>Views</span><strong>0</strong><small>Manual entry / platform sync not enabled in DEV preview</small></article>
+        <article><span>WhatsApp leads</span><strong>{whatsapp.data?.clicksThisMonth ?? 0}</strong><small>Tracked order-link clicks this month</small></article>
+        <article><span>Orders</span><strong>{orders.totalOrders}</strong><small>{orders.totalUgx.toLocaleString()} UGX recorded locally</small></article>
+        <article><span>Posts scheduled</span><strong>{posts.filter((post) => post.status === 'scheduled').length}</strong><small>Pending approval: {pending.length}</small></article>
+      </div>
+      <section className="dev-panel" style={{ marginTop: 14 }}><div className="dev-panel-head"><div><h2>Demand Radar</h2><p>Built from tracked clicks and manually recorded orders.</p></div><Sparkles size={17} /></div>
+        <strong>{whatsapp.data?.topProduct || orders.topProduct || brand.data?.brand.productsServices.split(/[,\n]/).map((item) => item.trim()).find(Boolean) || 'No product signal yet'}</strong>
+        <p>{whatsapp.data?.followupCount || 0} WhatsApp leads need a follow-up. {data.data?.settings?.aishaEnabled ? 'Aisha reminders are prepared for review; sending stays manual until WhatsApp Cloud API is configured.' : 'Turn on Aisha in Business settings to prepare follow-up reminders.'}</p>
+        <p>Sales tracked: {orders.totalUgx.toLocaleString()} UGX · Top item: {whatsapp.data?.topProduct || orders.topProduct || 'not yet recorded'} · Posting views: 0 until a connected analytics source or manual value is available.</p>
+        {!!whatsapp.data?.followups.length && <div className="dev-followup-list" aria-label="WhatsApp follow-up drafts">
+          {whatsapp.data.followups.slice(0, 5).map((lead) => {
+            const elapsedHours = Math.max(0, (Date.now() - new Date(lead.createdAt).getTime()) / 3_600_000);
+            const day = elapsedHours >= 72 ? 3 : 1;
+            const message = `Hi! Just following up about ${lead.productName} from ${brand.data?.brand.businessName || 'our business'}. Would you like any more details?`;
+            return <div key={lead.id}><span><strong>{lead.productName}</strong><small>Day {day} follow-up · {lead.platform}</small></span>
+              {businessPhone ? <a className="dev-proof" href={`https://wa.me/${businessPhone}?text=${encodeURIComponent(message)}`} target="_blank" rel="noopener noreferrer">Open WhatsApp draft <ExternalLink size={11} /></a> : <small>Add the business WhatsApp number in Settings.</small>}
+            </div>;
+          })}
+        </div>}
+      </section>
+      <section className="dev-panel" style={{ marginTop: 14 }}><div className="dev-panel-head"><div><h2>What worked</h2><p>Verified signals only; the sandbox does not invent view counts or sales.</p></div></div>
+        <p>{whatsapp.data?.topProduct ? `${whatsapp.data.topProduct} has the most tracked WhatsApp interest.` : orders.topProduct ? `${orders.topProduct} is the most frequently recorded order item.` : 'Record a sale or track a WhatsApp order click to build the first learning signal.'}</p>
+        <Link href="/flow" className="dev-btn"><Sparkles size={13} /> Make Next Content</Link>
+      </section>
+    </> : mode === 'calendar' ? <section className="dev-panel">
+      <div className="dev-panel-head"><div><h2>Next seven days</h2><p>Best-time slots: 7:00 AM, 12:30 PM, and 7:00 PM EAT.</p></div><Link href="/flow" className="dev-btn"><Sparkles size={13} /> Auto-Plan</Link></div>
+      {data.isLoading ? <DevLoading /> : Array.from({ length: 7 }, (_, index) => {
+        const day = new Date(Date.now() + index * 86_400_000);
+        const dayKey = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Kampala', year: 'numeric', month: '2-digit', day: '2-digit' }).format(day);
+        const dayPosts = posts.filter((post) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Kampala', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(post.scheduledAt)) === dayKey);
+        return <article className="dev-calendar-day" key={dayKey}><strong>{new Intl.DateTimeFormat('en-UG', { timeZone: 'Africa/Kampala', weekday: 'long', month: 'short', day: 'numeric' }).format(day)}</strong>
+          {dayPosts.length ? dayPosts.map((post) => <div className="dev-calendar-post" key={post.id}><span className={`dev-status ${post.reviewStatus === 'pending' ? 'pending' : ''}`}>{post.reviewStatus || post.status}</span><strong>{post.title}</strong><small>{dateLabel(post.scheduledAt)} EAT</small><Link href="/approvals" className="dev-proof">Review <ArrowRight size={12} /></Link></div>) : <span className="dev-calendar-empty">No post planned</span>}
+        </article>;
+      })}
+    </section> : <section className="dev-panel">
+      <div className="dev-panel-head"><div><h2>{mode === 'approvals' ? `${pending.length} awaiting review` : `${posts.length} saved posts`}</h2><p>{mode === 'approvals' ? 'Preview the content and quality report. Approve, edit, or reject.' : 'Approval and local preview status are shown separately.'}</p></div>{mode === 'posts' && <Link href="/flow" className="dev-btn"><Sparkles size={13} /> Auto-Plan</Link>}</div>
+      {mode === 'approvals' && <label className="dev-field" style={{ display: 'block', marginBottom: 12 }}><span>Optional change note for the next review</span><input className="dev-input" maxLength={500} value={note} onChange={(event) => setNote(event.target.value)} placeholder="Use a more direct call to action…" /></label>}
+      {data.isLoading ? <DevLoading /> : (mode === 'approvals' ? pending : posts).length ? <div className="dev-workflow-list">
+        {(mode === 'approvals' ? pending : posts).map((post) => <article key={post.id}>
+          <div className="dev-workflow-post-title"><span className={`dev-status ${post.reviewStatus === 'pending' ? 'pending' : post.reviewStatus === 'rejected' ? 'rejected' : ''}`}>{post.reviewStatus || post.status}</span><strong>{post.title}</strong><small>{dateLabel(post.scheduledAt)} EAT · {post.status} · Quality {post.qualityScore}/100</small></div>
+          <p>{post.caption}</p>
+           <div className="dev-social-preview" aria-label="TikTok and Reels content preview">
+             {post.mediaUrl && <img src={post.mediaUrl} alt={`${post.title} preview media`} loading="lazy" />}
+             <div><span>Local preview · Reels / TikTok</span><strong>{post.title}</strong><p>{post.caption}</p><small>{dateLabel(post.scheduledAt)} EAT · No platform post has been sent</small></div>
+           </div>
+          {!!post.qualityFlags.length && <ul className="dev-quality-flags">{post.qualityFlags.map((flag) => <li key={flag}>{flag}</li>)}</ul>}
+          {post.changeRequest && <p className="dev-note">Requested change: {post.changeRequest}</p>}
+          <details><summary>Preview platform formats</summary>{Object.entries(post.formats).map(([format, copy]) => <p key={format}><strong>{format}</strong><br />{copy}</p>)}</details>
+          {mode === 'approvals' && post.reviewStatus === 'pending' && <div className="dev-row-actions">
+            <button type="button" className="dev-btn secondary" onClick={() => editPost(post)}><FileText size={13} /> Edit</button>
+            <button type="button" className="dev-btn" disabled={review.isPending || post.qualityScore < 70} onClick={() => review.mutate({ id: post.id, decision: 'approved' })}><Check size={13} /> Approve & Schedule</button>
+             <button type="button" className="dev-btn secondary" disabled={review.isPending || note.trim().length < 3} onClick={() => review.mutate({ id: post.id, decision: 'changes_requested' })}>Request edits</button>
+            <button type="button" className="dev-btn danger" disabled={review.isPending} onClick={() => review.mutate({ id: post.id, decision: 'rejected' })}><X size={13} /> Reject</button>
+          </div>}
+          {mode === 'approvals' && post.qualityScore < 70 && <small className="dev-quality-warning">Quality is below 70. Edit the copy and recheck before approving.</small>}
+        </article>)}
+      </div> : <div className="dev-empty"><FileText size={20} /><strong>{mode === 'approvals' ? 'Nothing awaiting review' : 'No saved posts yet'}</strong>{mode === 'approvals' ? 'New content previews will appear here before local scheduling.' : 'Use Auto-Plan 7 Days to add a Brand Brain-based plan.'}<Link href="/flow" className="dev-proof">Create a plan <ArrowRight size={12} /></Link></div>}
+    </section>}
+  </DevFrame>;
+}
+
+export function DevLeaderboardPage() {
+  const [items, setItems] = useState<LocalLeaderboardItem[]>(() => readLocalProductLeaderboard());
+  useEffect(() => {
+    const refresh = () => setItems(readLocalProductLeaderboard());
+    window.addEventListener("storage", refresh);
+    window.addEventListener("acs:orders-updated", refresh);
+    return () => {
+      window.removeEventListener("storage", refresh);
+      window.removeEventListener("acs:orders-updated", refresh);
+    };
+  }, []);
+  const totalRevenue = items.reduce((sum, item) => sum + item.revenue, 0);
+  return <DevFrame title="Leaderboard" description="Products ranked by manually recorded order value. No estimated sales or generated metrics." back={<DevBack href="/dashboard">Back to Home</DevBack>}>
+    <section className="dev-panel">
+      <div className="dev-panel-head"><div><h2>Top products</h2><p>{items.length ? `${items.length} products with recorded orders · ${totalRevenue.toLocaleString()} UGX total in this ranking.` : "Add a manual order to start this ranking."}</p></div><Package size={17} /></div>
+      {items.length ? <ol className="dev-product-leaderboard">{items.map((item, index) => <li key={item.product}>
+        <span className="dev-leader-rank">{index + 1}</span><div><strong>{item.product}</strong><small>{item.orders} recorded order{item.orders === 1 ? "" : "s"}</small></div><strong>{item.revenue.toLocaleString()} UGX</strong>
+      </li>)}</ol> : <div className="dev-empty"><Package size={20} /><strong>No products ranked yet</strong>Orders you record will appear here, ranked by verified amount.</div>}
+      <Link href="/orders" className="dev-btn" style={{ marginTop: 14 }}>Record an order</Link>
+    </section>
+  </DevFrame>;
+}
+
+function DevWorkflowAutomationSettings() {
+  const queryClient = useQueryClient();
+  const settings = useQuery({
+    queryKey: ['dev-workflow-automation', selectedDevWorkspaceId()],
+    queryFn: () => devRequest<{ settings: { autopilotEnabled: boolean; aishaEnabled: boolean; autoScheduleEnabled: boolean } }>('/api/dev-sandbox/workflow/automation'),
+    retry: false,
+  });
+  const save = useMutation({
+    mutationFn: (values: { autopilotEnabled: boolean; aishaEnabled: boolean; autoScheduleEnabled: boolean }) =>
+      devRequest<{ settings: { autopilotEnabled: boolean; aishaEnabled: boolean; autoScheduleEnabled: boolean } }>('/api/dev-sandbox/workflow/automation', { method: 'PUT', body: JSON.stringify(values) }),
+    onSuccess: (result) => queryClient.setQueryData(['dev-workflow-automation', selectedDevWorkspaceId()], result),
+  });
+  const values = settings.data?.settings || { autopilotEnabled: false, aishaEnabled: false, autoScheduleEnabled: false };
+  const toggle = (key: keyof typeof values, checked: boolean) => save.mutate({ ...values, [key]: checked });
+  return <section className="dev-panel">
+    <div className="dev-panel-head"><div><h2>Content workflow automation</h2><p>All switches start OFF. These settings are saved per isolated workspace.</p></div><Sparkles size={18} /></div>
+    {settings.isError && <DevError error={settings.error.message} retry={() => void settings.refetch()} />}
+    {settings.isLoading ? <DevLoading /> : <div className="dev-automation-options">
+      <label><input type="checkbox" checked={values.autopilotEnabled} disabled={save.isPending} onChange={(event) => toggle('autopilotEnabled', event.target.checked)} /><span><strong>Autopilot</strong><small>Auto-approves a pending preview after two hours; scheduled items only advance to local preview, never to a social platform.</small></span></label>
+      <label><input type="checkbox" checked={values.aishaEnabled} disabled={save.isPending} onChange={(event) => toggle('aishaEnabled', event.target.checked)} /><span><strong>Aisha follow-up reminders</strong><small>Prepare follow-up prompts from tracked leads. WhatsApp sending is not enabled in this sandbox; use the existing manual link.</small></span></label>
+      <label><input type="checkbox" checked={values.autoScheduleEnabled} disabled={save.isPending} onChange={(event) => toggle('autoScheduleEnabled', event.target.checked)} /><span><strong>Auto-Schedule approved posts</strong><small>Use the next 7:00 AM, 12:30 PM, or 7:00 PM EAT slot when an approved post needs a schedule.</small></span></label>
+    </div>}
+    {save.isError && <DevError error={save.error.message} retry={() => void settings.refetch()} />}
+  </section>;
 }
 
 function DevWhatsAppProductsManager() {
@@ -1243,6 +1623,7 @@ export function DevWorkspaceSettingsPage() {
         </section>
         <DevWhatsAppProductsManager />
         <ConnectedAccountsPanel />
+         <DevWorkflowAutomationSettings />
       </div>
     </>}
   </DevFrame>;

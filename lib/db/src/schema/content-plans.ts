@@ -11,7 +11,7 @@ export type ContentPlanItem = {
   callToAction: string;
   caption?: string;
   hashtags?: string[];
-  bestTime?: "09:00" | "13:00" | "18:00";
+  bestTime?: "07:00" | "12:30" | "19:00";
   scheduledDate?: string;
   contentFormat?: "IMAGE" | "VIDEO" | "TEXT";
   mediaAssetId?: string | null;
