@@ -17,3 +17,4 @@
 - [Patch hunk positioning](apply-patch-hunks.md) — treat V4A context markers as search anchors; keep edits compact and hunks ordered.
 - [Content tools priority](content-tools-priority.md) — prioritize idea generation and content improvement before automation, store, or empire features.
 - [Development sandbox isolation](development-sandbox-isolation.md) — synthetic dev sessions may use only the isolated local test store, never the live authenticated APIs.
+- [External editor audio sources](external-editor-audio-sources.md) — validate cross-origin audio URLs before relying on them; direct Pixabay files returned 403, so use licensed streaming alternatives with credits.

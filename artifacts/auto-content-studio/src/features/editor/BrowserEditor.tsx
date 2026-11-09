@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { useLocation } from "wouter";
-import { Download, ImagePlus, Mic, Music2, RotateCcw, Scissors, Sparkles, Upload, Video as VideoIcon } from "lucide-react";
+import { Download, ImagePlus, Mic, Music2, Pause, Play, RotateCcw, Scissors, Sparkles, Upload, Video as VideoIcon } from "lucide-react";
 import { takeEditorFile } from "./editor-file-transfer";
 import { localCaption, VoiceCommandButton, type SpeechLanguage } from "./VoiceCommandTools";
+import { MUSIC_TRACKS, SOUND_EFFECTS, type RemoteAudioAsset } from "./audio-library";
 import "./browser-editor.css";
 
 type Aspect = "portrait" | "square" | "wide";
@@ -16,7 +17,7 @@ type FFmpegRuntime = {
   deleteFile: (name: string) => Promise<void>;
 };
 type FFmpegConstructor = new () => FFmpegRuntime;
-type ToBlobURL = (url: string, mimeType: string) => Promise<string>;
+type LoadProgress = (percent: number) => void;
 
 const aspectSize: Record<Aspect, [number, number]> = {
   portrait: [720, 1280],
@@ -26,30 +27,53 @@ const aspectSize: Record<Aspect, [number, number]> = {
 const ffmpegImport = (url: string) => import(/* @vite-ignore */ url) as Promise<Record<string, unknown>>;
 let ffmpegPromise: Promise<FFmpegRuntime> | null = null;
 
-async function loadFFmpeg() {
+async function cachedBlobURL(url: string, mimeType: string) {
+  let response: Response | undefined;
+  try {
+    const cache = await caches.open("acs-ffmpeg-runtime-v1");
+    response = await cache.match(url) || undefined;
+    if (!response) {
+      response = await fetch(url, { mode: "cors" });
+      if (!response.ok) throw new Error("The local editor assets could not be fetched.");
+      try { await cache.put(url, response.clone()); } catch { /* Continue even if this browser has no room to cache. */ }
+    }
+  } catch {
+    response = await fetch(url, { mode: "cors" });
+    if (!response.ok) throw new Error("The local editor assets could not be fetched.");
+  }
+  return URL.createObjectURL(new Blob([await response.arrayBuffer()], { type: mimeType }));
+}
+
+async function loadFFmpeg(onProgress: LoadProgress = () => undefined) {
   if (!ffmpegPromise) {
     ffmpegPromise = (async () => {
-      const [ffmpegModule, utilModule] = await Promise.all([
-        ffmpegImport("https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.15/dist/esm/index.js"),
-        ffmpegImport("https://cdn.jsdelivr.net/npm/@ffmpeg/util@0.12.2/dist/esm/index.js"),
-      ]);
+      onProgress(5);
+      const ffmpegModule = await ffmpegImport("https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.15/dist/esm/index.js");
+      onProgress(20);
       const Constructor = ffmpegModule.FFmpeg as FFmpegConstructor | undefined;
-      const toBlobURL = utilModule.toBlobURL as ToBlobURL | undefined;
-      if (!Constructor || !toBlobURL) throw new Error("The browser video editor could not be loaded.");
+      if (!Constructor) throw new Error("The browser video editor could not be loaded.");
       const runtime = new Constructor();
       const base = "https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/umd";
-      const [coreURL, wasmURL] = await Promise.all([
-        toBlobURL(`${base}/ffmpeg-core.js`, "text/javascript"),
-        toBlobURL(`${base}/ffmpeg-core.wasm`, "application/wasm"),
-      ]);
-      await runtime.load({ coreURL, wasmURL });
-      return runtime;
+      const coreURL = await cachedBlobURL(`${base}/ffmpeg-core.js`, "text/javascript");
+      onProgress(45);
+      const wasmURL = await cachedBlobURL(`${base}/ffmpeg-core.wasm`, "application/wasm");
+      onProgress(75);
+      try {
+        await runtime.load({ coreURL, wasmURL });
+        onProgress(100);
+        return runtime;
+      } finally {
+        URL.revokeObjectURL(coreURL);
+        URL.revokeObjectURL(wasmURL);
+      }
     })().catch((error) => {
       ffmpegPromise = null;
       throw error;
     });
   }
-  return ffmpegPromise;
+  const runtime = await ffmpegPromise;
+  onProgress(100);
+  return runtime;
 }
 
 function escapeDrawText(value: string) {
@@ -191,8 +215,14 @@ export function BrowserEditor() {
   const [musicFile, setMusicFile] = useState<File | null>(null);
   const [musicVolume, setMusicVolume] = useState(10);
   const [sfxChoice, setSfxChoice] = useState("none");
-  const [sfxAvailable, setSfxAvailable] = useState<Record<string, boolean>>({});
-  const [musicAvailable, setMusicAvailable] = useState<Record<string, boolean>>({});
+  const [sfxVolume, setSfxVolume] = useState(20);
+  const [sfxAvailable, setSfxAvailable] = useState<Record<string, boolean>>(() => Object.fromEntries(SOUND_EFFECTS.map((asset) => [asset.id, true])));
+  const [musicAvailable, setMusicAvailable] = useState<Record<string, boolean>>(() => Object.fromEntries(MUSIC_TRACKS.map((asset) => [asset.id, true])));
+  const [previewUrl, setPreviewUrl] = useState("");
+  const [previewAssetId, setPreviewAssetId] = useState("");
+  const [previewPlaying, setPreviewPlaying] = useState(false);
+  const [ffmpegStatus, setFfmpegStatus] = useState<"idle" | "loading" | "ready" | "failed">("idle");
+  const [ffmpegLoadProgress, setFfmpegLoadProgress] = useState(0);
   const [removeLongSilence, setRemoveLongSilence] = useState(false);
   const [stabilize, setStabilize] = useState(false);
   const [trimStart, setTrimStart] = useState(0);
@@ -210,6 +240,10 @@ export function BrowserEditor() {
   const [comparison, setComparison] = useState(50);
   const imageCanvasRef = useRef<HTMLCanvasElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
+  const previewAudioRef = useRef<HTMLAudioElement>(null);
+  const videoAudioContextRef = useRef<AudioContext | null>(null);
+  const videoAudioSourceRef = useRef<MediaElementAudioSourceNode | null>(null);
+  const videoAudioElementRef = useRef<HTMLVideoElement | null>(null);
   const uploadRef = useRef<HTMLInputElement>(null);
   const musicRef = useRef<HTMLInputElement>(null);
   const logoRef = useRef<HTMLInputElement>(null);
@@ -220,17 +254,6 @@ export function BrowserEditor() {
   useEffect(() => {
     const pending = takeEditorFile();
     if (pending) chooseFile(pending);
-    void Promise.all([
-      fetch("/music/inspiring.mp3", { method: "HEAD" }).then((response) => response.headers.get("content-type")?.startsWith("audio/") === true).catch(() => false),
-      fetch("/music/afrobeat.mp3", { method: "HEAD" }).then((response) => response.headers.get("content-type")?.startsWith("audio/") === true).catch(() => false),
-      fetch("/music/calm.mp3", { method: "HEAD" }).then((response) => response.headers.get("content-type")?.startsWith("audio/") === true).catch(() => false),
-      fetch("/sfx/whoosh.mp3", { method: "HEAD" }).then((response) => response.headers.get("content-type")?.startsWith("audio/") === true).catch(() => false),
-      fetch("/sfx/pop.mp3", { method: "HEAD" }).then((response) => response.headers.get("content-type")?.startsWith("audio/") === true).catch(() => false),
-      fetch("/sfx/cash.mp3", { method: "HEAD" }).then((response) => response.headers.get("content-type")?.startsWith("audio/") === true).catch(() => false),
-    ]).then(([inspiring, afrobeat, calm, whoosh, pop, cash]) => {
-      setMusicAvailable({ inspiring, afrobeat, calm });
-      setSfxAvailable({ whoosh, pop, cash });
-    });
   }, []);
 
   useEffect(() => {
@@ -268,6 +291,9 @@ export function BrowserEditor() {
     if (fileUrl) URL.revokeObjectURL(fileUrl);
     if (resultUrl) URL.revokeObjectURL(resultUrl);
   }, [fileUrl, resultUrl]);
+  useEffect(() => () => {
+    void videoAudioContextRef.current?.close().catch(() => undefined);
+  }, []);
 
   const chooseFile = (next: File) => {
     setError("");
@@ -284,16 +310,75 @@ export function BrowserEditor() {
   const canvasImage = async () => {
     const canvas = imageCanvasRef.current;
     if (!canvas || !file || isVideo) throw new Error("Choose an image before exporting.");
-    const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob((value) => value ? resolve(value) : reject(new Error("Canvas export failed.")), exportType, 0.93));
-    const url = URL.createObjectURL(blob);
-    setResultUrl((current) => { if (current) URL.revokeObjectURL(current); return url; });
+  const url = canvas.toDataURL(exportType, 0.93);
+  setResultUrl(url);
     setNotice("Image processed locally with Canvas. No image was uploaded.");
   };
 
+  const ensureFFmpeg = async () => {
+    setFfmpegStatus("loading");
+    setFfmpegLoadProgress(0);
+    try {
+      const runtime = await loadFFmpeg(setFfmpegLoadProgress);
+      setFfmpegStatus("ready");
+      return runtime;
+    } catch (loadError) {
+      setFfmpegStatus("failed");
+      throw loadError;
+    }
+  };
+
+  const loadVideoEditor = async () => {
+    setError("");
+    setNotice("");
+    try {
+      await ensureFFmpeg();
+      setNotice("Editor loaded and cached by this browser. Video processing stays on this device.");
+    } catch {
+      setError("The video editor could not load. Retry when connected; image editing and manual subtitles still work.");
+    }
+  };
+
+  const previewAudio = (asset: RemoteAudioAsset, kind: "music" | "sfx") => {
+    const audio = previewAudioRef.current;
+    const assetKey = `${kind}:${asset.id}`;
+    if (!audio) return;
+    if (previewAssetId === assetKey) {
+      if (previewPlaying) {
+        audio.pause();
+        setPreviewPlaying(false);
+      } else {
+        void audio.play().then(() => setPreviewPlaying(true)).catch(handlePreviewError);
+      }
+      return;
+    }
+    setPreviewAssetId(assetKey);
+    setPreviewUrl(asset.url);
+    setNotice("");
+    audio.src = asset.url;
+    audio.volume = kind === "sfx" ? sfxVolume / 100 : musicVolume / 100;
+    audio.currentTime = 0;
+    void audio.play().then(() => setPreviewPlaying(true)).catch(handlePreviewError);
+  };
+
+  const handlePreviewError = () => {
+    const [kind, id] = previewAssetId.split(":");
+    if (kind === "music") setMusicAvailable((available) => ({ ...available, [id]: false }));
+    if (kind === "sfx") setSfxAvailable((available) => ({ ...available, [id]: false }));
+    setPreviewPlaying(false);
+    setNotice("That audio source is unavailable right now. Choose Upload My MP3 or keep editing without it.");
+  };
+
+  useEffect(() => {
+    if (previewAudioRef.current) {
+      previewAudioRef.current.volume = previewAssetId.startsWith("sfx:") ? sfxVolume / 100 : musicVolume / 100;
+    }
+  }, [musicVolume, sfxVolume, previewAssetId]);
+
   const editVideo = async () => {
     if (!file) throw new Error("Choose a video first.");
+    const runtime = await ensureFFmpeg();
     setProgress(1);
-    const runtime = await loadFFmpeg();
     runtime.on("progress", ({ progress: nextProgress }) => setProgress(Math.min(99, Math.max(1, Math.round((nextProgress || 0) * 100)))));
     const inputName = `input-${Date.now()}.${file.name.split(".").pop()?.replace(/[^a-z0-9]/gi, "") || "mp4"}`;
     const outputName = "edited.mp4";
@@ -304,16 +389,32 @@ export function BrowserEditor() {
     let musicBytes: Uint8Array | null = null;
     if (musicFile) musicBytes = new Uint8Array(await musicFile.arrayBuffer());
     else if (musicChoice !== "none" && musicAvailable[musicChoice]) {
-      const response = await fetch(`/music/${musicChoice}.mp3`);
-      if (response.ok) musicBytes = new Uint8Array(await response.arrayBuffer());
+      const track = MUSIC_TRACKS.find((asset) => asset.id === musicChoice);
+      if (track) {
+        try {
+          const response = await fetch(track.url);
+          if (!response.ok) throw new Error("Audio unavailable");
+          musicBytes = new Uint8Array(await response.arrayBuffer());
+        } catch {
+          setMusicAvailable((available) => ({ ...available, [track.id]: false }));
+          setNotice("The selected music source is unavailable. Upload My MP3 or continue without music.");
+        }
+      }
     }
     if (musicBytes) await runtime.writeFile(musicName, musicBytes);
     let sfxPreset = "";
     if (sfxChoice !== "none" && sfxAvailable[sfxChoice]) {
-      const response = await fetch(`/sfx/${sfxChoice}.mp3`);
-      if (response.ok) {
-        await runtime.writeFile(sfxName, new Uint8Array(await response.arrayBuffer()));
-        sfxPreset = sfxChoice;
+      const effect = SOUND_EFFECTS.find((asset) => asset.id === sfxChoice);
+      if (effect) {
+        try {
+          const response = await fetch(effect.url);
+          if (!response.ok) throw new Error("Audio unavailable");
+          await runtime.writeFile(sfxName, new Uint8Array(await response.arrayBuffer()));
+          sfxPreset = sfxChoice;
+        } catch {
+          setSfxAvailable((available) => ({ ...available, [effect.id]: false }));
+          setNotice("The selected effect source is unavailable. Upload your own MP3 or continue without SFX.");
+        }
       }
     }
     const logoBytes = logoFile ? new Uint8Array(await logoFile.arrayBuffer()) : null;
@@ -364,7 +465,7 @@ export function BrowserEditor() {
       if (sfxInputIndex >= 0) {
         const offset = sfxPreset === "cash" ? Math.max(0, duration - 1) : sfxPreset === "pop" ? Math.max(0, duration / 2) : 0;
         const delayMs = Math.round(offset * 1000);
-        graph.push(`[${sfxInputIndex}:a]volume=0.2,adelay=${delayMs}|${delayMs}[effect]`);
+        graph.push(`[${sfxInputIndex}:a]volume=${Math.min(20, sfxVolume) / 100},adelay=${delayMs}|${delayMs}[effect]`);
         audioLabels.push("[effect]");
       }
       graph.push(`${audioLabels.join("")}amix=inputs=${audioLabels.length}:duration=first:dropout_transition=0:normalize=0[a]`);
@@ -434,7 +535,7 @@ export function BrowserEditor() {
     setSubtitleText("");
   };
 
-  const transcribeFromMic = () => {
+  const startSpeechRecognition = (playVideoAudio: boolean) => {
     const speechWindow = window as Window & {
       SpeechRecognition?: new () => {
         lang: string; interimResults: boolean; onresult: ((event: { results?: ArrayLike<ArrayLike<{ transcript?: string }>> }) => void) | null;
@@ -447,7 +548,7 @@ export function BrowserEditor() {
     };
     const Recognition = speechWindow.SpeechRecognition || speechWindow.webkitSpeechRecognition;
     if (!Recognition) {
-      setSpeechNotice("Speech recognition is not supported in this browser. Add subtitle text and timing manually.");
+      setSpeechNotice("This browser cannot auto-transcribe. Play the video out loud near your mic or add timed subtitles manually.");
       return;
     }
     const recognition = new Recognition();
@@ -458,13 +559,49 @@ export function BrowserEditor() {
       if (!text) return;
       const start = Number(videoRef.current?.currentTime || 0);
       setSubtitles((current) => [...current, { id: subtitleSequence.current++, start, end: start + 3, text }].sort((a, b) => a.start - b.start));
+      setSubtitleStart(start);
+      setSubtitleEnd(start + 3);
     };
-    recognition.onerror = () => setSpeechNotice("Microphone transcription failed. Enter subtitles manually.");
+    recognition.onerror = () => setSpeechNotice("Auto-transcription was blocked. Play the video aloud near your mic or use manual timed subtitles.");
     recognition.onend = () => setSpeechNotice("Microphone listening ended. Review the subtitle timing before export.");
-    setSpeechNotice("Playing the clip and listening through your microphone. This does not analyze the video file directly.");
-    void videoRef.current?.play().catch(() => undefined);
-    try { recognition.start(); } catch { setSpeechNotice("Microphone transcription could not start. Enter subtitles manually."); }
+    if (playVideoAudio) {
+      const video = videoRef.current;
+      if (!video) {
+        setSpeechNotice("Choose a video first, or add timed subtitles manually.");
+        return;
+      }
+      setSpeechNotice("Your browser does not let Speech Recognition accept a video stream directly. Playing video audio aloud while the mic listens; manual subtitles are always available.");
+      try {
+        const speechAudioWindow = window as Window & { webkitAudioContext?: typeof AudioContext };
+        const AudioContextConstructor = window.AudioContext || speechAudioWindow.webkitAudioContext;
+        if (AudioContextConstructor && videoAudioElementRef.current !== video) {
+          void videoAudioContextRef.current?.close().catch(() => undefined);
+          const audioContext = new AudioContextConstructor();
+          videoAudioContextRef.current = audioContext;
+          videoAudioSourceRef.current = audioContext.createMediaElementSource(video);
+          videoAudioSourceRef.current.connect(audioContext.destination);
+          videoAudioElementRef.current = video;
+        }
+        void videoAudioContextRef.current?.resume().catch(() => undefined);
+        video.muted = false;
+        video.volume = 1;
+      } catch {
+        setSpeechNotice("Web Audio is unavailable here. Play the video aloud near your mic or use manual timed subtitles.");
+      }
+      try {
+        recognition.start();
+        void video.play().catch(() => setSpeechNotice("The browser blocked video playback. Play it aloud near your mic or add subtitles manually."));
+      } catch {
+        setSpeechNotice("Auto-transcription could not start. Play the video aloud near your mic or add timed subtitles manually.");
+      }
+      return;
+    }
+    setSpeechNotice("Listening through your microphone. Review each subtitle's timing before export.");
+    try { recognition.start(); } catch { setSpeechNotice("Microphone listening could not start. Add timed subtitles manually."); }
   };
+
+  const transcribeFromMic = () => startSpeechRecognition(false);
+  const transcribeVideo = () => startSpeechRecognition(true);
 
   const speakSubtitle = () => {
     const text = subtitleText.trim() || subtitles.at(-1)?.text;
@@ -486,14 +623,14 @@ export function BrowserEditor() {
 
   return <section className="local-editor">
     <header className="page-heading">
-      <div><span className="billing-kicker">BROWSER EDITOR</span><h1>Editor</h1><p>Trim and prepare media on your device. Files are not sent to our server.</p></div>
+          <div><span className="billing-kicker">BROWSER EDITOR</span><h1>Editor</h1><p>Trim and prepare media on your device. Files are not sent to our server.</p></div>
       <button type="button" className="btn btn-secondary" onClick={() => uploadRef.current?.click()}><Upload size={15} /> Choose media</button>
       <input ref={uploadRef} hidden type="file" accept="image/*,video/*" onChange={(event) => { const next = event.target.files?.[0]; if (next) chooseFile(next); event.currentTarget.value = ""; }} />
     </header>
 
     <section className="settings-card local-editor-card">
       <div className="panel-head"><div><h2>Media preview</h2><p className="setting-help">Choose an image or video. Keep this page open while the local editor runtime is loaded.</p></div></div>
-      {!file ? <button type="button" className="local-editor-drop" onClick={() => uploadRef.current?.click()}><ImagePlus size={23} /><strong>Choose an image or video</strong><span>Canvas works without a key. FFmpeg.wasm loads from CDN the first time you edit video.</span></button>
+      {!file ? <button type="button" className="local-editor-drop" onClick={() => uploadRef.current?.click()}><ImagePlus size={23} /><strong>Choose an image or video</strong><span>Canvas works without a key. First edit needs internet to load editor (1 time). After that, works offline.</span></button>
         : <div className="local-editor-preview">
           {isVideo
             ? <video ref={videoRef} src={fileUrl} controls playsInline preload="metadata" onLoadedMetadata={(event) => { if (!trimEnd) setTrimEnd(event.currentTarget.duration); }} />
@@ -536,6 +673,12 @@ export function BrowserEditor() {
       <section className="settings-card local-editor-card">
         <div className="panel-head"><h2>Video controls</h2><Scissors size={17} /></div>
         {!isVideo || !file ? <p className="setting-help">Choose a video to use trim, stabilization, music, and subtitles. This section does not change your existing Video Studio.</p> : <>
+          <div className="local-editor-runtime" role="status">
+            {ffmpegStatus === "idle" && <><p>First edit needs internet to load editor (1 time). After that, works offline.</p><button type="button" className="btn btn-secondary" onClick={() => void loadVideoEditor()}>Load Editor</button></>}
+            {ffmpegStatus === "loading" && <><strong>Loading Editor... {ffmpegLoadProgress}%</strong><progress max={100} value={ffmpegLoadProgress} /></>}
+            {ffmpegStatus === "ready" && <p>Editor ready. FFmpeg is cached in this browser; video editing runs locally.</p>}
+            {ffmpegStatus === "failed" && <><p>FFmpeg could not load. Image editing and manual subtitle editing are still available.</p><button type="button" className="btn btn-secondary" onClick={() => void loadVideoEditor()}>Try Again</button></>}
+          </div>
           <div className="local-editor-control-grid">
             <label className="setting-field">Trim start (seconds)<input className="field" type="number" min="0" step="0.1" value={trimStart} onChange={(event) => setTrimStart(Number(event.target.value))} /></label>
             <label className="setting-field">Trim end (seconds)<input className="field" type="number" min="0" step="0.1" value={trimEnd} onChange={(event) => setTrimEnd(Number(event.target.value))} /></label>
@@ -550,22 +693,33 @@ export function BrowserEditor() {
           <div className="local-editor-audio">
             <h3><Music2 size={15} /> Music · voice stays at original level</h3>
             <div className="local-editor-control-grid">
-              <label className="setting-field">Track<select className="field" value={musicChoice} onChange={(event) => {
-                const choice = event.target.value;
-                setMusicChoice(choice);
-                if (choice !== "none" && !musicAvailable[choice]) setNotice("That track file is not bundled yet. Upload your licensed MP3 to use it.");
-              }}><option value="none">No Music</option><option value="inspiring">Inspiring · Business{musicAvailable.inspiring ? "" : " · Add file"}</option><option value="afrobeat">Afrobeat · Creator{musicAvailable.afrobeat ? "" : " · Add file"}</option><option value="calm">Calm · Documentary / Church{musicAvailable.calm ? "" : " · Add file"}</option><option value="upload">Upload My MP3</option></select></label>
+              <label className="setting-field">Track<select className="field" value={musicChoice} onChange={(event) => { const choice = event.target.value; setMusicChoice(choice); if (choice !== "upload") setMusicFile(null); }}>
+                <option value="none">No Music</option>{MUSIC_TRACKS.map((asset) => <option key={asset.id} value={asset.id} disabled={!musicAvailable[asset.id]}>{asset.label}{musicAvailable[asset.id] ? "" : " · Unavailable"}</option>)}<option value="upload">Upload My MP3</option>
+              </select></label>
               <label className="setting-field">Music volume · max 20%<input className="field" type="range" min="0" max="20" value={musicVolume} onChange={(event) => setMusicVolume(Number(event.target.value))} /></label>
             </div>
+            <div className="local-audio-assets">{MUSIC_TRACKS.map((asset) => <div className="local-audio-asset" key={asset.id}>
+              <div><strong>{asset.label}</strong><small><a href={asset.sourceUrl} target="_blank" rel="noreferrer">{asset.sourceLabel}</a> · <a href={asset.licenseUrl} target="_blank" rel="noreferrer">{asset.licenseLabel}</a></small></div>
+              <button type="button" className="btn btn-secondary" disabled={!musicAvailable[asset.id]} onClick={() => previewAudio(asset, "music")}>{previewAssetId === `music:${asset.id}` && previewPlaying ? <Pause size={13} /> : <Play size={13} />} {previewAssetId === `music:${asset.id}` && previewPlaying ? "Pause" : "Preview"}</button>
+              <button type="button" className="btn btn-quiet" disabled={!musicAvailable[asset.id]} onClick={() => { setMusicChoice(asset.id); setNotice("Track selected. Audio will be fetched directly from its source when you export."); }}>Use</button>
+            </div>)}</div>
             {musicChoice === "upload" && <label className="local-editor-upload">Choose MP3<input ref={musicRef} type="file" accept="audio/mpeg,audio/mp3,audio/*" onChange={(event) => setMusicFile(event.target.files?.[0] || null)} /></label>}
             {musicFile && <small>{musicFile.name} · fade in/out 0.5 seconds</small>}
-            <p className="setting-help">Music: Pixabay (credit applies when using Pixabay tracks). Add licensed files under <code>/public/music</code> or upload your own MP3.</p>
+            <p className="setting-help">Audio streams from external free-license sources; no MP3s are stored in this project. Music fades in/out over 0.5 seconds.</p>
           </div>
           <div className="local-editor-audio">
             <h3><Sparkles size={15} /> Sound effects</h3>
-            <label className="setting-field">Placement<select className="field" value={sfxChoice} onChange={(event) => setSfxChoice(event.target.value)}><option value="none">None</option><option value="whoosh" disabled={!sfxAvailable.whoosh}>Whoosh at hook</option><option value="pop" disabled={!sfxAvailable.pop}>Pop at CTA</option><option value="cash" disabled={!sfxAvailable.cash}>Cash at sale outro</option></select></label>
-            {!Object.values(sfxAvailable).some(Boolean) && <small>Add SFX later · place licensed files in <code>/public/sfx</code>.</small>}
-            <small>SFX volume setting: 20% maximum; effects should not overlap speech.</small>
+            <div className="local-editor-control-grid">
+              <label className="setting-field">Placement<select className="field" value={sfxChoice} onChange={(event) => setSfxChoice(event.target.value)}><option value="none">None</option>{SOUND_EFFECTS.map((asset) => <option key={asset.id} value={asset.id} disabled={!sfxAvailable[asset.id]}>{asset.label}{sfxAvailable[asset.id] ? "" : " · Unavailable"}</option>)}</select></label>
+              <label className="setting-field">SFX volume · max 20%<input className="field" type="range" min="0" max="20" value={sfxVolume} onChange={(event) => setSfxVolume(Number(event.target.value))} /></label>
+            </div>
+            <div className="local-audio-assets">{SOUND_EFFECTS.map((asset) => <div className="local-audio-asset" key={asset.id}>
+              <div><strong>{asset.label}</strong><small><a href={asset.sourceUrl} target="_blank" rel="noreferrer">{asset.sourceLabel}</a> · <a href={asset.licenseUrl} target="_blank" rel="noreferrer">{asset.licenseLabel}</a></small></div>
+              <button type="button" className="btn btn-secondary" disabled={!sfxAvailable[asset.id]} onClick={() => previewAudio(asset, "sfx")}>{previewAssetId === `sfx:${asset.id}` && previewPlaying ? <Pause size={13} /> : <Play size={13} />} {previewAssetId === `sfx:${asset.id}` && previewPlaying ? "Pause" : "Preview"}</button>
+              <button type="button" className="btn btn-quiet" disabled={!sfxAvailable[asset.id]} onClick={() => { setSfxChoice(asset.id); setNotice("Sound effect selected. It will be mixed at the chosen volume."); }}>Use</button>
+            </div>)}</div>
+            {!Object.values(sfxAvailable).some(Boolean) && <small>Add SFX later or upload your own MP3. Editing remains available without effects.</small>}
+            <small>Effects are mixed at 20% maximum, with the original voice retained.</small>
           </div>
           <div className="local-editor-subtitles">
             <h3>Subtitles and browser voice</h3>
@@ -577,17 +731,19 @@ export function BrowserEditor() {
             <div className="local-editor-actions">
               <button type="button" className="btn btn-secondary" onClick={addSubtitle}>Add Subtitle</button>
               <button type="button" className="btn btn-secondary" onClick={transcribeFromMic}><Mic size={14} /> Listen with mic</button>
+              <button type="button" className="btn btn-secondary" onClick={transcribeVideo} disabled={!isVideo}><Mic size={14} /> Auto-Transcribe Video</button>
               <button type="button" className="btn btn-secondary" onClick={speakSubtitle}>Speak text</button>
               <label className="setting-field">Language<select className="field" value={subtitleLanguage} onChange={(event) => setSubtitleLanguage(event.target.value as SpeechLanguage)}><option value="en-UG">English</option><option value="lg-UG">Luganda</option><option value="sw-KE">Swahili</option></select></label>
             </div>
             {speechNotice && <p className="setting-help" role="status">{speechNotice}</p>}
-            <p className="setting-help">Web Speech Recognition listens through your microphone, not directly from the video file. For best results, play the clip aloud or add subtitle text and timing manually.</p>
+            <p className="setting-help">Browser Speech Recognition cannot accept a video stream directly. Auto-Transcribe plays video audio aloud for the mic to hear; if blocked, play it near the mic or add timed subtitles manually.</p>
             {subtitles.map((cue) => <label className="local-editor-cue" key={cue.id}><span>{cue.start.toFixed(1)}s–{cue.end.toFixed(1)}s</span><input className="field" value={cue.text} maxLength={140} onChange={(event) => setSubtitles((current) => current.map((item) => item.id === cue.id ? { ...item, text: event.target.value } : item))} /><button type="button" className="btn btn-quiet" onClick={() => setSubtitles((current) => current.filter((item) => item.id !== cue.id))}>Remove</button></label>)}
             <small>Export uses white subtitles with black outline at the bottom; subtitle text is limited to two short lines.</small>
           </div>
         </>}
       </section>
     </div>
+    <audio ref={previewAudioRef} hidden src={previewUrl || undefined} preload="none" crossOrigin="anonymous" onPlay={() => setPreviewPlaying(true)} onPause={() => setPreviewPlaying(false)} onEnded={() => setPreviewPlaying(false)} onError={handlePreviewError} />
 
     <section className="settings-card local-editor-card local-editor-voice-card">
       <div className="panel-head"><div><h2>Voice command</h2><p className="setting-help">Use browser speech recognition to fill a local prompt and starter caption.</p></div><Mic size={17} /></div>
@@ -597,7 +753,7 @@ export function BrowserEditor() {
       <button type="button" className="btn btn-secondary" disabled={!idea.trim()} onClick={() => voiceCommand(idea)}>Create local hook and caption</button>
     </section>
 
-    {editing && <div className="local-editor-progress" role="status"><span>{isVideo ? `Editing... ${progress}%` : `Rendering image... ${progress}%`}</span><progress max={100} value={progress} />{isVideo && <small>Processing in your phone - no upload</small>}</div>}
+    {editing && <div className="local-editor-progress" role="status"><span>{isVideo && ffmpegStatus === "loading" ? `Loading Editor... ${ffmpegLoadProgress}%` : isVideo ? `Editing... ${progress}%` : `Rendering image... ${progress}%`}</span><progress max={100} value={isVideo && ffmpegStatus === "loading" ? ffmpegLoadProgress : progress} />{isVideo && <small>Processing in your phone - no upload</small>}</div>}
     {error && <div className="form-error" role="alert">{error}</div>}
     {notice && <p className="setting-help" role="status">{notice}</p>}
     {file && <div className="local-editor-bottom-actions">
@@ -610,6 +766,6 @@ export function BrowserEditor() {
         anchor.click();
       }}><Download size={14} /> Download {isVideo ? "MP4" : "Image"}</button>}
     </div>}
-    <p className="local-editor-footnote"><VideoIcon size={13} /> Editing stays on this device after the FFmpeg runtime has loaded. Sharp server export is not configured on the static Netlify app; images use Canvas export.</p>
+    <p className="local-editor-footnote"><VideoIcon size={13} /> Editing stays on this device after the FFmpeg runtime has loaded. Images export locally as JPG or PNG with Canvas.</p>
   </section>;
 }

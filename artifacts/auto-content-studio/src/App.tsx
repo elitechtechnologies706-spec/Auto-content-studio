@@ -39,6 +39,7 @@ const DevBillingPage = lazy(() => import('@/features/dev/DevBusinessFeatures').t
 const DevPaymentPage = lazy(() => import('@/features/dev/DevBusinessFeatures').then((module) => ({ default: module.DevPaymentPage })));
 const DevPaymentsAdminPage = lazy(() => import('@/features/dev/DevBusinessFeatures').then((module) => ({ default: module.DevPaymentsAdminPage })));
 const DevWorkspaceSettingsPage = lazy(() => import('@/features/dev/DevBusinessFeatures').then((module) => ({ default: module.DevWorkspaceSettingsPage })));
+const OrdersPage = lazy(() => import('@/features/orders/OrdersPage').then((module) => ({ default: module.OrdersPage })));
 const DevAdminOverviewPage = lazy(() => import('@/features/dev/DevAdminV2').then((module) => ({ default: module.DevAdminOverviewPage })));
 const DevAdminBusinessesPage = lazy(() => import('@/features/dev/DevAdminV2').then((module) => ({ default: module.DevAdminBusinessesPage })));
 const DevAdminBusinessDetailPage = lazy(() => import('@/features/dev/DevAdminV2').then((module) => ({ default: module.DevAdminBusinessDetailPage })));
@@ -674,7 +675,7 @@ function MobileWorkspaceBar({ initial, profile, planLabel, onSignOut, logoutPend
   ] as [string, string, LucideIcon][];
   const moreLinks = [
     ['Calendar', '/calendar', CalendarDays],
-    ['Posts', '/posts', FileText],
+    ['Posts', '/queue', FileText],
     ['Campaigns', '/campaigns', Megaphone],
     ['Shop', '/shop', Store],
     ['Analytics', '/analytics', BarChart3],
@@ -687,7 +688,7 @@ function MobileWorkspaceBar({ initial, profile, planLabel, onSignOut, logoutPend
       <Link href="/dashboard" className={`mobile-bar-link${location === '/dashboard' ? ' active' : ''}`} aria-current={location === '/dashboard' ? 'page' : undefined} data-testid="mobile-nav-home"><LayoutDashboard size={18} /><span>Home</span></Link>
       <Link href="/editor" className={`mobile-bar-link${location === '/editor' ? ' active' : ''}`} aria-current={location === '/editor' ? 'page' : undefined} data-testid="mobile-nav-editor"><Video size={22} /><span>Editor</span></Link>
       <Link href="/create" className={`mobile-bar-link mobile-generate${['/create', '/video-studio'].includes(location) ? ' active' : ''}`} aria-current={location === '/create' ? 'page' : undefined} data-testid="mobile-nav-create"><Plus size={22} /><span>Create +</span></Link>
-      <Link href="/queue" className={`mobile-bar-link${location === '/queue' ? ' active' : ''}`} aria-current={location === '/queue' ? 'page' : undefined} data-testid="mobile-nav-orders"><FileText size={22} /><span>Orders</span></Link>
+      <Link href="/orders" className={`mobile-bar-link${location === '/orders' ? ' active' : ''}`} aria-current={location === '/orders' ? 'page' : undefined} data-testid="mobile-nav-orders"><FileText size={22} /><span>Orders</span></Link>
       <button type="button" className={`mobile-bar-link${profileOpen ? ' active' : ''}`} onClick={() => setProfileOpen(true)} aria-expanded={profileOpen} aria-label="Open more menu" data-testid="mobile-nav-more"><MoreHorizontal size={22} /><span>More</span></button>
     </nav>
     {profileOpen && <div className="mobile-sheet-backdrop" onClick={() => setProfileOpen(false)}>
@@ -1965,6 +1966,7 @@ function AppRouter() {
     <Route path="/flow" component={FlowWorkspacePage} />
     <Route path="/repurpose/:postId"><Workspace><RepurposePage /></Workspace></Route>
     <Route path="/editor"><Workspace><BrowserEditor /></Workspace></Route>
+    <Route path="/orders"><Workspace><OrdersPage /></Workspace></Route>
     <Route path="/shop"><Workspace><ProductCatalog /></Workspace></Route>
     <Route path="/create" component={CreatePostContent} />
     <Route path="/video-studio" component={CreatePostContent} />

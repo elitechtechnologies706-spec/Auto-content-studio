@@ -1,4 +1,5 @@
-const CACHE_NAME = "acs-shell-v1";
+const CACHE_NAME = "acs-shell-v2";
+const FFMPEG_CACHE_NAME = "acs-ffmpeg-runtime-v1";
 const PUBLIC_SHELL = ["/", "/login", "/favicon.svg", "/manifest.webmanifest"];
 
 self.addEventListener("install", (event) => {
@@ -25,6 +26,27 @@ self.addEventListener("fetch", (event) => {
   const request = event.request;
   if (request.method !== "GET") return;
   const url = new URL(request.url);
+
+  // Cache FFmpeg ESM modules, worker scripts, and core assets after their first successful network load.
+  if (url.origin === "https://cdn.jsdelivr.net" && url.pathname.startsWith("/npm/@ffmpeg/")) {
+    event.respondWith(
+      caches.open(FFMPEG_CACHE_NAME).then(async (cache) => {
+        const cached = await cache.match(request);
+        if (cached) return cached;
+        try {
+          const response = await fetch(request);
+          if (response.ok) {
+            try { await cache.put(request, response.clone()); } catch { /* Browser storage quota may prevent caching. */ }
+          }
+          return response;
+        } catch {
+          return (await cache.match(request)) || Response.error();
+        }
+      }),
+    );
+    return;
+  }
+
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith("/api/")) return;
   if (/\/(?:media-assets|storage\/objects)\//.test(url.pathname)) return;
