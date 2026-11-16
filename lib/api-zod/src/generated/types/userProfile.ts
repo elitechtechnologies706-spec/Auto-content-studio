@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { SocialPlatform } from './socialPlatform';
+import type { UserProfileRole } from './userProfileRole';
 
 export interface UserProfile {
   id: string;
@@ -15,6 +16,9 @@ export interface UserProfile {
   phone: string | null;
   /** @nullable */
   email: string | null;
+  /** @nullable */
+  fullName: string | null;
+  role: UserProfileRole;
   /** @nullable */
   whatsappNumber?: string | null;
   /** @nullable */

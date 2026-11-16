@@ -10,6 +10,7 @@ export interface AuthenticatedUser {
   id: string;
   phone: string | null;
   email: string | null;
+  fullName?: string | null;
   actorId?: string;
   isAdmin?: boolean;
 }
@@ -22,6 +23,7 @@ interface AuthTokens {
     id: string;
     phone?: string | null;
     email?: string | null;
+    user_metadata?: Record<string, unknown>;
   };
 }
 
@@ -96,8 +98,16 @@ async function fetchSupabaseUser(
   }
   const phone = "phone" in value && typeof value.phone === "string" ? value.phone : null;
   const email = "email" in value && typeof value.email === "string" ? value.email : null;
+  const metadata =
+    "user_metadata" in value &&
+    typeof value.user_metadata === "object" &&
+    value.user_metadata !== null
+      ? value.user_metadata as Record<string, unknown>
+      : null;
+  const fullName =
+    typeof metadata?.full_name === "string" ? metadata.full_name.slice(0, 100) : null;
   if (!phone && !email) return null;
-  return { id: value.id, phone, email };
+  return { id: value.id, phone, email, fullName };
 }
 
 async function refreshSession(
@@ -154,6 +164,7 @@ export async function requireAuthenticatedUser(
       id: user.id,
       phone: user.phone ?? null,
       email: user.email ?? null,
+      fullName: user.fullName ?? null,
     };
     await upsertWorkspaceUser(authenticatedUser.id, authenticatedUser);
     return applyAdminWorkspaceScope(request, response, authenticatedUser);
@@ -164,7 +175,10 @@ export async function requireAuthenticatedUser(
   const refreshToken = cookies?.[REFRESH_COOKIE];
   if (typeof accessToken === "string") {
     const user = await fetchSupabaseUser(settings, accessToken);
-    if (user) return applyAdminWorkspaceScope(request, response, user);
+    if (user) {
+      await upsertWorkspaceUser(user.id, user);
+      return applyAdminWorkspaceScope(request, response, user);
+    }
   }
 
   if (typeof refreshToken === "string") {
@@ -175,10 +189,25 @@ export async function requireAuthenticatedUser(
         tokens.user ??
         (await fetchSupabaseUser(settings, tokens.access_token));
       if (user && (user.phone || user.email)) {
+        const userIdentity = user as AuthenticatedUser & {
+          user_metadata?: Record<string, unknown>;
+        };
+        const fullName =
+          typeof userIdentity.fullName === "string"
+            ? userIdentity.fullName.slice(0, 100)
+            : typeof userIdentity.user_metadata?.full_name === "string"
+              ? userIdentity.user_metadata.full_name.slice(0, 100)
+              : null;
+        await upsertWorkspaceUser(user.id, {
+          phone: user.phone ?? null,
+          email: user.email ?? null,
+          fullName,
+        });
         return applyAdminWorkspaceScope(request, response, {
           id: user.id,
           phone: user.phone ?? null,
           email: user.email ?? null,
+          fullName,
         });
       }
     }

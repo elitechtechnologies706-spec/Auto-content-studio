@@ -4,7 +4,7 @@ import type { LucideIcon } from 'lucide-react';
 import { Link, useLocation } from 'wouter';
 import {
   Activity, ArrowRight, BarChart3, CalendarDays, Check, CheckCircle2, Clock3,
-  BadgeDollarSign, CreditCard, FileText, Instagram, LayoutDashboard, Megaphone, Plus, RefreshCw, Send,
+  BadgeDollarSign, CreditCard, FileText, ImagePlus, Instagram, LayoutDashboard, Megaphone, Plus, RefreshCw, Send,
   Search, Settings2, Shield, Sparkles, Users, Video, X, Copy, Download, Share2,
 } from 'lucide-react';
 import {
@@ -30,6 +30,7 @@ const navItems = [
   { path: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { path: '/calendar', label: 'Calendar', icon: CalendarDays },
   { path: '/posts', label: 'Posts', icon: FileText },
+  { path: '/media', label: 'Media Library', icon: ImagePlus },
   { path: '/approvals', label: 'Approvals', icon: CheckCircle2 },
   { path: '/analytics', label: 'Analytics', icon: BarChart3 },
   { path: '/create', label: 'Studio', icon: Plus },
@@ -248,7 +249,6 @@ export function Phase2NavigationLinks({ mobileOnly = false, isAdmin = false }: {
   });
   const items = [
     ...navItems.filter((item) => item.path !== '/agent' || isAdmin || agentAccess.data?.agent?.active),
-    ...(isAdmin ? [{ path: '/admin', label: 'Admin', icon: Shield }] : []),
   ];
   return <>
     {!mobileOnly && <nav className="p2-desktop-nav" aria-label="Workspace navigation">

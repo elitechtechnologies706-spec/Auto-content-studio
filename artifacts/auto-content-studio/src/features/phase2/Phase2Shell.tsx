@@ -3,8 +3,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { LucideIcon } from 'lucide-react';
 import { Link, useLocation } from 'wouter';
 import {
-  BadgeDollarSign, BarChart3, CalendarDays, CheckCircle2, CreditCard, FileText, ListChecks,
-  Instagram, LayoutDashboard, Megaphone, Plus, Settings2, Shield, Sparkles, Video, Lightbulb,
+  BadgeDollarSign, BarChart3, CalendarDays, CheckCircle2, CreditCard, FileText, ImagePlus, ListChecks,
+  Instagram, LayoutDashboard, Megaphone, Plus, Settings2, Sparkles, Video, Lightbulb,
 } from 'lucide-react';
 import {
   getGetProfileQueryKey, getListClientsQueryKey, useGetProfile, useInitializeClients, useListClients,
@@ -18,6 +18,7 @@ export const workspaceNavItems = [
   { path: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { path: '/calendar', label: 'Calendar', icon: CalendarDays },
   { path: '/posts', label: 'Posts', icon: FileText },
+  { path: '/media', label: 'Media Library', icon: ImagePlus },
   { path: '/queue', label: 'Queue', icon: ListChecks },
   { path: '/approvals', label: 'Approvals', icon: CheckCircle2 },
   { path: '/analytics', label: 'Analytics', icon: BarChart3 },
@@ -47,7 +48,6 @@ export function useWorkspaceNavigation(isAdmin = false) {
   });
   return [
     ...workspaceNavItems.filter((item) => item.path !== '/agent' || isAdmin || agentAccess.data?.agent?.active),
-    ...(isAdmin ? [{ path: '/admin', label: 'Admin', icon: Shield }] : []),
   ];
 }
 

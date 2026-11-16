@@ -473,6 +473,30 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/LogoutResult"
+  /auth/account:
+    delete:
+      operationId: deleteAccount
+      tags: [auth]
+      summary: Delete the authenticated user's account and owned workspace data
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeleteAccountConfirmation"
+      responses:
+        "200":
+          description: Account and associated workspace profile deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeleteAccountResult"
+        "400":
+          description: Confirmation phrase is missing or invalid
+        "401":
+          description: Authentication required
+        "503":
+          description: Account deletion is not configured
   /profile:
     get:
       operationId: getProfile
@@ -2499,6 +2523,19 @@ components:
         loggedOut:
           type: boolean
       required: [loggedOut]
+    DeleteAccountConfirmation:
+      type: object
+      required: [confirmation]
+      properties:
+        confirmation:
+          type: string
+          enum: [DELETE]
+    DeleteAccountResult:
+      type: object
+      required: [deleted]
+      properties:
+        deleted:
+          type: boolean
     SocialPlatform:
       type: string
       enum: [instagram, facebook, tiktok, linkedin, x]
@@ -2533,6 +2570,11 @@ components:
           type: ["string", "null"]
         email:
           type: ["string", "null"]
+        fullName:
+          type: ["string", "null"]
+        role:
+          type: string
+          enum: [client, admin]
         whatsappNumber:
           type: ["string", "null"]
         businessName:
@@ -2569,10 +2611,13 @@ components:
         createdAt:
           type: string
           format: date-time
-      required: [id, isAdmin, isLifetimeMember, phone, email, googleFlowEmail, googleFlowConnected, brandVoice, website1, website2, brandColors, platforms, defaultSocialAccountIds, timezone, createdAt]
+      required: [id, isAdmin, isLifetimeMember, phone, email, fullName, role, googleFlowEmail, googleFlowConnected, brandVoice, website1, website2, brandColors, platforms, defaultSocialAccountIds, timezone, createdAt]
     UserProfileUpdate:
       type: object
       properties:
+        fullName:
+          type: ["string", "null"]
+          maxLength: 100
         whatsappNumber:
           type: ["string", "null"]
         businessName:

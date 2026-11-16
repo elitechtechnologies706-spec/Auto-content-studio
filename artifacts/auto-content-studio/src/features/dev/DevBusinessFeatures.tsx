@@ -1195,7 +1195,7 @@ export function DevDashboardHome() {
     </section>
     <section className="dev-panel">
       <div className="dev-panel-head"><div><h2>Workspace tools</h2><p>Open the existing feature routes.</p></div><CalendarDays size={17} /></div>
-      <div className="dev-preview-links">{[['/calendar', 'Calendar'], ['/posts', 'Posts'], ['/queue', 'Queue'], ['/approvals', 'Approvals'], ['/analytics', 'Analytics'], ['/ideas', 'Ideas'], ['/flow', 'Flow prompts'], ['/video-studio', 'Video Studio'], ['/integrations', 'Integrations'], ['/campaigns', 'Campaigns'], ['/ads', 'Ads Plus'], ['/billing', 'Billing'], ['/settings', 'Business settings'], ['/admin', 'CEO Dashboard'], ['/admin/businesses', 'Businesses'], ['/admin/payments', 'Admin payments'], ['/admin/automation', 'Automation'], ['/admin/settings', 'System settings']].map(([href, label]) => <Link className="dev-btn secondary" href={href} key={href}>{label}</Link>)}</div>
+      <div className="dev-preview-links">{[['/calendar', 'Calendar'], ['/posts', 'Posts'], ['/queue', 'Queue'], ['/approvals', 'Approvals'], ['/analytics', 'Analytics'], ['/ideas', 'Ideas'], ['/flow', 'Flow prompts'], ['/video-studio', 'Video Studio'], ['/integrations', 'Integrations'], ['/campaigns', 'Campaigns'], ['/ads', 'Ads Plus'], ['/billing', 'Billing'], ['/settings', 'Business settings']].map(([href, label]) => <Link className="dev-btn secondary" href={href} key={href}>{label}</Link>)}</div>
     </section>
     </details>
   </div>;

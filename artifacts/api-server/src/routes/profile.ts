@@ -56,8 +56,10 @@ router.get("/profile", async (req, res): Promise<void> => {
   res.json(
     GetProfileResponse.parse({
       ...user,
+      fullName: user.fullName ?? authUser.fullName ?? null,
+      role: user.role ?? "client",
       brandVoice: readBrandVoice(brand),
-      isAdmin: isAdminEmail(authUser.email),
+      isAdmin: user.role === "admin" && isAdminEmail(authUser.email),
       isLifetimeMember:
         subscription?.lifetimeAccess === true ||
         (authUser.isAdmin === true && authUser.actorId === authUser.id),
@@ -208,8 +210,10 @@ router.patch("/profile", async (req, res): Promise<void> => {
     UpdateProfileResponse.parse({
       profile: {
         ...user,
+        fullName: user.fullName ?? authUser.fullName ?? null,
+        role: user.role ?? "client",
         brandVoice: readBrandVoice(savedBrand),
-        isAdmin: isAdminEmail(authUser.email),
+        isAdmin: user.role === "admin" && isAdminEmail(authUser.email),
         isLifetimeMember:
           subscription?.lifetimeAccess === true ||
           (authUser.isAdmin === true && authUser.actorId === authUser.id),

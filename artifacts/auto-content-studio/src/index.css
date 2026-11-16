@@ -42,37 +42,37 @@
   --opaque-button-border-intensity: 9;
   --elevate-1: rgba(255,255,255,.035);
   --elevate-2: rgba(255,255,255,.07);
-  --background: 210 33% 97%;
-  --foreground: 216 45% 17%;
-  --border: 214 24% 87%;
+  --background: 40 20% 98%;
+  --foreground: 240 6% 10%;
+  --border: 30 6% 90%;
   --card: 0 0% 100%;
-  --card-foreground: 216 45% 17%;
-  --card-border: 214 24% 87%;
+  --card-foreground: 240 6% 10%;
+  --card-border: 30 6% 90%;
   --sidebar: 0 0% 100%;
-  --sidebar-foreground: 216 45% 17%;
-  --sidebar-border: 214 24% 87%;
-  --sidebar-primary: 173 68% 31%;
+  --sidebar-foreground: 240 6% 10%;
+  --sidebar-border: 30 6% 90%;
+  --sidebar-primary: 262 83% 58%;
   --sidebar-primary-foreground: 0 0% 100%;
-  --sidebar-accent: 175 35% 94%;
-  --sidebar-accent-foreground: 216 45% 17%;
-  --sidebar-ring: 173 68% 31%;
+  --sidebar-accent: 260 100% 97%;
+  --sidebar-accent-foreground: 240 6% 10%;
+  --sidebar-ring: 262 83% 58%;
   --popover: 0 0% 100%;
-  --popover-foreground: 216 45% 17%;
-  --primary: 173 68% 31%;
+  --popover-foreground: 240 6% 10%;
+  --primary: 262 83% 58%;
   --primary-foreground: 0 0% 100%;
-  --secondary: 210 28% 93%;
-  --secondary-foreground: 216 45% 17%;
-  --muted: 210 28% 93%;
-  --muted-foreground: 215 16% 45%;
-  --accent: 173 46% 90%;
-  --accent-foreground: 216 45% 17%;
+  --secondary: 30 10% 96%;
+  --secondary-foreground: 240 6% 10%;
+  --muted: 30 10% 96%;
+  --muted-foreground: 24 6% 33%;
+  --accent: 260 100% 97%;
+  --accent-foreground: 240 6% 10%;
   --destructive: 0 66% 49%;
   --destructive-foreground: 0 0% 100%;
   --input: 214 24% 83%;
-  --ring: 173 68% 31%;
-  --chart-1: 173 68% 31%;
-  --chart-2: 38 83% 53%;
-  --chart-3: 216 45% 28%;
+  --ring: 262 83% 58%;
+  --chart-1: 262 83% 58%;
+  --chart-2: 221 83% 53%;
+  --chart-3: 240 6% 28%;
   --chart-4: 148 42% 43%;
   --chart-5: 8 62% 58%;
   --app-font-sans: 'Inter', sans-serif;
@@ -93,35 +93,35 @@
 
 .dark {
   color-scheme: dark;
-  --background: 222 32% 9%;
-  --foreground: 210 25% 94%;
-  --border: 219 22% 20%;
-  --card: 221 28% 13%;
-  --card-foreground: 210 25% 94%;
-  --card-border: 219 22% 21%;
-  --sidebar: 222 34% 11%;
-  --sidebar-foreground: 210 25% 94%;
-  --sidebar-border: 219 22% 20%;
-  --sidebar-primary: 173 68% 42%;
+  --background: 240 5% 4%;
+  --foreground: 0 0% 100%;
+  --border: 240 5% 16%;
+  --card: 240 5% 8%;
+  --card-foreground: 0 0% 100%;
+  --card-border: 240 5% 16%;
+  --sidebar: 240 5% 6%;
+  --sidebar-foreground: 0 0% 100%;
+  --sidebar-border: 240 5% 16%;
+  --sidebar-primary: 262 83% 66%;
   --sidebar-primary-foreground: 0 0% 100%;
-  --sidebar-accent: 219 24% 17%;
-  --sidebar-accent-foreground: 210 25% 94%;
-  --sidebar-ring: 173 68% 42%;
-  --popover: 221 28% 13%;
-  --popover-foreground: 210 25% 94%;
-  --primary: 173 68% 42%;
-  --primary-foreground: 222 32% 9%;
-  --secondary: 219 24% 17%;
-  --secondary-foreground: 210 25% 94%;
-  --muted: 219 24% 17%;
-  --muted-foreground: 215 14% 66%;
-  --accent: 219 24% 17%;
-  --accent-foreground: 210 25% 94%;
+  --sidebar-accent: 240 5% 12%;
+  --sidebar-accent-foreground: 0 0% 100%;
+  --sidebar-ring: 262 83% 66%;
+  --popover: 240 5% 8%;
+  --popover-foreground: 0 0% 100%;
+  --primary: 262 83% 66%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 240 5% 12%;
+  --secondary-foreground: 0 0% 100%;
+  --muted: 240 5% 12%;
+  --muted-foreground: 240 5% 65%;
+  --accent: 240 5% 12%;
+  --accent-foreground: 0 0% 100%;
   --destructive: 0 70% 56%;
   --destructive-foreground: 0 0% 100%;
   --input: 219 22% 24%;
-  --ring: 173 68% 42%;
-  --chart-1: 173 68% 42%;
+  --ring: 262 83% 66%;
+  --chart-1: 262 83% 66%;
   --chart-2: 38 83% 58%;
   --chart-3: 210 25% 72%;
   --chart-4: 148 42% 52%;
@@ -1955,24 +1955,25 @@ body { background: #f3f7f8; color: #21354a; }
 
 /* Global theme contract: components use the same surfaces in every route. */
 :root {
-  --bg-page: #f7f7f5;
+  --bg-page: #fafaf9;
   --bg-card: #ffffff;
-  --text-primary: #0f172a;
-  --text-secondary: #64748b;
-  --border: #e5e7eb;
+  --text-primary: #18181b;
+  --text-secondary: #57534e;
+  --border: #e7e5e4;
   --input-bg: #ffffff;
-  --media-stage-bg: #e9eef0;
+  --media-stage-bg: #f4f4f5;
   --app-font-sans: Inter, system-ui, sans-serif;
   --app-font-serif: Inter, system-ui, sans-serif;
+  --primary-gradient: linear-gradient(135deg, #7c3aed 0%, #3b82f6 100%);
 }
 :root.dark {
-  --bg-page: #0f0f0f;
-  --bg-card: #1a1a1a;
-  --text-primary: #f1f5f9;
+  --bg-page: #0a0a0b;
+  --bg-card: #141416;
+  --text-primary: #ffffff;
   --text-secondary: #a1a1aa;
-  --border: #333333;
-  --input-bg: #1a1a1a;
-  --media-stage-bg: #0f0f0f;
+  --border: #26262a;
+  --input-bg: #141416;
+  --media-stage-bg: #0a0a0b;
 }
 html, body, button, input, select, textarea {
   font-family: Inter, system-ui, sans-serif !important;
@@ -2055,12 +2056,12 @@ html.dark :is(.subcopy, .setting-help, .section-intro, .hero-copy, .page-heading
 }
 html:not(.dark) :is(.section, .hero, .how-section, .landing-footer) { background-color: transparent !important; }
 html.dark :is(.section, .hero, .how-section, .landing-footer) { background-color: transparent !important; }
-html:not(.dark) .side-link:hover { color: var(--text-primary) !important; background: #eaf4f2 !important; }
-html.dark .side-link:hover { color: var(--text-primary) !important; background: #1a3638 !important; }
+html:not(.dark) .side-link:hover { color: var(--text-primary) !important; background: #f2edff !important; }
+html.dark .side-link:hover { color: var(--text-primary) !important; background: #211837 !important; }
 html:not(.dark) .p2-post-image { background: var(--media-stage-bg) !important; }
 html.dark .p2-post-image { background: var(--media-stage-bg) !important; }
-html:not(.dark) .identity-icon { color: #0f766e !important; background: #e8f4f2 !important; }
-html.dark .identity-icon { color: #8ad1c8 !important; background: #19343a !important; }
+html:not(.dark) .identity-icon { color: #7c3aed !important; background: #f2edff !important; }
+html.dark .identity-icon { color: #c4b5fd !important; background: #251b3a !important; }
 html:not(.dark) .video-result video,
 html:not(.dark) .video-studio-comparison img,
 html:not(.dark) .video-studio-comparison video { background: var(--media-stage-bg) !important; }
@@ -2445,4 +2446,69 @@ html.dark .admin-support-error { border-color: #754b4a; color: #f5b7af; backgrou
 @media (max-width: 560px) {
   .local-voice-actions { display: grid; grid-template-columns: minmax(0, 1fr); align-items: stretch; }
   .local-voice-actions > .btn, .local-voice-language { width: 100%; min-width: 0; }
+}
+
+/* Premium theme tokens: shared by public, workspace, and admin surfaces. */
+.btn.btn-primary,
+.btn-primary,
+.p2-button.primary,
+.primary-action {
+  color: #fff !important;
+  background: var(--primary-gradient) !important;
+  border-color: transparent !important;
+}
+.btn.btn-primary:not(:disabled):hover,
+.btn-primary:not(:disabled):hover,
+.p2-button.primary:not(:disabled):hover,
+.primary-action:not(:disabled):hover {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+}
+.mobile-bar-link.active { color: #7c3aed !important; }
+.mobile-bar-link.mobile-generate svg { background: var(--primary-gradient) !important; }
+.auth-topbar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  max-width: 1200px;
+  min-height: 78px;
+  max-height: 130px;
+  margin: 0 auto 18px;
+  padding: 12px 56px;
+  color: var(--text-primary) !important;
+  background: var(--bg-page) !important;
+  border-bottom: 1px solid var(--border);
+}
+.auth-topbar > a { display: grid; place-items: center; margin-inline: auto; }
+.auth-topbar .system-logo { display: block; width: min(220px, 56vw); max-height: 56px; object-fit: contain; }
+.auth-topbar .auth-theme-toggle {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-primary) !important;
+  border: 1px solid var(--border) !important;
+  background: var(--bg-card) !important;
+}
+.password-strength { display: flex; align-items: center; gap: 9px; margin: 8px 0 14px; }
+.password-strength-track { height: 5px; flex: 1; overflow: hidden; border-radius: 999px; background: var(--border); }
+.password-strength-track span { display: block; height: 100%; border-radius: inherit; background: var(--primary-gradient); transition: width 180ms ease; }
+.password-strength-label { min-width: 44px; color: var(--text-secondary); font-size: 11px; text-align: right; }
+.account-security-tools { display: grid; gap: 14px; margin-top: 18px; }
+.account-password-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; gap: 12px; }
+.account-password-form .form-error { grid-column: 1 / -1; }
+.settings-danger-zone { display: grid; gap: 10px; margin-top: 8px; padding: 16px; border: 1px solid #fecaca; border-radius: 12px; }
+.settings-danger-zone p { max-width: 680px; margin: 5px 0 0; color: var(--text-secondary); font-size: 12px; line-height: 1.55; }
+.settings-danger-zone label { color: var(--text-primary); font-size: 12px; font-weight: 650; }
+.account-delete-button { justify-self: start; min-height: 42px; padding: 0 16px; color: #fff; background: #b91c1c; border: 1px solid #b91c1c; border-radius: 10px; }
+.account-delete-button:disabled { cursor: not-allowed; opacity: .45; }
+html.dark .settings-danger-zone { border-color: #7f1d1d; background: #211214; }
+@media (max-width: 480px) {
+  .auth-topbar { min-height: 72px; margin: 0 auto 12px; padding-inline: 48px; }
+  .auth-topbar .system-logo { max-height: 48px; }
+}
+@media (max-width: 640px) {
+  .account-password-form { grid-template-columns: minmax(0, 1fr); }
 }

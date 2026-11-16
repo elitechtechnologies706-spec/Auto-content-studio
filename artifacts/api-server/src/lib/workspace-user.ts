@@ -1,27 +1,34 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import {
   activityLogsTable,
   db,
   subscriptionsTable,
   usersTable,
 } from "@workspace/db";
+import { isAdminEmail } from "./admin-access";
 
 export async function upsertWorkspaceUser(
   userId: string,
-  identity: { phone?: string | null; email?: string | null },
+  identity: { phone?: string | null; email?: string | null; fullName?: string | null },
 ): Promise<void> {
   const phone = identity.phone?.trim() || null;
   const email = identity.email?.trim().toLowerCase() || null;
+  const fullName = identity.fullName?.trim().slice(0, 100) || null;
+  const role = isAdminEmail(email) ? "admin" : "client";
   const updates = {
     ...(phone ? { phone } : {}),
     ...(email ? { email } : {}),
+    ...(fullName
+      ? { fullName: sql`COALESCE(NULLIF(${usersTable.fullName}, ''), ${fullName})` }
+      : {}),
+    role,
     updatedAt: new Date(),
   };
 
   await db.transaction(async (tx) => {
     const [existing] = await tx
       .insert(usersTable)
-      .values({ id: userId, phone, email })
+      .values({ id: userId, phone, email, fullName, role })
       .onConflictDoUpdate({
         target: usersTable.id,
         set: updates,

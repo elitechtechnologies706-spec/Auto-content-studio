@@ -41,6 +41,8 @@ export const usersTable = pgTable("users", {
   id: uuid("id").primaryKey(),
   phone: text("phone").unique(),
   email: text("email").unique(),
+  fullName: text("full_name"),
+  role: text("role").notNull().default("client"),
   googleFlowEmail: text("google_flow_email"),
   googleFlowConnected: boolean("google_flow_connected").notNull().default(false),
   postingStreak: integer("posting_streak").notNull().default(0),

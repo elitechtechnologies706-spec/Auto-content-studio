@@ -507,6 +507,14 @@ export interface RepurposeVariant {
   createdAt: string;
 }
 
+export type UserProfileRole = typeof UserProfileRole[keyof typeof UserProfileRole];
+
+
+export const UserProfileRole = {
+  client: 'client',
+  admin: 'admin',
+} as const;
+
 export interface UserProfile {
   id: string;
   isAdmin: boolean;
@@ -515,6 +523,9 @@ export interface UserProfile {
   phone: string | null;
   /** @nullable */
   email: string | null;
+  /** @nullable */
+  fullName: string | null;
+  role: UserProfileRole;
   /** @nullable */
   whatsappNumber?: string | null;
   /** @nullable */
@@ -547,6 +558,21 @@ export interface LogoutResult {
   loggedOut: boolean;
 }
 
+export type DeleteAccountConfirmationConfirmation = typeof DeleteAccountConfirmationConfirmation[keyof typeof DeleteAccountConfirmationConfirmation];
+
+
+export const DeleteAccountConfirmationConfirmation = {
+  DELETE: 'DELETE',
+} as const;
+
+export interface DeleteAccountConfirmation {
+  confirmation: DeleteAccountConfirmationConfirmation;
+}
+
+export interface DeleteAccountResult {
+  deleted: boolean;
+}
+
 export type SocialConnectionPlatform = typeof SocialConnectionPlatform[keyof typeof SocialConnectionPlatform];
 
 
@@ -572,6 +598,11 @@ export interface SocialProviderStatus {
 }
 
 export interface UserProfileUpdate {
+  /**
+     * @maxLength 100
+     * @nullable
+     */
+  fullName?: string | null;
   /** @nullable */
   whatsappNumber?: string | null;
   /** @nullable */

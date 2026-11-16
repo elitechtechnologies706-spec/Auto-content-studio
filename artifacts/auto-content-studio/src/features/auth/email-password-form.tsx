@@ -13,6 +13,21 @@ function getErrorMessage(error: unknown, fallback: string): string {
   return fallback;
 }
 
+function getPasswordStrength(password: string) {
+  const checks = [
+    password.length >= 8,
+    password.length >= 12,
+    /[a-z]/.test(password) && /[A-Z]/.test(password),
+    /\d/.test(password),
+    /[^A-Za-z0-9]/.test(password),
+  ];
+  const score = checks.filter(Boolean).length;
+  return {
+    score,
+    label: score < 2 ? "Weak" : score < 4 ? "Fair" : score < 5 ? "Good" : "Strong",
+  };
+}
+
 export function EmailPasswordForm({
   mode,
   rememberMe: controlledRememberMe,
@@ -24,6 +39,7 @@ export function EmailPasswordForm({
 }) {
   const [, setLocation] = useLocation();
   const queryClient = useQueryClient();
+  const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -35,6 +51,7 @@ export function EmailPasswordForm({
   const [confirmationRequired, setConfirmationRequired] = useState(false);
   const [pending, setPending] = useState(false);
   const loginMode = mode === "login";
+  const passwordStrength = getPasswordStrength(password);
 
   const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -58,11 +75,15 @@ export function EmailPasswordForm({
       if (password !== confirmPassword) {
         throw new Error("Passwords do not match.");
       }
+      if (fullName.trim().length < 2) {
+        throw new Error("Enter your name to create an account.");
+      }
 
       const { data, error } = await client.auth.signUp({
         ...credentials,
         options: {
           emailRedirectTo: "https://autocontentstudio.site/auth/callback",
+          data: { full_name: fullName.trim() },
         },
       });
       if (error) throw error;
@@ -108,6 +129,24 @@ export function EmailPasswordForm({
         </div>
       )}
       <form onSubmit={onSubmit}>
+        {!loginMode && (
+          <>
+            <label className="form-label" htmlFor="full-name">Full name</label>
+            <input
+              id="full-name"
+              className="field"
+              type="text"
+              autoComplete="name"
+              placeholder="Your name"
+              value={fullName}
+              onChange={(event) => setFullName(event.target.value)}
+              required
+              minLength={2}
+              maxLength={100}
+              data-testid="input-full-name"
+            />
+          </>
+        )}
         <label className="form-label" htmlFor="email">
           Email address
         </label>
@@ -184,9 +223,25 @@ export function EmailPasswordForm({
         )}
         {!loginMode && (
           <p className="field-help password-help">
-            Use at least 8 characters. Your password is managed securely by
-            Supabase Auth.
+            Your password is managed securely by Supabase Auth.
           </p>
+        )}
+        {!loginMode && password && (
+          <div className="password-strength" aria-label={`Password strength: ${passwordStrength.label}`}>
+            <div
+              className="password-strength-track"
+              role="progressbar"
+              aria-valuemin={0}
+              aria-valuemax={5}
+              aria-valuenow={passwordStrength.score}
+              aria-label="Password strength"
+            >
+              <span style={{ width: `${passwordStrength.score * 20}%` }} />
+            </div>
+            <span className={`password-strength-label strength-${passwordStrength.label.toLowerCase()}`}>
+              {passwordStrength.label}
+            </span>
+          </div>
         )}
         {loginMode && (
           <a className="forgot-password-link" href="/forgot-password">

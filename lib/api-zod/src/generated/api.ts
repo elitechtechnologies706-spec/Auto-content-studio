@@ -67,6 +67,8 @@ export const VerifyPhoneOtpResponse = zod.object({
   "isLifetimeMember": zod.boolean(),
   "phone": zod.string().nullable(),
   "email": zod.string().nullable(),
+  "fullName": zod.string().nullable(),
+  "role": zod.enum(['client', 'admin']),
   "whatsappNumber": zod.string().nullish(),
   "businessName": zod.string().nullish(),
   "googleFlowEmail": zod.string().nullable(),
@@ -128,6 +130,8 @@ export const SignInWithEmailResponse = zod.object({
   "isLifetimeMember": zod.boolean(),
   "phone": zod.string().nullable(),
   "email": zod.string().nullable(),
+  "fullName": zod.string().nullable(),
+  "role": zod.enum(['client', 'admin']),
   "whatsappNumber": zod.string().nullish(),
   "businessName": zod.string().nullish(),
   "googleFlowEmail": zod.string().nullable(),
@@ -170,6 +174,8 @@ export const CompleteGoogleSignInResponse = zod.object({
   "isLifetimeMember": zod.boolean(),
   "phone": zod.string().nullable(),
   "email": zod.string().nullable(),
+  "fullName": zod.string().nullable(),
+  "role": zod.enum(['client', 'admin']),
   "whatsappNumber": zod.string().nullish(),
   "businessName": zod.string().nullish(),
   "googleFlowEmail": zod.string().nullable(),
@@ -537,6 +543,8 @@ export const GetAuthSessionResponse = zod.object({
   "isLifetimeMember": zod.boolean(),
   "phone": zod.string().nullable(),
   "email": zod.string().nullable(),
+  "fullName": zod.string().nullable(),
+  "role": zod.enum(['client', 'admin']),
   "whatsappNumber": zod.string().nullish(),
   "businessName": zod.string().nullish(),
   "googleFlowEmail": zod.string().nullable(),
@@ -564,6 +572,18 @@ export const LogoutResponse = zod.object({
 
 
 /**
+ * @summary Delete the authenticated user's account and owned workspace data
+ */
+export const DeleteAccountBody = zod.object({
+  "confirmation": zod.enum(['DELETE'])
+})
+
+export const DeleteAccountResponse = zod.object({
+  "deleted": zod.boolean()
+})
+
+
+/**
  * @summary Get the current user's business profile
  */
 export const GetProfileResponse = zod.object({
@@ -572,6 +592,8 @@ export const GetProfileResponse = zod.object({
   "isLifetimeMember": zod.boolean(),
   "phone": zod.string().nullable(),
   "email": zod.string().nullable(),
+  "fullName": zod.string().nullable(),
+  "role": zod.enum(['client', 'admin']),
   "whatsappNumber": zod.string().nullish(),
   "businessName": zod.string().nullish(),
   "googleFlowEmail": zod.string().nullable(),
@@ -613,7 +635,12 @@ export const SaveOnboardingProfileResponse = zod.object({
 /**
  * @summary Update the current user's business profile
  */
+export const updateProfileBodyFullNameMax = 100;
+
+
+
 export const UpdateProfileBody = zod.object({
+  "fullName": zod.string().max(updateProfileBodyFullNameMax).nullish(),
   "whatsappNumber": zod.string().nullish(),
   "businessName": zod.string().nullish(),
   "location": zod.string().nullish(),
@@ -633,6 +660,8 @@ export const UpdateProfileResponse = zod.object({
   "isLifetimeMember": zod.boolean(),
   "phone": zod.string().nullable(),
   "email": zod.string().nullable(),
+  "fullName": zod.string().nullable(),
+  "role": zod.enum(['client', 'admin']),
   "whatsappNumber": zod.string().nullish(),
   "businessName": zod.string().nullish(),
   "googleFlowEmail": zod.string().nullable(),

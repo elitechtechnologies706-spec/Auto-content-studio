@@ -8,6 +8,11 @@
 import type { SocialPlatform } from './socialPlatform';
 
 export interface UserProfileUpdate {
+  /**
+     * @maxLength 100
+     * @nullable
+     */
+  fullName?: string | null;
   /** @nullable */
   whatsappNumber?: string | null;
   /** @nullable */

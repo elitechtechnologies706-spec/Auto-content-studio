@@ -14,6 +14,8 @@ import {
   RequestPhoneOtpResponse,
   VerifyPhoneOtpBody,
   VerifyPhoneOtpResponse,
+  DeleteAccountBody,
+  DeleteAccountResponse,
 } from "@workspace/api-zod";
 import { db, usersTable } from "@workspace/db";
 import {
@@ -487,6 +489,59 @@ router.post("/auth/logout", async (req, res): Promise<void> => {
   await revokeSession(accessToken);
   clearSessionCookies(res);
   res.json(LogoutResponse.parse({ loggedOut: true }));
+});
+
+router.delete("/auth/account", async (req, res): Promise<void> => {
+  const authUser = await requireAuthenticatedUser(req, res);
+  if (!authUser) return;
+
+  const parsed = DeleteAccountBody.safeParse(req.body);
+  if (!parsed.success || parsed.data.confirmation !== "DELETE") {
+    res.status(400).json({ error: "Type DELETE to confirm account removal." });
+    return;
+  }
+
+  const settings = getSupabaseConfig();
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  if (!settings || !serviceRoleKey) {
+    res.status(503).json({ error: "Account deletion is not configured." });
+    return;
+  }
+
+  let upstream: Response;
+  try {
+    upstream = await fetch(
+      `${settings.url}/auth/v1/admin/users/${encodeURIComponent(authUser.id)}`,
+      {
+        method: "DELETE",
+        headers: {
+          apikey: serviceRoleKey,
+          authorization: `Bearer ${serviceRoleKey}`,
+        },
+        signal: AbortSignal.timeout(15_000),
+      },
+    );
+  } catch {
+    res.status(502).json({ error: "Account deletion could not reach the identity service. Try again." });
+    return;
+  }
+
+  if (!upstream.ok) {
+    req.log.warn({ statusCode: upstream.status }, "Supabase rejected account deletion");
+    res.status(502).json({ error: "Account deletion failed. Please try again." });
+    return;
+  }
+
+  try {
+    await db.delete(usersTable).where(eq(usersTable.id, authUser.id));
+  } catch {
+    req.log.error({ userId: authUser.id }, "Workspace data cleanup failed after auth deletion");
+    res.status(500).json({ error: "The login was removed, but some workspace data still needs cleanup." });
+    return;
+  }
+
+  clearSessionCookies(res);
+  res.json(DeleteAccountResponse.parse({ deleted: true }));
 });
 
 export default router;
