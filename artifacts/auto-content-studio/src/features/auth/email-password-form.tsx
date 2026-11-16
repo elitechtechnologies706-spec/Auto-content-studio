@@ -26,6 +26,7 @@ export function EmailPasswordForm({
   const queryClient = useQueryClient();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [localRememberMe, setLocalRememberMe] = useState(false);
   const rememberMe = controlledRememberMe ?? localRememberMe;
   const setRememberMe = onRememberMeChange ?? setLocalRememberMe;
@@ -54,17 +55,21 @@ export function EmailPasswordForm({
         return;
       }
 
+      if (password !== confirmPassword) {
+        throw new Error("Passwords do not match.");
+      }
+
       const { data, error } = await client.auth.signUp({
         ...credentials,
         options: {
-          emailRedirectTo: `${window.location.origin}/login?next=onboarding`,
+          emailRedirectTo: "https://autocontentstudio.site/auth/callback",
         },
       });
       if (error) throw error;
 
       if (data.session) {
         queryClient.setQueryData(AUTH_SESSION_QUERY_KEY, data.session);
-        setLocation("/onboarding");
+        setLocation("/dashboard");
         return;
       }
 
@@ -98,8 +103,8 @@ export function EmailPasswordForm({
       )}
       {confirmationRequired && (
         <div className="auth-confirmation" role="status" data-testid="status-email-confirmation">
-          Check your inbox for a confirmation email, then sign in with your
-          password.
+          Check your email for a confirmation link. After confirming, you’ll be
+          taken to your dashboard.
         </div>
       )}
       <form onSubmit={onSubmit}>
@@ -146,6 +151,26 @@ export function EmailPasswordForm({
             {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
           </button>
         </div>
+        {!loginMode && (
+          <>
+            <label className="form-label password-label" htmlFor="confirm-password">
+              Confirm password
+            </label>
+            <input
+              id="confirm-password"
+              className="field"
+              type={showPassword ? "text" : "password"}
+              autoComplete="new-password"
+              placeholder="Enter your password again"
+              value={confirmPassword}
+              onChange={(event) => setConfirmPassword(event.target.value)}
+              required
+              minLength={8}
+              maxLength={128}
+              data-testid="input-confirm-password"
+            />
+          </>
+        )}
         {loginMode && !onRememberMeChange && (
           <label className="remember-me-option">
             <input

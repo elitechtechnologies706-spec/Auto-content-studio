@@ -5,10 +5,24 @@ import { defineConfig } from 'vite';
 
 const PORT = Number(process.env.PORT) || 5173;
 const basePath = process.env.BASE_PATH || '/';
+const publicSupabaseUrl =
+  process.env.VITE_SUPABASE_URL ||
+  process.env.SUPABASE_URL ||
+  process.env.NEXT_PUBLIC_SUPABASE_URL ||
+  '';
+const publicSupabaseAnonKey =
+  process.env.VITE_SUPABASE_ANON_KEY ||
+  process.env.SUPABASE_ANON_KEY ||
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
+  '';
 
 export default defineConfig({
   base: basePath,
   plugins: [react(), tailwindcss()],
+  define: {
+    'import.meta.env.VITE_SUPABASE_URL': JSON.stringify(publicSupabaseUrl),
+    'import.meta.env.VITE_SUPABASE_ANON_KEY': JSON.stringify(publicSupabaseAnonKey),
+  },
   resolve: {
     alias: {
       '@': path.resolve(import.meta.dirname, 'src'),

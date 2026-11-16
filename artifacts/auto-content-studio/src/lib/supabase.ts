@@ -149,7 +149,7 @@ export const supabase =
 export function requireSupabase() {
   if (!supabase) {
     throw new Error(
-      "Config missing. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in Netlify, or use SUPABASE_URL and SUPABASE_ANON_KEY as fallbacks.",
+      "Config missing. Set SUPABASE_URL and SUPABASE_ANON_KEY (or NEXT_PUBLIC_SUPABASE_ANON_KEY) in Netlify.",
     );
   }
   return supabase;

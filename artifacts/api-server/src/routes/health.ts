@@ -4,9 +4,14 @@ import { HealthCheckResponse } from "@workspace/api-zod";
 const router: IRouter = Router();
 
 export function getPublicDebugEnvironment(env: Record<string, string | undefined> = process.env) {
-  const supabaseUrl = env.SUPABASE_URL?.trim() || env.VITE_SUPABASE_URL?.trim() || "";
+  const supabaseUrl =
+    env.SUPABASE_URL?.trim() ||
+    env.NEXT_PUBLIC_SUPABASE_URL?.trim() ||
+    env.VITE_SUPABASE_URL?.trim() ||
+    "";
   const supabaseAnonKey =
     env.SUPABASE_ANON_KEY?.trim() ||
+    env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim() ||
     env.SUPABASE_KEY?.trim() ||
     env.VITE_SUPABASE_ANON_KEY?.trim() ||
     "";
@@ -38,6 +43,8 @@ export function getEnvironmentHealth() {
     SUPABASE_KEY: Boolean(process.env.SUPABASE_KEY?.trim()),
     VITE_SUPABASE_URL: Boolean(process.env.VITE_SUPABASE_URL?.trim()),
     VITE_SUPABASE_ANON_KEY: Boolean(process.env.VITE_SUPABASE_ANON_KEY?.trim()),
+    NEXT_PUBLIC_SUPABASE_URL: Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL?.trim()),
+    NEXT_PUBLIC_SUPABASE_ANON_KEY: Boolean(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim()),
     SUPABASE_SERVICE_ROLE_KEY: Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()),
     DATABASE_URL: Boolean(process.env.DATABASE_URL?.trim()),
     SUPABASE_DB_URL: Boolean(process.env.SUPABASE_DB_URL?.trim()),
@@ -54,9 +61,14 @@ export function getEnvironmentHealth() {
     upload_preset: Boolean(process.env.CLOUDINARY_UPLOAD_PRESET?.trim()),
   };
   const supabase = {
-    url: Boolean((process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL)?.trim()),
+    url: Boolean((
+      process.env.SUPABASE_URL ||
+      process.env.NEXT_PUBLIC_SUPABASE_URL ||
+      process.env.VITE_SUPABASE_URL
+    )?.trim()),
     key: Boolean(
       process.env.SUPABASE_ANON_KEY?.trim() ||
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim() ||
       process.env.SUPABASE_KEY?.trim() ||
       process.env.VITE_SUPABASE_ANON_KEY?.trim(),
     ),
@@ -65,6 +77,7 @@ export function getEnvironmentHealth() {
     vite_url: Boolean(process.env.VITE_SUPABASE_URL?.trim()),
     anon_key: Boolean(
       process.env.SUPABASE_ANON_KEY?.trim() ||
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim() ||
       process.env.VITE_SUPABASE_ANON_KEY?.trim() ||
       process.env.SUPABASE_KEY?.trim(),
     ),

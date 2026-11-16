@@ -25,6 +25,7 @@ import { FaFacebookF, FaInstagram, FaLinkedinIn, FaPinterestP, FaThreads, FaTikt
 import type { IconType } from 'react-icons';
 import { EmailPasswordForm } from '@/features/auth/email-password-form';
 import { GoogleOAuthCallback } from '@/features/auth/google-oauth-callback';
+import { SupabaseAuthCallback } from '@/features/auth/supabase-auth-callback';
 import { useAuthSession } from '@/lib/auth-session';
 import { clearBrowserSessionStorage, requireSupabase, setRememberMePreference } from '@/lib/supabase';
 import { PrivateMediaImage, PrivateVideoPreview } from '@/components/private-media';
@@ -378,9 +379,7 @@ function AuthPage({ mode }: { mode: 'signup' | 'login' }) {
   const [formError, setFormError] = useState('');
   const [googlePending, setGooglePending] = useState(false);
   const loginMode = mode === 'login';
-  const nextPath = new URLSearchParams(window.location.search).get('next') === 'onboarding' || !loginMode
-    ? '/onboarding'
-    : '/dashboard';
+  const nextPath = '/dashboard';
   const authErrorCode = new URLSearchParams(window.location.search).get('authError');
   const authError = authErrorCode === 'google_not_configured'
     ? 'Google sign-in is not enabled in Supabase yet. You can use email and password for now.'
@@ -401,7 +400,7 @@ function AuthPage({ mode }: { mode: 'signup' | 'login' }) {
       setRememberMePreference(loginMode && rememberMe);
       const { error } = await requireSupabase().auth.signInWithOAuth({
         provider: 'google',
-        options: { redirectTo: `${window.location.origin}/auth/google/callback${loginMode ? '' : '?next=onboarding'}` },
+        options: { redirectTo: `${window.location.origin}/auth/google/callback` },
       });
       if (error) throw error;
     } catch (error) {
@@ -2036,6 +2035,7 @@ function AppRouter() {
     <Route path="/auth/forgot-password" component={PasswordRecoveryRoute} />
     <Route path="/auth/reset-password" component={PasswordRecoveryRoute} />
     <Route path="/auth/google/callback"><GoogleOAuthCallback /></Route>
+    <Route path="/auth/callback"><SupabaseAuthCallback /></Route>
     <Route path="/dashboard" component={DashboardRoute} />
     <Route path="/calendar">{DEV_AUTH_BYPASS ? <Workspace><DevWorkflowPage mode="calendar" /></Workspace> : <Workspace><Phase2Calendar /></Workspace>}</Route>
     <Route path="/posts">{DEV_AUTH_BYPASS ? <Workspace><DevWorkflowPage mode="posts" /></Workspace> : <Workspace><Phase2Posts /></Workspace>}</Route>

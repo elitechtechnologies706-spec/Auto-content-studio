@@ -31,11 +31,16 @@ interface SupabaseConfig {
 }
 
 function config(): SupabaseConfig | null {
-  const url = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL)
+  const url = (
+    process.env.SUPABASE_URL ||
+    process.env.NEXT_PUBLIC_SUPABASE_URL ||
+    process.env.VITE_SUPABASE_URL
+  )
     ?.trim()
     .replace(/\/+$/, "");
   const key =
     process.env.SUPABASE_ANON_KEY?.trim() ||
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim() ||
     process.env.SUPABASE_KEY?.trim() ||
     process.env.VITE_SUPABASE_ANON_KEY?.trim();
   if (!url || !key) return null;

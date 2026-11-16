@@ -4,8 +4,10 @@ import { getSupabaseConfig } from "../src/lib/supabase-auth.ts";
 
 const envKeys = [
   "SUPABASE_URL",
+  "NEXT_PUBLIC_SUPABASE_URL",
   "VITE_SUPABASE_URL",
   "SUPABASE_ANON_KEY",
+  "NEXT_PUBLIC_SUPABASE_ANON_KEY",
   "SUPABASE_KEY",
   "VITE_SUPABASE_ANON_KEY",
 ];
@@ -27,6 +29,18 @@ test("Supabase auth accepts the URL and anon-key names configured in Netlify", (
   withCleanSupabaseEnv(() => {
     process.env.VITE_SUPABASE_URL = "https://project.supabase.co";
     process.env.SUPABASE_ANON_KEY = "publishable-key";
+
+    assert.deepEqual(getSupabaseConfig(), {
+      url: "https://project.supabase.co",
+      key: "publishable-key",
+    });
+  });
+});
+
+test("Supabase auth accepts the NEXT_PUBLIC aliases used by Netlify builds", () => {
+  withCleanSupabaseEnv(() => {
+    process.env.NEXT_PUBLIC_SUPABASE_URL = "https://project.supabase.co";
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "publishable-key";
 
     assert.deepEqual(getSupabaseConfig(), {
       url: "https://project.supabase.co",
